@@ -55,6 +55,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump ossf/scorecard-action (#738) ([67c283b](https://github.com/darshi1337/apogee/commit/67c283b7738a35436db57126de04e0ed8c7cbe33))
 - Bump addons-linter (#741) ([5b43435](https://github.com/darshi1337/apogee/commit/5b4343570e5d301488447cfc50f173600a57e6d7))
 - Bump the github-actions group with 3 updates (#756) ([c6ec0bd](https://github.com/darshi1337/apogee/commit/c6ec0bd0024d7172b15341fae2ca7a1777c3390c))
+- Bump eslint-config-prettier (#759) ([4f84bbd](https://github.com/darshi1337/apogee/commit/4f84bbd1fca26d2460f07b7707634e92b030dc0b))
+- Bump cross-spawn to 7.1.2 (Dependabot #45) (#760) ([112954d](https://github.com/darshi1337/apogee/commit/112954d0043fcff8479b4d437f0ef0989fd910bf))
 
 ### Changed
 
