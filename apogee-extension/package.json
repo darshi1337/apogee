@@ -31,7 +31,7 @@
     "@eslint/js": "^10.0.1",
     "addons-linter": "^10.16.0",
     "eslint": "^10.15.0",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint-config-prettier": "^10.1.9",
     "globals": "^17.14.0",
     "linkedom": "^0.18.15",
     "prettier": "^3.10.1",
