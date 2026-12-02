@@ -58,6 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump eslint-config-prettier (#759) ([4f84bbd](https://github.com/darshi1337/apogee/commit/4f84bbd1fca26d2460f07b7707634e92b030dc0b))
 - Bump cross-spawn to 7.1.2 (Dependabot #45) (#760) ([112954d](https://github.com/darshi1337/apogee/commit/112954d0043fcff8479b4d437f0ef0989fd910bf))
 - Bump minimatch to 11.0.10 (Dependabot #47) (#762) ([f37914e](https://github.com/darshi1337/apogee/commit/f37914e66ae2dcdc58c8b339705292c91ca59c9e))
+- Bump the github-actions group with 3 updates (#766) ([036a8e6](https://github.com/darshi1337/apogee/commit/036a8e671ff03d53a33d09e3138b19c9780b26f3))
 
 ### Changed
 
