@@ -1,14 +1,17 @@
 name: Deploy site to GitHub Pages
 
 # Publishes the site/ marketing site to GitHub Pages on every push to main
-# that touches it (plus a manual trigger). It's a static site, so there is
-# no build step - the site/ folder is uploaded and deployed as-is.
+# that touches it or CHANGELOG.md (plus a manual trigger). Almost everything
+# is static; the only build step regenerates site/changelog.html from
+# CHANGELOG.md so the published changelog never lags the canonical file.
 
 on:
   push:
     branches: [main]
     paths:
       - "site/**"
+      - "CHANGELOG.md"
+      - "scripts/build-changelog-page.mjs"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
@@ -36,6 +39,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+
+      - name: Regenerate changelog page
+        run: node scripts/build-changelog-page.mjs
 
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
