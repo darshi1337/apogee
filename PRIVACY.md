@@ -26,9 +26,7 @@ Apogee makes only a small set of outbound network requests:
 
 - **Bilibili Subtitles**: On a Bilibili page, the extractor fetches video subtitle metadata from the Bilibili API (`api.bilibili.com`). It fetches the subtitle track itself from the `hdslb.com` CDN. The metadata endpoint needs your Bilibili session cookies (`credentials: "include"`).
 
-  Bilibili limits subtitle list access to signed-in sessions. Session cookies stay strictly scoped to `api.bilibili.com` API requests. Subtitle content downloads from `hdslb.com` leave out session cookies (`credentials: "omit"`).
-
-  The request carries only the public IDs of the video. Videos without subtitles fall back to a description-only summary.
+  Bilibili limits subtitle list access to signed-in sessions. The metadata request includes your session cookies, scoped to `api.bilibili.com`, and carries only the video's public IDs—not page text. Subtitle content downloads from `hdslb.com` leave out session cookies (`credentials: "omit"`). Videos without subtitles fall back to a description-only summary.
 
 - **Bluesky Thread Fetch**: On a Bluesky (`bsky.app`) post page, the extractor fetches this thread URL.
 
