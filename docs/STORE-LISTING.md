@@ -65,7 +65,7 @@ PRIVACY
 
   - For YouTube videos, Apogee fetches the caption track of the viewed video (youtube.com / googlevideo.com). It also calls the community SponsorBlock API to skip sponsor parts. Only a k-anonymity hash prefix goes out. Opt out under Settings, then Privacy to disable the SponsorBlock lookup.
 
-  - For Bilibili videos, the subtitle endpoints of that site (api.bilibili.com, hdslb.com).
+  - For Bilibili videos, Apogee fetches subtitle metadata from api.bilibili.com and the track from hdslb.com. The metadata request includes your Bilibili session cookies because subtitle-list access is limited to signed-in sessions; it sends only public video IDs. The track request omits cookies.
 
   - For Bluesky posts, the public AT Protocol thread endpoint (public.api.bsky.app).
 

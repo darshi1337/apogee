@@ -32,8 +32,9 @@ function isMetadataRequest(url) {
   }
 }
 
-function mockFetch(trackBody) {
-  return async (url) => {
+function mockFetch(trackBody, requests = []) {
+  return async (url, init = {}) => {
+    requests.push({ url: String(url), credentials: init.credentials });
     const payload = isMetadataRequest(url)
       ? {
           data: {
@@ -60,6 +61,28 @@ test("fetchBilibiliSubtitlesWithStatus normalizes small tracks", async () => {
       { start: 0, text: "hello world 0" },
       { start: 2.5, text: "hello world 1" },
     ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("metadata fetch includes session cookies; subtitle-track fetch omits them", async () => {
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = mockFetch([seg(0)], requests);
+  try {
+    const { status } = await fetchBilibiliSubtitlesWithStatus(ARGS);
+    assert.strictEqual(status, "ok");
+    assert.deepStrictEqual(
+      requests.map(({ url, credentials }) => ({
+        hostname: new URL(url).hostname,
+        credentials,
+      })),
+      [
+        { hostname: "api.bilibili.com", credentials: "include" },
+        { hostname: "xy123.hdslb.com", credentials: "omit" },
+      ],
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }
