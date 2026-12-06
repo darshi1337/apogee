@@ -61,6 +61,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump the github-actions group with 3 updates (#766) ([036a8e6](https://github.com/darshi1337/apogee/commit/036a8e671ff03d53a33d09e3138b19c9780b26f3))
 - Keep deployed changelog in sync with CHANGELOG.md (#769) ([f05c415](https://github.com/darshi1337/apogee/commit/f05c41517b048aa34a455d9188cf67946b8ac227))
 - Bump node-forge to 1.4.4 (Dependabot #48) (#771) ([b7a3d91](https://github.com/darshi1337/apogee/commit/b7a3d917e8bcf17667e7fc8d7293dc7adbf36729))
+- Bump vite in /apogee-extension in the npm-minor-patch group (#775) ([aa7e052](https://github.com/darshi1337/apogee/commit/aa7e052aed958b2b59c377566defc42dc38a0693))
 
 ### Changed
 
