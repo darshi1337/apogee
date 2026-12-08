@@ -19,12 +19,17 @@
     "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
-    "*://*/*",
     "http://127.0.0.1/*",
     "http://localhost/*",
-    "http://[::1]/*"
+    "http://[::1]/*",
+    "https://huggingface.co/*",
+    "https://*.huggingface.co/*",
+    "https://*.hf.co/*",
+    "https://openrouter.ai/*",
+    "https://opencode.ai/*"
   ],
   "optional_host_permissions": [
+    "*://*/*",
     "*://*.bilibili.com/*",
     "*://*.hdslb.com/*",
     "*://*.youtube.com/*",

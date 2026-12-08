@@ -18,7 +18,10 @@ import {
 import { chunkBySections } from "../lib/summarize/sections.js";
 import { UserFacingError } from "../lib/util/userError.js";
 import { t } from "../lib/util/i18n.js";
-import { hasHostPermissions } from "../lib/util/permissions.js";
+import {
+  hasHostPermissions,
+  requestHostPermissions,
+} from "../lib/util/permissions.js";
 import { disconnectIfUnknownPort } from "../lib/util/streamBroadcast.js";
 import { ensureLoopbackCorsRule } from "../lib/util/loopbackCors.js";
 import {
@@ -2494,6 +2497,16 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onStartup?.addListener) {
 // removeAll makes this idempotent.
 setupContextMenus();
 
+// Selected-tab summaries read tabs other than the one activeTab covers.
+// Ask for the optional all-sites grant in the same synchronous turn as the
+// context-menu click: Chrome drops the gesture once the listener awaits,
+// and the highlighted tabs cannot be queried without awaiting. The grant
+// stays optional and covers every selected tab at once. Already-granted
+// access resolves without a prompt on both browsers.
+export function requestSelectedTabAccess() {
+  return requestHostPermissions(["*://*/*"]);
+}
+
 export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
   let signal = opts?.signal;
   if (signal?.aborted) return null;
@@ -2929,6 +2942,13 @@ if (
       }).catch((err) => notifyJobFailed(err));
     } else if (info.menuItemId === SUMMARIZE_TABS_CONTEXT_MENU_ID) {
       try {
+        // Must run before the first await so the click gesture is intact.
+        const granted = await requestSelectedTabAccess();
+        if (!granted) {
+          throw new UserFacingError(
+            "Apogee needs permission to read the selected tabs. Choose Allow when the browser asks, then try the multi-tab summary again.",
+          );
+        }
         let targetTabs = [tab];
         if (typeof chrome.tabs?.query === "function") {
           const highlighted = await chrome.tabs.query({

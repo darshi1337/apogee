@@ -42,10 +42,19 @@ export function unscriptableReason(url) {
 }
 
 // Ask the tab itself for its URL. Needed where the browser withholds
-// tab.url from the extension page (Firefox sidebar), while scripting by
-// tab id still works. Returns null when the page cannot be scripted.
+// tab.url from the extension page (Firefox sidebar). The tabs permission
+// can still return it, and scripting by tab id is the last resort.
+// Returns null when nothing can read the page.
 export async function resolveTabUrl(tab) {
   if (tab?.url) return tab.url;
+  if (tab?.id != null && typeof chrome !== "undefined") {
+    try {
+      const fresh = await chrome.tabs?.get?.(tab.id);
+      if (fresh?.url) return fresh.url;
+    } catch {
+      // intent: fall through to scripting when the tabs API cannot read it
+    }
+  }
   try {
     const [result] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
@@ -184,8 +193,8 @@ export async function extractFromActiveTab(tab) {
 }
 
 // Chrome extension messaging has an internal size ceiling. Base64 costs 1.33× and the chunked String.fromCharCode loop holds a second full copy, so we cap the raw PDF size well below the point where sendMessage would silently fail.
-export async function extractPdfContent(tab) {
-  const results = await chrome.scripting.executeScript({
+function readPdfFromTab(tab) {
+  return chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: async (maxSize) => {
       const res = await fetch(window.location.href);
@@ -220,6 +229,20 @@ export async function extractPdfContent(tab) {
     },
     args: [MAX_UPLOAD_FILE_BYTES],
   });
+}
+
+export async function extractPdfContent(tab) {
+  let results;
+  try {
+    results = await readPdfFromTab(tab);
+  } catch (e) {
+    const url = tab?.url || (await resolveTabUrl(tab));
+    if (!url || !isHostAccessDenied(e)) throw e;
+    if (!(await requestSiteAccess(url))) {
+      throw new UserFacingError(permissionBlockedMessage(url), { cause: e });
+    }
+    results = await readPdfFromTab(tab);
+  }
   const pdfBase64 = results?.[0]?.result;
   if (!pdfBase64) throw new UserFacingError("Could not download PDF.");
 
