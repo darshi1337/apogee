@@ -243,17 +243,32 @@ test("manifest.json permissions enforce local-first privacy boundary", () => {
     "Manifest must declare activeTab permission",
   );
 
-  // Standing host permissions: loopback for local models plus all-sites
-  // read access so persistent surfaces (side panel) survive tab switches.
+  // Standing hosts stay local (loopback) or fixed model/provider origins.
+  // All-sites stays optional so the side panel can ask one site at a time.
+  const standingHosts = new Set([
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "http://[::1]/*",
+    "https://huggingface.co/*",
+    "https://*.huggingface.co/*",
+    "https://*.hf.co/*",
+    "https://openrouter.ai/*",
+    "https://opencode.ai/*",
+  ]);
   hostPermissions.forEach((host) => {
     assert.ok(
-      host.startsWith("http://127.0.0.1") ||
-        host.startsWith("http://localhost") ||
-        host.startsWith("http://[::1]") ||
-        host === "*://*/*",
-      `Standing host permission ${host} must be loopback or all-sites`,
+      standingHosts.has(host),
+      `Standing host permission ${host} must be loopback or a fixed model/provider origin`,
     );
   });
+  assert.ok(
+    !hostPermissions.includes("*://*/*"),
+    "All-sites stays optional; it must not be a standing host permission",
+  );
+  assert.ok(
+    optionalHostPermissions.includes("*://*/*"),
+    "All-sites must be optional so a one-site runtime grant can be requested",
+  );
 
   // Verify site-specific cross-origin hosts are declared in optional_host_permissions
   assert.ok(
@@ -367,16 +382,21 @@ test("declared network egress matches the documented allow-list (#180)", () => {
   assert.deepStrictEqual(
     new Set(manifest.host_permissions || []),
     new Set([
-      "*://*/*",
       "http://127.0.0.1/*",
       "http://localhost/*",
       "http://[::1]/*",
+      "https://huggingface.co/*",
+      "https://*.huggingface.co/*",
+      "https://*.hf.co/*",
+      "https://openrouter.ai/*",
+      "https://opencode.ai/*",
     ]),
-    "standing host_permissions must stay loopback plus all-sites",
+    "standing host_permissions must stay loopback plus fixed model/provider origins",
   );
   assert.deepStrictEqual(
     new Set(manifest.optional_host_permissions || []),
     new Set([
+      "*://*/*",
       "*://*.bilibili.com/*",
       "*://*.hdslb.com/*",
       "*://*.youtube.com/*",
@@ -386,6 +406,45 @@ test("declared network egress matches the documented allow-list (#180)", () => {
     ]),
     "optional_host_permissions must exactly match the documented set",
   );
+});
+
+test("standing all-sites grant is optional and both docs explain the runtime ask (#722)", () => {
+  assert.ok(
+    !(manifest.host_permissions || []).includes("*://*/*"),
+    "manifest must not keep a standing all-sites grant",
+  );
+  assert.ok(
+    (manifest.optional_host_permissions || []).includes("*://*/*"),
+    "manifest must declare all-sites as optional for runtime prompts",
+  );
+
+  for (const [file, text] of [
+    [
+      "PRIVACY.md",
+      readFileSync(new URL("../../PRIVACY.md", import.meta.url), "utf8"),
+    ],
+    [
+      "docs/STORE-LISTING.md",
+      readFileSync(
+        new URL("../../docs/STORE-LISTING.md", import.meta.url),
+        "utf8",
+      ),
+    ],
+  ]) {
+    assert.match(
+      text,
+      /persistent side panel/i,
+      `${file} must explain the persistent side-panel reason`,
+    );
+    assert.match(
+      text,
+      /selected[- ]tabs?/i,
+      `${file} must explain the selected-tab reason`,
+    );
+    for (const host of manifest.host_permissions || []) {
+      assert.ok(text.includes(host), `${file} must name standing host ${host}`);
+    }
+  }
 });
 
 test("extractor fetch hosts are declared and documented (#185)", () => {

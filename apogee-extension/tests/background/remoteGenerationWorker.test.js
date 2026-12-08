@@ -1209,6 +1209,75 @@ test("remote startup failures clean prepared streams without inference or stale 
   }
 });
 
+test("selected-tab summaries request optional all-sites access before querying tabs (#722)", async () => {
+  const originalPermissions = chrome.permissions;
+  const originalQuery = chrome.tabs.query;
+  const originalNotifications = chrome.notifications;
+  const order = [];
+  chrome.notifications = { create() {} };
+  try {
+    chrome.permissions = {
+      ...originalPermissions,
+      request: async ({ origins }) => {
+        order.push(`request:${origins.join(",")}`);
+        return true;
+      },
+    };
+    chrome.tabs.query = async () => {
+      order.push("query");
+      throw new Error("stop after query");
+    };
+    await contextMenuListeners[0](
+      { menuItemId: "apogee-summarize-tabs" },
+      { id: tabId, url },
+    );
+  } finally {
+    chrome.permissions = originalPermissions;
+    chrome.tabs.query = originalQuery;
+    if (originalNotifications === undefined) delete chrome.notifications;
+    else chrome.notifications = originalNotifications;
+  }
+  assert.deepEqual(order, ["request:*://*/*", "query"]);
+});
+
+test("denied selected-tab access fails with guidance instead of a partial summary (#722)", async () => {
+  const originalPermissions = chrome.permissions;
+  const originalQuery = chrome.tabs.query;
+  const originalNotifications = chrome.notifications;
+  const notifications = [];
+  let queried = false;
+  chrome.notifications = {
+    create(id, options) {
+      notifications.push({ id, ...options });
+    },
+  };
+  try {
+    chrome.permissions = {
+      ...originalPermissions,
+      request: async () => false,
+    };
+    chrome.tabs.query = async () => {
+      queried = true;
+      return [{ id: tabId, url }];
+    };
+    await contextMenuListeners[0](
+      { menuItemId: "apogee-summarize-tabs" },
+      { id: tabId, url },
+    );
+  } finally {
+    chrome.permissions = originalPermissions;
+    chrome.tabs.query = originalQuery;
+    if (originalNotifications === undefined) delete chrome.notifications;
+    else chrome.notifications = originalNotifications;
+  }
+  assert.equal(queried, false);
+  const failure = notifications.find(
+    (notification) => notification.title === "Summarize failed",
+  );
+  assert.ok(failure);
+  assert.match(failure.message, /permission to read the selected tabs/);
+});
+
 test("native multi-tab failures resolve with a safe failure notification and no ready result", async () => {
   const originalQuery = chrome.tabs.query;
   const originalNotifications = chrome.notifications;

@@ -12,9 +12,19 @@ async function queryPermissionsApi(method, origins) {
   }
   try {
     return await new Promise((resolve) => {
-      chrome.permissions[method]({ origins }, (result) => {
+      // Chrome answers through the callback; promise-based
+      // implementations (and the unit tests' headless API mock) return
+      // a thenable instead. Accept whichever arrives first.
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
         resolve(Boolean(result));
-      });
+      };
+      const pending = chrome.permissions[method]({ origins }, finish);
+      if (pending && typeof pending.then === "function") {
+        pending.then(finish, () => finish(false));
+      }
     });
   } catch {
     return false;
@@ -57,9 +67,10 @@ export function getOptionalOriginsForUrl(url) {
   return [];
 }
 
-// Scoped origins for reading one site (`*://host/*`). Requested only
-// after scripting proves the tab grant is gone; never preemptively,
-// so popups covered by activeTab do not nag.
+// Scoped origins for reading one site (`*://host/*`). Covered by the
+// optional all-sites declaration, requested only after scripting proves
+// the tab grant is gone; never preemptively, so popups covered by
+// activeTab do not nag.
 export function siteOriginsForUrl(url) {
   const parsed = tryParseUrl(url);
   if (!parsed) return [];
