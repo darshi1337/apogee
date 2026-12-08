@@ -62,6 +62,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Keep deployed changelog in sync with CHANGELOG.md (#769) ([f05c415](https://github.com/darshi1337/apogee/commit/f05c41517b048aa34a455d9188cf67946b8ac227))
 - Bump node-forge to 1.4.4 (Dependabot #48) (#771) ([b7a3d91](https://github.com/darshi1337/apogee/commit/b7a3d917e8bcf17667e7fc8d7293dc7adbf36729))
 - Bump vite in /apogee-extension in the npm-minor-patch group (#775) ([aa7e052](https://github.com/darshi1337/apogee/commit/aa7e052aed958b2b59c377566defc42dc38a0693))
+- Bump the npm-minor-patch group in /apogee-extension with 3 updates (#780) ([e065125](https://github.com/darshi1337/apogee/commit/e06512547d2b41778bf8aa742bb988832494635f))
+- Bump addons-linter (#782) ([f537c4d](https://github.com/darshi1337/apogee/commit/f537c4d1526ef0c0f0edc90d5c375b756721240d))
+- Make all-sites host access optional (#722) (#781) ([6f902b2](https://github.com/darshi1337/apogee/commit/6f902b2ecce9eba0490d112f50722af6da7a59a7))
 
 ### Changed
 
