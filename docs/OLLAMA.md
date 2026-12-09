@@ -48,3 +48,12 @@ Apogee connects to Ollama with no extra settings:
 ## Dynamic Model Discovery
 
 When Local Ollama mode is active, Apogee checks the local `/api/tags` endpoint of Ollama. It finds all installed models. Any new model from `ollama pull` appears in Apogee settings on its own.
+
+## Model Lifecycle
+
+- **Ollama models**: Apogee never downloads or unloads Ollama models; pull them yourself with `ollama pull`. Chat requests send `keep_alive: "5m"`, so the Ollama server unloads the model after 5 idle minutes.
+- **Search and Ask embeddings (`all-MiniLM-L6-v2`)**: Nothing loads at install or startup. The embedding model downloads on first use (the first past-summaries search, or an Ask/grounding run on a long page) and is cached in the browser cache for reuse. This applies even in Local Ollama mode.
+- **In-browser engines**: In-browser engines (WebLLM and Transformers.js) download on the first run that needs them, not at install or startup, and are cached in the browser cache. They unload 60 seconds after a run finishes to free model memory, then reload from the browser cache on the next run without re-downloading. This does not free the embeddings model or delete cached weights on disk.
+- **Offscreen document (Chromium)**: Closes after 5 idle minutes with no popup open, which also frees the embeddings model if it was loaded there.
+
+See the [Model Reference](MODELS.md) for details on in-browser models.
