@@ -160,7 +160,7 @@ The `lib/` folder holds plain JavaScript logic split into clean functional folde
 
   Nine modules carry the testable logic:
 
-  - `jobs.js` owns the streaming-job runner: start, view state, cancel, consume, and engine fallback.
+  - `jobs.js` owns the streaming-job runner (`runStreamingJob`) and the pre-stream double-click gate (`createJobStartGate`): start, view state, cancel, consume, and engine fallback.
   - `focusKeyword.js` handles keyword gating and page-change tracking.
   - `cappedInputs.js` handles input caps, counters, and autosave wiring.
   - `llamaModelPicker.js` handles the router-mode model list and field sync.
@@ -170,7 +170,9 @@ The `lib/` folder holds plain JavaScript logic split into clean functional folde
   - `remoteSettings.js` wires the remote catalog and generation consent controls.
   - `summaryStream.js` renders incoming summary tokens with throttled redraws.
 
-- **How to contribute**: Improve UI parts, update theme styles, improve accessibility, or add interactive controls while keeping extension design standards. Put new job flows through `runStreamingJob` and new pure UI logic in an importable module with direct unit tests — not inline in `app.js`.
+- **How to contribute**: Improve UI parts, update theme styles, improve accessibility, or add interactive controls while keeping extension design standards. Put new job flows through `runStreamingJob` and take the start gate (see **Start gate** below). Put new pure UI logic in an importable module with direct unit tests — not inline in `app.js`.
+
+- **Start gate**: any action that does async setup before it starts a stream must take a `createJobStartGate()` token via `tryStart()` before its first `await`, return if it gets `null`, and `release(token)` in both `onStreamStart` and `finally`. Actions that start the same kind of run share one gate instance (`summaryStartGate` for summarize flows, `askStartGate` for ask); only add a new gate for a new kind of run. `runStreamingJob` does not take the gate for you, so skipping it lets a quick second click race an existing run.
 
 ### 6. `scripts/` (Build Automation and Verification)
 
