@@ -1296,11 +1296,11 @@ export async function fetchBilibiliSubtitlesWithStatus({
     return { segments: [], status: SKIP_LOOKUP_STATUS.DENIED };
   }
 
-  // Note: credentials: "include" is required for Bilibili's /x/player/v2 endpoint because Bilibili restricts subtitle list metadata to logged-in sessions. Cookies are strictly scoped to api.bilibili.com API requests on Bilibili pages.
+  // Omit session cookies from the Bilibili metadata request so only public video IDs are sent.
   const { data: listData, status: listStatus } = await fetchJsonWithStatus(
     `https://api.bilibili.com/x/player/v2?${params.toString()}`,
     {
-      credentials: "include",
+      credentials: "omit",
       signal: AbortSignal.timeout(BILIBILI_FETCH_TIMEOUT_MS),
     },
     "Bilibili subtitles",

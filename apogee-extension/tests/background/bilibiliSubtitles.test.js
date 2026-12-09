@@ -66,7 +66,7 @@ test("fetchBilibiliSubtitlesWithStatus normalizes small tracks", async () => {
   }
 });
 
-test("metadata fetch includes session cookies; subtitle-track fetch omits them", async () => {
+test("metadata and subtitle-track fetches both omit session cookies", async () => {
   const requests = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = mockFetch([seg(0)], requests);
@@ -79,7 +79,7 @@ test("metadata fetch includes session cookies; subtitle-track fetch omits them",
         credentials,
       })),
       [
-        { hostname: "api.bilibili.com", credentials: "include" },
+        { hostname: "api.bilibili.com", credentials: "omit" },
         { hostname: "xy123.hdslb.com", credentials: "omit" },
       ],
     );
