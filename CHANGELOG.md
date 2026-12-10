@@ -66,6 +66,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump addons-linter (#782) ([f537c4d](https://github.com/darshi1337/apogee/commit/f537c4d1526ef0c0f0edc90d5c375b756721240d))
 - Make all-sites host access optional (#722) (#781) ([6f902b2](https://github.com/darshi1337/apogee/commit/6f902b2ecce9eba0490d112f50722af6da7a59a7))
 - Bump globals in /apogee-extension in the npm-minor-patch group (#789) ([1c5efab](https://github.com/darshi1337/apogee/commit/1c5efabddc1df86fbcfbd991f2c1c261b9c8da3b))
+- Bump actions/setup-node (#790) ([56374cb](https://github.com/darshi1337/apogee/commit/56374cbe676218ed8cbc942f670aff2e105eacc9))
+- Omit session cookies on Bilibili metadata fetch (#723) (#794) ([f853149](https://github.com/darshi1337/apogee/commit/f853149a2ae5c5cdeaf93da0f7ebb7a54e21547f))
 
 ### Changed
 
