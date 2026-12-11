@@ -8,6 +8,7 @@ Read the relevant guide first:
 
 - [BROWSERS.md](docs/BROWSERS.md) for per-browser setup
 - [OLLAMA.md](docs/OLLAMA.md) for Local Ollama setup
+- [LLAMACPP.md](docs/LLAMACPP.md) for Local llama.cpp setup
 - [MODELS.md](docs/MODELS.md) for model choice
 
 ## Bugs and feature requests
