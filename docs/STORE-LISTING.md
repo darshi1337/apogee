@@ -236,27 +236,27 @@ The screenshot deck uses Mozilla Headline and Mozilla Text. Purple is `#5855ff`.
 
 Shown here at 1280x800, the size uploaded to the Chrome Web Store.
 
-**1. Cover.** Headline, one-paragraph pitch, install CTA, and the popup in its default state.
+**1. Cover.** Supported content, local-by-default generation, and the popup on a first run without saved summaries.
 
 ![Cover slide](../.github/assets/apogee-deck-1280x800-1.png)
 
-**2. Why Apogee.** The common summarizer versus apogee, side by side, over the strip of supported sites.
+**2. Why Apogee.** Concrete examples for articles, videos, and PDFs.
 
 ![Why apogee slide](../.github/assets/apogee-deck-1280x800-2.png)
 
-**3. How it works.** WebGPU, WebAssembly, and Ollama. A crop of the real AI Provider settings. The four-step local pipeline.
+**3. How it works.** The browser-specific AI Provider choices, including Ollama and llama.cpp.
 
 ![How it works slide](../.github/assets/apogee-deck-1280x800-3.png)
 
-**4. In the browser.** Three cropped screenshots as a numbered flow: start the summary, read it, then ask follow-up questions.
+**4. In the browser.** A first-run popup and three steps from choosing a format to asking a follow-up.
 
 ![In the browser slide](../.github/assets/apogee-deck-1280x800-4.png)
 
-**5. Get started.** Install CTA, the zero servers / 100% on device / MIT stats, and the outlined wordmark. The local-only claims in this image apply to local generation.
+**5. Get started.** Three steps for summarizing a first article and an install link label for the corresponding browser.
 
 ![Get started slide](../.github/assets/apogee-deck-1280x800-5.png)
 
-Slide 4 and the cover use crops of the popup captures in `.github/assets`. CSS crops from the 684px-wide originals with a `--y` offset in source pixels. Re-cropping takes a one-number edit instead of an image edit. Each crop fades out at the bottom in the panel own background color so a cut never lands mid-sentence.
+The popup and settings panels are labeled illustrations based on the published Chrome 0.2.5 and Firefox 0.2.6 packages. Before uploading, verify them against clean installations of both store builds. The artwork uses the approved geometric mark. The illustrations show the logo bundled in those store versions.
 
 ### Promo tiles
 
@@ -270,7 +270,7 @@ Marquee, 1400x560. The wider canvas has room for the popup next to the pitch.
 
 ### Firefox Add-ons set
 
-The same five slides at 2400x1800, carrying the Firefox CTA instead of the Chrome one. Uploaded to AMO, not to the Chrome Web Store.
+The same five slides at 2400x1800 with Firefox-specific popup and settings illustrations and an Add to Firefox CTA.
 
 ![Cover slide, Firefox](../.github/assets/apogee-deck-2400x1800-1.png)
 
@@ -284,11 +284,11 @@ The same five slides at 2400x1800, carrying the Firefox CTA instead of the Chrom
 
 ### Notes on the two sizes
 
-One HTML file drives both aspect ratios: `1rem` ties to `vmin`. The type scale matches at 2400x1800 and 1280x800. Only the columns get wider. The 2400x1800 set comes from a 1200x900 capture with device scale 2 instead of native pixels. Text renders at 2x.
+The Chrome and Firefox sets share the same layout and use Mozilla Headline. Each set is rendered at its store export dimensions.
 
 Each set carries only its own store install CTA, so the Chrome screenshots never advertise Firefox or the reverse.
 
-Both tiles come from 2x captures, downsampled with Lanczos instead of 1:1 renders. The type reads cleanly at tile scale.
+The small tile was checked at a 220x140 preview size.
 
 ## Firefox Add-ons listing
 
