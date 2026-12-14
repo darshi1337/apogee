@@ -28,13 +28,15 @@ The container builds and tests the extension. It does not run a browser or a loc
 
 ### Dependency overrides
 
-`apogee-extension/package.json` pins nine transitive deps above the ranges their parents declare. Each pin holds a patched release, so do not loosen one without checking `npm audit` first:
+`apogee-extension/package.json` pins eleven transitive deps above the ranges their parents declare. Each pin holds a patched release, so do not loosen one without checking `npm audit` first:
 
 - `adm-zip@^0.6.1` (`onnxruntime-node` asks for `^0.5.16`). GHSA-xcpc-8h2w-3j85 covers a crafted ZIP that triggers a multi-gigabyte allocation. Fixed in 0.6.0.
 
 - `sharp@^0.35.5` (`@huggingface/transformers` asks for `^0.34.5`). GHSA-f88m-g3jw-g9cj covers libvips flaws up to High severity. GHSA-wq5f-xc86-pv6w covers a flaw in the SVG rendering library. The pin holds both fixes.
 
 - `brace-expansion@^5.0.12` (old `minimatch@3` asks for `^1.1.7`). GHSA-rgw5-rvv9-x895 and earlier brace-expansion DoS advisories apply. The override forces the patched 5.x line even where old minimatch asks for 1.x.
+
+- `css-what@^8.1.0` (`cheerio-select` and `css-select@5` ask for `^6.1.0`; `css-select@7` asks for `^8.0.0`). GHSA-4x64-245j-54h4 covers raw selector delimiters escaping into stylesheets; GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff cover parser and serializer stack overflows. Fixed in 8.1.0.
 
 - `shell-quote@^1.12.0` (`fx-runner` asks for `1.10.0`). GHSA-pqg4-j6r4-53mv is a critical command-injection advisory. Fixed in 1.11.0.
 
@@ -45,6 +47,8 @@ The container builds and tests the extension. It does not run a browser or a loc
 - `minimatch@^11.0.1` (transitive). GHSA-g3hv-75wg-m249 covers denial of service from glob-pattern amplification. The 11.x line carries the fix.
 
 - `multimatch@^8.0.0` (`web-ext` asks for `6.0.0`). The override follows `minimatch@11`, which no longer provides the default export that `multimatch@6` imports; version 8 uses the named export.
+
+- `node-forge@^1.4.4` (`web-ext` via `@devicefarmer/adbkit` asks for `1.4.3`). Dependabot alert #48 covers a low-severity advisory patched in 1.4.4.
 
 - `undici@^8.12.3` (transitive). Keeps the HTTP client on the patched 8.x line.
 
