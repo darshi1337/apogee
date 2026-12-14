@@ -35,7 +35,7 @@
     "globals": "^17.15.0",
     "linkedom": "^0.18.15",
     "prettier": "^3.10.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "web-ext": "^10.9.0"
   },
   "overrides": {
