@@ -68,6 +68,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump globals in /apogee-extension in the npm-minor-patch group (#789) ([1c5efab](https://github.com/darshi1337/apogee/commit/1c5efabddc1df86fbcfbd991f2c1c261b9c8da3b))
 - Bump actions/setup-node (#790) ([56374cb](https://github.com/darshi1337/apogee/commit/56374cbe676218ed8cbc942f670aff2e105eacc9))
 - Omit session cookies on Bilibili metadata fetch (#723) (#794) ([f853149](https://github.com/darshi1337/apogee/commit/f853149a2ae5c5cdeaf93da0f7ebb7a54e21547f))
+- Bump web-ext in /apogee-extension in the npm-minor-patch group (#798) ([00c2432](https://github.com/darshi1337/apogee/commit/00c2432e57addf97f140ced8fa190d1c2244bd6a))
+- Bump reviewdog/action-actionlint (#799) ([d026aa5](https://github.com/darshi1337/apogee/commit/d026aa55dad1764d56052d23071b67858f2726b3))
+- Bump vite in /apogee-extension in the npm-minor-patch group (#800) ([fae5e9a](https://github.com/darshi1337/apogee/commit/fae5e9a7861d0ea3953bb9ac19fdea445dfad87a))
 
 ### Changed
 
@@ -76,6 +79,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Security
 
 - Scope loopback Origin-strip rule to extension requests (#726) (#742) ([63e4e0c](https://github.com/darshi1337/apogee/commit/63e4e0cc73324225a1a47f86b16f406497b223f8))
+- Override css-what to 8.1.0 (GHSA-4x64-245j-54h4) (#801) ([446d571](https://github.com/darshi1337/apogee/commit/446d5710ddcae2d2a50517b3bec3830df4dd00d1))
 
 ## [0.2.5](https://github.com/darshi1337/apogee/compare/v0.2.4...v0.2.5) (2026-10-28)
 
