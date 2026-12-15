@@ -79,21 +79,24 @@ test("validateOllamaHost rejects malformed URLs", () => {
   );
 });
 
-test("the shared allowed set is 127.0.0.1, localhost, and IPv6 loopback [::1] (#210)", () => {
+test("the shared allowed set is 127.0.0.1 and localhost, and rejects [::1] (#210, #808)", () => {
   assert.deepStrictEqual(
     new Set(ALLOWED_OLLAMA_HOSTS),
-    new Set(["127.0.0.1", "localhost", "[::1]"]),
+    new Set(["127.0.0.1", "localhost"]),
   );
   assert.strictEqual(DEFAULT_OLLAMA_PORT, "11434");
-  assert.strictEqual(
-    validateLoopbackUrl("http://[::1]:11434"),
-    "http://[::1]:11434",
+  assert.throws(
+    () => validateLoopbackUrl("http://[::1]:11434"),
+    /Disallowed Ollama host: \[::1\]/,
   );
-  assert.strictEqual(
-    validateLoopbackUrl("http://[::1]:11434", { label: "llama.cpp" }),
-    "http://[::1]:11434",
+  assert.throws(
+    () => validateLoopbackUrl("http://[::1]:11434", { label: "llama.cpp" }),
+    /Disallowed llama\.cpp host: \[::1\]/,
   );
-  assert.strictEqual(validateOllamaHost("http://[::1]"), "http://[::1]:11434");
+  assert.throws(
+    () => validateOllamaHost("http://[::1]"),
+    /Disallowed Ollama host: \[::1\]/,
+  );
 });
 
 test("validateLoopbackUrl supports a per-provider default port (#210)", () => {

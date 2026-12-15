@@ -14,9 +14,9 @@ export const LOOPBACK_CORS_SESSION_RULE_ID = 1;
 export const TAB_ID_NONE = -1;
 
 // Loopback hosts for the Origin-strip rule, in sync with ollamaHost.js.
-// Bracketed IPv6 only: both runtimes match that form and Firefox rejects
-// a bare ::1 domain at load.
-export const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+// Bracketed IPv6 literals are rejected by CSP connect-src, so loopback stays
+// on IPv4 and localhost.
+export const LOOPBACK_HOSTS = ["localhost", "127.0.0.1"];
 
 // Resolve this extension's own initiator domain for declarativeNetRequest
 // initiatorDomains. Using runtime.getURL("") handles both Chromium
