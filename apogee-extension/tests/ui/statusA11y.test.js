@@ -46,12 +46,9 @@ test("app.html keeps polite live regions on announcer, progress, and remote stat
   }
 });
 
-test("app.js announce clears then sets #a11yAnnouncer textContent", () => {
-  const doc = appDocument();
-  const announcer = doc.getElementById("a11yAnnouncer");
-
+function recordTextContentWrites(element) {
   const writes = [];
-  let proto = Object.getPrototypeOf(announcer);
+  let proto = Object.getPrototypeOf(element);
   let textDesc;
   while (proto && !textDesc) {
     textDesc = Object.getOwnPropertyDescriptor(proto, "textContent");
@@ -62,7 +59,7 @@ test("app.js announce clears then sets #a11yAnnouncer textContent", () => {
     "textContent setter must exist on element prototype",
   );
 
-  Object.defineProperty(announcer, "textContent", {
+  Object.defineProperty(element, "textContent", {
     get() {
       return textDesc.get.call(this);
     },
@@ -71,6 +68,13 @@ test("app.js announce clears then sets #a11yAnnouncer textContent", () => {
       textDesc.set.call(this, value);
     },
   });
+  return writes;
+}
+
+test("app.js announce clears then sets #a11yAnnouncer textContent", () => {
+  const doc = appDocument();
+  const announcer = doc.getElementById("a11yAnnouncer");
+  const writes = recordTextContentWrites(announcer);
 
   const block = extractBlock(
     appCode,
@@ -229,4 +233,89 @@ test("app.js attachErrorAlert, renderError, and renderStatusError set role=alert
     statusSpan.textContent.includes("Invalid token"),
     "renderStatusError must keep the message in target.textContent",
   );
+});
+
+test("app.js clearDataBtn announces once on success and uses role=alert once on error (#809)", async () => {
+  const doc = appDocument();
+  const clearDataBtn = doc.getElementById("clearDataBtn");
+  const clearDataStatus = doc.getElementById("clearDataStatus");
+  const announcer = doc.getElementById("a11yAnnouncer");
+
+  assert.ok(clearDataBtn, "#clearDataBtn must exist");
+  assert.ok(clearDataStatus, "#clearDataStatus must exist");
+  assert.strictEqual(
+    clearDataStatus.getAttribute("role"),
+    null,
+    "#clearDataStatus must not start with a role attribute",
+  );
+  assert.strictEqual(
+    clearDataStatus.getAttribute("aria-live"),
+    null,
+    "#clearDataStatus must not carry aria-live (success uses #a11yAnnouncer, error uses role=alert)",
+  );
+
+  const announcerWrites = recordTextContentWrites(announcer);
+
+  const announcerBlock = extractBlock(
+    appCode,
+    "const throttledAnnounce = createAnnouncer(",
+    "// Markdown rendering",
+  );
+  const errorBlock = extractBlock(
+    appCode,
+    "function helpLink(message) {",
+    "function renderSummaryError(error) {",
+  );
+  const clearDataBlock = extractBlock(
+    appCode,
+    "function showClearDataStatus(",
+    "backendUrlInput?.addEventListener",
+  );
+
+  let clickHandler = null;
+  clearDataBtn.addEventListener = (type, fn) => {
+    if (type === "click") clickHandler = fn;
+  };
+
+  let shouldFail = true;
+  const announceCalls = [];
+  const sandbox = {
+    document: doc,
+    a11yAnnouncer: announcer,
+    clearDataBtn,
+    clearDataStatus,
+    announceCalls,
+    createAnnouncer,
+    errorHelpUrl: () => "https://example.com/ERROR.md",
+    t: (key, subs) => (subs?.length ? `${key}:${subs.join(",")}` : key),
+    clearCachedData: async () => {
+      if (shouldFail) throw new Error("disk full");
+    },
+    setTimeout,
+    clearTimeout,
+  };
+
+  runInNewContext(
+    `${announcerBlock}\n${errorBlock}\nconst _origAnnounce = announce;\nannounce = (msg) => { announceCalls.push(msg); _origAnnounce(msg); };\n${clearDataBlock}\nthis.__test = { throttledAnnounce };`,
+    sandbox,
+  );
+  assert.strictEqual(typeof clickHandler, "function");
+
+  await clickHandler();
+  sandbox.__test.throttledAnnounce.flush();
+  assert.strictEqual(clearDataBtn.disabled, false);
+  assert.strictEqual(clearDataStatus.getAttribute("role"), "alert");
+  assert.ok(clearDataStatus.textContent.includes("clearCacheFailed:disk full"));
+  assert.deepStrictEqual(announceCalls, []);
+  assert.deepStrictEqual(announcerWrites, []);
+
+  shouldFail = false;
+  await clickHandler();
+  sandbox.__test.throttledAnnounce.flush();
+  assert.strictEqual(clearDataBtn.disabled, false);
+  assert.strictEqual(clearDataStatus.getAttribute("role"), null);
+  assert.strictEqual(clearDataStatus.textContent, "cacheCleared");
+  assert.deepStrictEqual(announceCalls, ["cacheCleared"]);
+  assert.deepStrictEqual(announcerWrites, ["", "cacheCleared"]);
+  assert.strictEqual(announcer.textContent, "cacheCleared");
 });
