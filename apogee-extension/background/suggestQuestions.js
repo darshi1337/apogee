@@ -266,15 +266,24 @@ export async function runSuggestQuestionsJob(
   }
 }
 
+async function broadcastSuggestionsNetworkError(promptsCacheKey) {
+  await chrome.runtime
+    .sendMessage({
+      type: "suggested-prompts-ready",
+      promptsCacheKey,
+      questions: [],
+      status: SKIP_LOOKUP_STATUS.NETWORK,
+    })
+    .catch(() => {});
+}
+
 async function runRemoteSuggestions(payload) {
-  const { promptsCacheKey, execution, summary } = payload;
-  if (
-    !execution ||
-    !promptsCacheKey ||
-    typeof summary !== "string" ||
-    !summary.trim()
-  )
+  const { promptsCacheKey, execution, summary } = payload || {};
+  if (!execution || !promptsCacheKey) return;
+  if (typeof summary !== "string" || !summary.trim()) {
+    await broadcastSuggestionsNetworkError(promptsCacheKey);
     return;
+  }
   if (!trackBackgroundJob(promptsCacheKey)) return;
   let context;
   try {
@@ -338,18 +347,13 @@ async function runRemoteSuggestions(payload) {
       })
       .catch(() => {});
   } catch {
-    // A separately authorized child job cannot turn a completed summary into a
-    // failure. Clear the popup's waiting state after a real failure so the
-    // user can retry; an authorization change already cancels the UI action.
-    if (context && !context.signal.aborted)
-      await chrome.runtime
-        .sendMessage({
-          type: "suggested-prompts-ready",
-          promptsCacheKey,
-          questions: [],
-          status: SKIP_LOOKUP_STATUS.NETWORK,
-        })
-        .catch(() => {});
+    // Clear the popup's waiting state when context setup fails (e.g. consent or
+    // revision changed before start) or when an active request errors out.
+    // Suppress the broadcast if an active context was aborted by a concurrent
+    // authorization/permission change, which already triggers UI reset.
+    if (!context || !context.signal.aborted) {
+      await broadcastSuggestionsNetworkError(promptsCacheKey);
+    }
   } finally {
     context?.dispose();
     untrackBackgroundJob(promptsCacheKey);

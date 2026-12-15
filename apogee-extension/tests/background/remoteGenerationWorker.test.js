@@ -269,7 +269,11 @@ test("actual worker Summary uses both explicit providers and persists matching c
     assert.equal(state.model, models[provider]);
     assert.equal(state.promptsCacheKey, keys.promptsCacheKey);
     assert.ok(
-      !broadcasts.some((message) => message.type === "suggested-prompts-ready"),
+      !broadcasts.some(
+        (message) =>
+          message.type === "suggested-prompts-ready" &&
+          message.status !== "network-error",
+      ),
     );
     const records = JSON.stringify(
       Object.fromEntries(
