@@ -3,6 +3,8 @@ import assert from "node:assert";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ALLOWED_OLLAMA_HOSTS } from "../lib/util/ollamaHost.js";
+import { LOOPBACK_HOSTS } from "../lib/util/loopbackCors.js";
 
 const manifestFile = fileURLToPath(
   new URL("../manifest.json", import.meta.url),
@@ -248,7 +250,6 @@ test("manifest.json permissions enforce local-first privacy boundary", () => {
   const standingHosts = new Set([
     "http://127.0.0.1/*",
     "http://localhost/*",
-    "http://[::1]/*",
     "https://huggingface.co/*",
     "https://*.huggingface.co/*",
     "https://*.hf.co/*",
@@ -384,7 +385,6 @@ test("declared network egress matches the documented allow-list (#180)", () => {
     new Set([
       "http://127.0.0.1/*",
       "http://localhost/*",
-      "http://[::1]/*",
       "https://huggingface.co/*",
       "https://*.huggingface.co/*",
       "https://*.hf.co/*",
@@ -611,4 +611,88 @@ test("Firefox CSP and optional data permissions cover separately consented remot
     "142.0",
     "Firefox for Android data collection permissions require version 142",
   );
+});
+
+function extractConnectSrc(cspString) {
+  const directive = (cspString || "")
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("connect-src "));
+  assert.ok(directive, "extension_pages CSP must declare connect-src");
+  return new Set(
+    directive
+      .replace(/^connect-src\s+/, "")
+      .split(/\s+/)
+      .filter(Boolean),
+  );
+}
+
+function findMissingLoopbackConnectSrc(hostPermissions, connectSrcSet) {
+  const missing = [];
+  for (const permission of hostPermissions || []) {
+    const match = permission.match(/^http:\/\/([^/]+)\/\*$/);
+    if (!match) continue;
+    const host = match[1];
+    if (
+      !connectSrcSet.has(`http://${host}:*`) &&
+      !connectSrcSet.has(`http://${host}`)
+    ) {
+      missing.push(permission);
+    }
+  }
+  return missing;
+}
+
+test("every standing loopback host permission and validator host is covered by CSP connect-src (#808)", () => {
+  const manifestConnectSrc = extractConnectSrc(
+    manifest.content_security_policy?.extension_pages,
+  );
+  const viteSource = readFileSync(
+    resolve(manifestDir, "vite.config.js"),
+    "utf8",
+  );
+  const firefoxCsp = viteSource.match(/extension_pages:\s*"([^"]+)"/);
+  assert.ok(firefoxCsp, "Firefox override must declare extension_pages CSP");
+  const firefoxConnectSrc = extractConnectSrc(firefoxCsp[1]);
+
+  assert.deepStrictEqual(
+    findMissingLoopbackConnectSrc(
+      manifest.host_permissions,
+      manifestConnectSrc,
+    ),
+    [],
+    "every standing http:// loopback host permission must appear in manifest connect-src",
+  );
+  assert.deepStrictEqual(
+    findMissingLoopbackConnectSrc(manifest.host_permissions, firefoxConnectSrc),
+    [],
+    "every standing http:// loopback host permission must appear in Firefox connect-src",
+  );
+
+  // Negative check: an unbacked standing loopback host like http://[::1]/*
+  // must fail the parity check when connect-src omits it.
+  assert.deepStrictEqual(
+    findMissingLoopbackConnectSrc(
+      [...(manifest.host_permissions || []), "http://[::1]/*"],
+      manifestConnectSrc,
+    ),
+    ["http://[::1]/*"],
+  );
+
+  assert.deepStrictEqual(new Set(LOOPBACK_HOSTS), ALLOWED_OLLAMA_HOSTS);
+  const hostPerms = new Set(manifest.host_permissions || []);
+  for (const host of ALLOWED_OLLAMA_HOSTS) {
+    assert.ok(
+      hostPerms.has(`http://${host}/*`),
+      `validator loopback host ${host} must be declared in host_permissions`,
+    );
+    assert.ok(
+      manifestConnectSrc.has(`http://${host}:*`),
+      `validator loopback host ${host} must be declared in manifest connect-src`,
+    );
+    assert.ok(
+      firefoxConnectSrc.has(`http://${host}:*`),
+      `validator loopback host ${host} must be declared in Firefox connect-src`,
+    );
+  }
 });

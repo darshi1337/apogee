@@ -1,6 +1,6 @@
 import { DEFAULT_LLAMACPP_HOST } from "../constants.js";
 
-const ALLOWED_OLLAMA_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const ALLOWED_OLLAMA_HOSTS = new Set(["127.0.0.1", "localhost"]);
 const DEFAULT_OLLAMA_PORT = "11434";
 
 export { ALLOWED_OLLAMA_HOSTS, DEFAULT_OLLAMA_PORT };

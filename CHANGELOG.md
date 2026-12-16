@@ -71,6 +71,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump web-ext in /apogee-extension in the npm-minor-patch group (#798) ([00c2432](https://github.com/darshi1337/apogee/commit/00c2432e57addf97f140ced8fa190d1c2244bd6a))
 - Bump reviewdog/action-actionlint (#799) ([d026aa5](https://github.com/darshi1337/apogee/commit/d026aa55dad1764d56052d23071b67858f2726b3))
 - Bump vite in /apogee-extension in the npm-minor-patch group (#800) ([fae5e9a](https://github.com/darshi1337/apogee/commit/fae5e9a7861d0ea3953bb9ac19fdea445dfad87a))
+- Announce clear cached data success (#809) (#810) ([005d148](https://github.com/darshi1337/apogee/commit/005d14896fd7446caf8fa527e7303649a6eb061e))
 
 ### Changed
 

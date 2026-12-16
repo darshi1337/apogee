@@ -344,7 +344,6 @@ export function findSenderCheckViolations(source, relPath) {
 const EXPECTED_HOST_PERMISSIONS = [
   "http://127.0.0.1/*",
   "http://localhost/*",
-  "http://[::1]/*",
   "https://huggingface.co/*",
   "https://*.huggingface.co/*",
   "https://*.hf.co/*",
@@ -416,6 +415,16 @@ export function findEgressPolicyViolations(manifest, viteConfigSource) {
   for (const entry of hostPerms) {
     if (entry === "<all_urls>" || entry === "*://*/*" || entry === "*") {
       violations.push(`host_permissions contains wildcard: ${entry}`);
+    }
+    const loopbackMatch = entry.match(/^http:\/\/([^/]+)\/\*$/);
+    if (
+      loopbackMatch &&
+      !manifestConnectSrc.includes(`http://${loopbackMatch[1]}:*`) &&
+      !manifestConnectSrc.includes(`http://${loopbackMatch[1]}`)
+    ) {
+      violations.push(
+        `standing loopback host_permission ${entry} is absent from CSP connect-src`,
+      );
     }
   }
   for (const entry of manifestConnectSrc) {
@@ -584,6 +593,27 @@ describe("Security Invariants (2026-10-11 audit, section J item 3)", () => {
         "extension_pages: \"connect-src 'self'\"",
       );
       assert.ok(violations.length > 0);
+
+      const ipv6LoopbackManifest = {
+        host_permissions: [
+          "http://127.0.0.1/*",
+          "http://localhost/*",
+          "http://[::1]/*",
+        ],
+        optional_host_permissions: EXPECTED_OPTIONAL_HOST_PERMISSIONS,
+        content_security_policy: {
+          extension_pages: `connect-src ${EXPECTED_CSP_CONNECT_SRC.join(" ")};`,
+        },
+      };
+      const loopbackViolations = findEgressPolicyViolations(
+        ipv6LoopbackManifest,
+        `extension_pages: "connect-src ${EXPECTED_CSP_CONNECT_SRC.join(" ")}"`,
+      );
+      assert.ok(
+        loopbackViolations.some((v) =>
+          v.includes("http://[::1]/* is absent from CSP connect-src"),
+        ),
+      );
       assert.strictEqual(
         findFetchCalls(`await fetch("https://evil.example");`, "ui/new.js")
           .length,

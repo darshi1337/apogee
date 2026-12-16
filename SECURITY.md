@@ -22,7 +22,7 @@ Remote providers never participate in automatic selection or fallback. Backgroun
 
 Anything that breaks that claim is a vulnerability here. This holds even if an ordinary extension does not treat it as one. Examples:
 
-- Page content, extracted text, or a generated summary reaches a host other than a documented host. Documented hosts are `127.0.0.1`, `localhost`, and `[::1]` for local inference. They also include Hugging Face, YouTube, Bilibili, Bluesky, SponsorBlock, `openrouter.ai`, and `opencode.ai` as described in `PRIVACY.md`.
+- Page content, extracted text, or a generated summary reaches a host other than a documented host. Documented hosts are `127.0.0.1` and `localhost` for local inference. They also include Hugging Face, YouTube, Bilibili, Bluesky, SponsorBlock, `openrouter.ai`, and `opencode.ai` as described in `PRIVACY.md`.
 
 - A web page reads data that belongs to another page through the extension. It also reaches extension-privileged APIs.
 

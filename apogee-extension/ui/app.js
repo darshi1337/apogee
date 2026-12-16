@@ -3571,11 +3571,7 @@ historyWipeDeleteBtn?.addEventListener("click", async () => {
     await saveSettings({ saveHistory: false });
     await clearCachedData();
     hideHistoryWipeConfirm();
-    if (clearDataStatus) {
-      clearDataStatus.removeAttribute("role");
-      clearDataStatus.textContent = t("historyDeleted");
-    }
-    announce(t("historyDeleted"));
+    showClearDataStatus(t("historyDeleted"));
   } catch (err) {
     renderStatusError(clearDataStatus, t("clearHistoryFailed", [err.message]));
   } finally {
@@ -3633,14 +3629,19 @@ async function storedHistoryStats() {
   return { any: hasPages, summaries: summaries.length };
 }
 
+function showClearDataStatus(message) {
+  if (clearDataStatus) {
+    clearDataStatus.removeAttribute("role");
+    clearDataStatus.textContent = message;
+  }
+  announce(message);
+}
+
 clearDataBtn?.addEventListener("click", async () => {
   clearDataBtn.disabled = true;
   try {
     await clearCachedData();
-    if (clearDataStatus) {
-      clearDataStatus.removeAttribute("role");
-      clearDataStatus.textContent = t("cacheCleared");
-    }
+    showClearDataStatus(t("cacheCleared"));
   } catch (err) {
     renderStatusError(clearDataStatus, t("clearCacheFailed", [err.message]));
   } finally {
