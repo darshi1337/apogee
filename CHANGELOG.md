@@ -72,6 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump reviewdog/action-actionlint (#799) ([d026aa5](https://github.com/darshi1337/apogee/commit/d026aa55dad1764d56052d23071b67858f2726b3))
 - Bump vite in /apogee-extension in the npm-minor-patch group (#800) ([fae5e9a](https://github.com/darshi1337/apogee/commit/fae5e9a7861d0ea3953bb9ac19fdea445dfad87a))
 - Announce clear cached data success (#809) (#810) ([005d148](https://github.com/darshi1337/apogee/commit/005d14896fd7446caf8fa527e7303649a6eb061e))
+- Remove unreachable IPv6 loopback host [::1] (#808) (#811) ([84f5ff5](https://github.com/darshi1337/apogee/commit/84f5ff534b4bdd3fda5c3038250857de0c06d478))
 
 ### Changed
 
