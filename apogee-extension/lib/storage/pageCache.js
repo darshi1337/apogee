@@ -558,7 +558,7 @@ export function parsePrivateHosts(raw) {
       const trimmed = entry.trim().toLowerCase();
       if (!trimmed) return "";
       const withoutScheme = trimmed.replace(/^[a-z][a-z0-9+.-]*:\/\//, "");
-      const hostOnly = withoutScheme.split(/[/?#]/)[0];
+      const hostOnly = withoutScheme.split(/[/?#]/)[0].replace(/:\d+$/, "");
       return hostOnly.replace(/^\*\./, "").replace(/^www\./, "");
     })
     .filter((host) => host && host.includes("."));
