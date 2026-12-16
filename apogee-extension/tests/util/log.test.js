@@ -46,6 +46,21 @@ test("sanitizeLogMessage redacts URL query parameters", () => {
   assert.strictEqual(sanitizeLogMessage(input), expected);
 });
 
+test("sanitizeLogMessage redacts URL fragments", () => {
+  assert.strictEqual(
+    sanitizeLogMessage("Callback https://example.com/cb#access_token=secret123&state=xyz"),
+    "Callback https://example.com/cb#[redacted-fragment]",
+  );
+  assert.strictEqual(
+    sanitizeLogMessage("Callback https://example.com/cb#code=secret123"),
+    "Callback https://example.com/cb#[redacted-fragment]",
+  );
+  assert.strictEqual(
+    sanitizeLogMessage("Section https://example.com/docs#section-3"),
+    "Section https://example.com/docs#[redacted-fragment]",
+  );
+});
+
 test("sanitizeLogMessage redacts sensitive host URLs", () => {
   const input =
     "Error extracting DOM from https://mail.google.com/mail/u/0/#inbox/12345";
