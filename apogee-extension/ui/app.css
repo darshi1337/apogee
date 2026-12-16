@@ -728,6 +728,98 @@ html:not([data-surface="side-panel"]) #uploadFileBtn {
   overflow-wrap: break-word;
 }
 
+/* Review request shown after a summary is successfully saved */
+.review-ask {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--btn-border);
+  border-radius: 12px;
+  background: var(--btn-bg);
+  color: var(--text-main);
+}
+
+.review-ask-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.review-ask-title {
+  margin: 0;
+  color: var(--text-main);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.review-ask-description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.review-ask-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 2px;
+}
+
+.review-ask-links a {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.review-ask-links a:hover {
+  text-decoration: underline;
+}
+
+.review-ask-dismiss {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--btn-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.review-ask-dismiss:hover {
+  background: var(--btn-hover-bg);
+  color: var(--text-main);
+}
+
+.review-ask-dismiss:focus-visible,
+.review-ask-links a:focus-visible {
+  outline: 2px solid var(--input-focus-border);
+  outline-offset: 2px;
+}
+
+@media (max-width: 420px) {
+  .review-ask {
+    padding: 10px;
+  }
+
+  .review-ask-links {
+    gap: 10px;
+  }
+}
+
+
 .apogee-groundable li,
 .apogee-groundable p {
   cursor: pointer;

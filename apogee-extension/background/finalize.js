@@ -399,6 +399,22 @@ export async function finalizeSummaryJob(
     if (!persisted && isSelection) {
       await saveSummaryViewState();
     }
+    // Offer a review only after a summary has actually been saved.
+    // Failure to record review eligibility must not fail summary saving.
+    if (persisted) {
+      try {
+        const { reviewAskState } =
+          await chrome.storage.local.get("reviewAskState");
+
+        if (reviewAskState !== "dismissed") {
+          await chrome.storage.local.set({
+            reviewAskState: "pending",
+          });
+        }
+      } catch {
+        // Review prompting is optional; ignore local storage failures.
+      }
+    }
     runSuggestQuestionsJob(
       {
         promptsCacheKey,

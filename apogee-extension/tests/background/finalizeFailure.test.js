@@ -309,3 +309,172 @@ test("runSuggestQuestionsJob passes translationEngine in LLAMACPP branch (#411)"
     disposeTranslatorNow();
   }
 });
+
+
+// --------------------------------------------------
+// Issue #669: Review prompt state tests
+// --------------------------------------------------
+
+test("successful persisted summary marks review prompt as pending (#669)", async () => {
+  quotaFailure = false;
+  await chrome.storage.local.remove("reviewAskState");
+
+  const result = await finalizeSummaryJob({
+    finalize: makeFinalize({
+      cacheKey: "summary:review-ask-success",
+      promptsCacheKey: "suggested-prompts:review-ask-success",
+      jobId: "job-review-ask-success",
+    }),
+    model: "model-x",
+    title: "Review prompt test",
+    url: "https://example.com/review-prompt-test",
+    text: "A summary that was saved successfully.",
+  });
+
+  assert.strictEqual(result?.ok, true);
+  assert.strictEqual(result?.persisted, true);
+
+  const { reviewAskState } =
+    await chrome.storage.local.get("reviewAskState");
+
+  assert.strictEqual(
+    reviewAskState,
+    "pending",
+    "successful summary save makes the review prompt eligible",
+  );
+});
+
+test("successful save does not reset a dismissed review prompt (#669)", async () => {
+  quotaFailure = false;
+
+  await chrome.storage.local.set({
+    reviewAskState: "dismissed",
+  });
+
+  const result = await finalizeSummaryJob({
+    finalize: makeFinalize({
+      cacheKey: "summary:review-ask-dismissed",
+      promptsCacheKey: "suggested-prompts:review-ask-dismissed",
+      jobId: "job-review-ask-dismissed",
+    }),
+    model: "model-x",
+    title: "Dismissal test",
+    url: "https://example.com/review-dismissed-test",
+    text: "Another successfully saved summary.",
+  });
+
+  assert.strictEqual(result?.ok, true);
+  assert.strictEqual(result?.persisted, true);
+
+  const { reviewAskState } =
+    await chrome.storage.local.get("reviewAskState");
+
+  assert.strictEqual(
+    reviewAskState,
+    "dismissed",
+    "dismissal must remain saved after another summary",
+  );
+});
+
+test("non-persisted summary does not trigger review prompt (#669)", async () => {
+  quotaFailure = false;
+  await chrome.storage.local.remove("reviewAskState");
+
+  const result = await finalizeSummaryJob({
+    finalize: makeFinalize({
+      cacheKey: "summary:review-ask-not-persisted",
+      promptsCacheKey: null,
+      jobId: "job-review-ask-not-persisted",
+      persist: false,
+    }),
+    model: "model-x",
+    title: "Non-persisted test",
+    url: "https://example.com/review-not-persisted-test",
+    text: "This summary is not stored in history.",
+  });
+
+  assert.strictEqual(result?.ok, true);
+  assert.strictEqual(result?.persisted, false);
+
+  const { reviewAskState } =
+    await chrome.storage.local.get("reviewAskState");
+
+  assert.strictEqual(
+    reviewAskState,
+    undefined,
+    "non-persisted summaries must not trigger the review prompt",
+  );
+});
+
+test("review-state storage failure does not fail summary saving (#669)", async () => {
+  quotaFailure = false;
+  await chrome.storage.local.remove("reviewAskState");
+
+  const originalSet = chrome.storage.local.set;
+
+  chrome.storage.local.set = async (obj) => {
+    if (Object.hasOwn(obj, "reviewAskState")) {
+      throw new Error("Review state storage unavailable");
+    }
+
+    return originalSet(obj);
+  };
+
+  try {
+    const result = await finalizeSummaryJob({
+      finalize: makeFinalize({
+        cacheKey: "summary:review-ask-state-error",
+        promptsCacheKey: null,
+        jobId: "job-review-ask-state-error",
+      }),
+      model: "model-x",
+      title: "Review state storage test",
+      url: "https://example.com/review-state-storage-test",
+      text: "The summary should save even if review state fails.",
+    });
+
+    assert.strictEqual(result?.ok, true);
+    assert.strictEqual(
+      result?.persisted,
+      true,
+      "review-state storage failure must not undo a successful summary save",
+    );
+  } finally {
+    chrome.storage.local.set = originalSet;
+  }
+});
+
+test("failed summary persistence does not trigger review prompt (#669)", async () => {
+  pendingFinalizeRetries.clear();
+  quotaFailure = true;
+
+  await chrome.storage.local.remove("reviewAskState");
+
+  try {
+    const result = await finalizeSummaryJob({
+      finalize: makeFinalize({
+        cacheKey: "summary:review-ask-failed",
+        promptsCacheKey: null,
+        jobId: "job-review-ask-failed",
+      }),
+      model: "model-x",
+      title: "Failed summary test",
+      url: "https://example.com/review-failed-test",
+      text: "This summary cannot be saved.",
+    });
+
+    assert.strictEqual(result?.ok, false);
+
+    const { reviewAskState } =
+      await chrome.storage.local.get("reviewAskState");
+
+    assert.strictEqual(
+      reviewAskState,
+      undefined,
+      "failed summary persistence must not trigger the review prompt",
+    );
+  } finally {
+    quotaFailure = false;
+    pendingFinalizeRetries.clear();
+  }
+});

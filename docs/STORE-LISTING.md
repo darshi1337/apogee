@@ -323,3 +323,31 @@ Microsoft requires a square logo for each language, at least 128x128, with 300x3
 | Edge    | The 1280x800 screenshot dimensions and both promo tile dimensions match Edge's options; the 128x128 `apogee-extension/assets/icon.png` meets its logo minimum. The Chrome slides carry a Chrome install CTA, so adapt those slides for Edge before using them. The Firefox 2400x1800 slides are not an Edge screenshot size. |
 
 The stores therefore do not have one ready-to-upload shared screenshot set, even where dimensions match. Check the current store guidance and listing content before submission.
+
+## Review milestone and tracking
+
+Initial milestone: **10 published user reviews across the Chrome Web Store and Firefox Add-ons combined.**
+
+Track the two stores separately. The combined count is the sum of the published reviews on both platforms. Record the date whenever the counts are checked.
+
+| Store | Where to check the current count | Where to read written reviews |
+| --- | --- | --- |
+| Chrome Web Store | Open the Chrome Web Store Developer Dashboard, select Apogee, and open the Rating tab. It provides the total number of reviews and ratings over time. | Open the Reviews section of the store item. |
+| Firefox Add-ons | Open the public Apogee listing on addons.mozilla.org and check its Ratings section. The displayed review count links to the reviews. | Open the listing's reviews page. |
+
+### Review count tracking
+
+Update this table whenever the milestone is checked.
+
+| Check date | Chrome Web Store reviews | Firefox Add-ons reviews | Combined total |
+| --- | ---: | ---: | ---: |
+| YYYY-MM-DD | ? | ? | ? |
+
+The review request in the extension links directly to the Chrome Web Store and Firefox Add-ons review pages. It appears after a summary is successfully saved and can be dismissed. Dismissal is remembered locally.
+
+Do not count unpublished reviews or ratings as published written reviews.
+
+Official references:
+- Chrome Web Store: Manage user feedback ? https://developer.chrome.com/docs/webstore/support-users
+- Firefox Add-ons Developer Hub ? https://addons.mozilla.org/en-US/developers/
+- Mozilla Support: Review installed extensions ? https://support.mozilla.org/en-US/kb/review-installed-extensions
