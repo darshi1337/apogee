@@ -98,7 +98,7 @@ test("failed remote generation clears the popup waiting state without persisting
   );
 });
 
-test("missing separate consent or changed parent revision cannot transmit summary text", async () => {
+test("missing separate consent or changed parent revision broadcasts terminal failure without transmitting", async () => {
   for (const overrides of [
     { openrouterSuggestionsConsent: false },
     { openrouterGenerationRevision: 4 },
@@ -106,7 +106,41 @@ test("missing separate consent or changed parent revision cannot transmit summar
     const payload = await setup("openrouter", overrides);
     await runSuggestQuestionsJob(payload);
     assert.equal(calls.length, 0);
-    assert.equal(broadcasts.length, 0);
+    assert.deepEqual(
+      broadcasts.filter(
+        (message) => message.type === "suggested-prompts-ready",
+      ),
+      [
+        {
+          type: "suggested-prompts-ready",
+          promptsCacheKey: payload.promptsCacheKey,
+          questions: [],
+          status: "network-error",
+        },
+      ],
+    );
+    assert.equal(getStorageData()[payload.promptsCacheKey], undefined);
+  }
+});
+
+test("invalid remote suggestion payload broadcasts terminal failure so UI spinner clears", async () => {
+  for (const invalidFields of [{ summary: "   " }, { summary: null }]) {
+    const payload = await setup("openrouter");
+    await runSuggestQuestionsJob({ ...payload, ...invalidFields });
+    assert.equal(calls.length, 0);
+    assert.deepEqual(
+      broadcasts.filter(
+        (message) => message.type === "suggested-prompts-ready",
+      ),
+      [
+        {
+          type: "suggested-prompts-ready",
+          promptsCacheKey: payload.promptsCacheKey,
+          questions: [],
+          status: "network-error",
+        },
+      ],
+    );
     assert.equal(getStorageData()[payload.promptsCacheKey], undefined);
   }
 });
