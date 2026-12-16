@@ -75,6 +75,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Announce clear cached data success (#809) (#810) ([005d148](https://github.com/darshi1337/apogee/commit/005d14896fd7446caf8fa527e7303649a6eb061e))
 - Remove unreachable IPv6 loopback host [::1] (#808) (#811) ([84f5ff5](https://github.com/darshi1337/apogee/commit/84f5ff534b4bdd3fda5c3038250857de0c06d478))
 - Broadcast terminal error on early remote suggestion failures (#807) (#812) ([1bde0fb](https://github.com/darshi1337/apogee/commit/1bde0fbfa1783fe94cb5b45ef49f60fce7921cfd))
+- Bump eslint-config-prettier (#821) ([4603abe](https://github.com/darshi1337/apogee/commit/4603abe6531dbc3686ff7e15bc67037d7b728cdb))
+- Bump googleapis/release-please-action (#822) ([1888869](https://github.com/darshi1337/apogee/commit/18888690d992e5d0ee542fcd742e8b5c7cd6eeda))
+- Strip ports from private host entries (#824) ([cb1457c](https://github.com/darshi1337/apogee/commit/cb1457cbfc832cc3a8c42ac6962b23dba9503ae7))
 
 ### Changed
 
