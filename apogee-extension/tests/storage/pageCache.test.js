@@ -606,6 +606,34 @@ test("parsePrivateHosts accepts the shapes people actually paste", () => {
   assert.deepStrictEqual(parsePrivateHosts("localhost\nexample"), []);
 });
 
+test("private host entries tolerate pasted ports", () => {
+  assert.deepStrictEqual(parsePrivateHosts("example.com:8443"), [
+    "example.com",
+  ]);
+  assert.deepStrictEqual(parsePrivateHosts("https://example.com:8443/inbox"), [
+    "example.com",
+  ]);
+  assert.ok(matchesPrivateHost("https://example.com/page", "example.com:8443"));
+  assert.ok(
+    matchesPrivateHost("https://mail.example.com/page", "example.com:8443"),
+  );
+  assert.ok(
+    matchesPrivateHost(
+      "https://example.com/page",
+      "https://example.com:8443/inbox",
+    ),
+  );
+  assert.ok(
+    !matchesPrivateHost("https://notexample.com/page", "example.com:8443"),
+  );
+  assert.ok(
+    !matchesPrivateHost(
+      "https://example.com.evil.test/page",
+      "example.com:8443",
+    ),
+  );
+});
+
 test("matchesPrivateHost covers subdomains but not lookalike hosts", () => {
   const list = "example.com";
   assert.ok(matchesPrivateHost("https://example.com/page", list));
