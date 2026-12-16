@@ -1,5 +1,5 @@
 import { SUMMARY_LANGUAGES } from "../constants.js";
-import { formatSecondsAsTimestamp } from "./timestamps.js";
+import { formatSecondsAsTimestamp, videoLinkParts } from "./timestamps.js";
 
 const LANGUAGE_NAMES = new Map(SUMMARY_LANGUAGES.map((l) => [l.code, l.name]));
 
@@ -501,32 +501,10 @@ export function buildYoutubeMapPrompt(
 }
 
 function videoTimestampParts(url) {
+  const parts = videoLinkParts(url);
+  if (parts) return parts;
   try {
-    const u = new URL(url);
-    const host = u.hostname.replace(/^www\./, "");
-
-    if (host === "bilibili.com" || host.endsWith(".bilibili.com")) {
-      u.searchParams.delete("t");
-      const query = u.searchParams.toString();
-      const path = `${u.origin}${u.pathname}`;
-      return { base: query ? `${path}?${query}&t=` : `${path}?t=`, suffix: "" };
-    }
-
-    let videoId = null;
-    if (host === "youtu.be") {
-      videoId = u.pathname.slice(1).split("/")[0];
-    } else if (u.pathname.startsWith("/shorts/")) {
-      videoId = u.pathname.split("/")[2];
-    } else if (u.pathname === "/watch") {
-      videoId = u.searchParams.get("v");
-    }
-    if (videoId) {
-      return {
-        base: `https://www.youtube.com/watch?v=${videoId}&t=`,
-        suffix: "s",
-      };
-    }
-    return { base: url + (u.search ? "&t=" : "?t="), suffix: "s" };
+    return { base: url + (new URL(url).search ? "&t=" : "?t="), suffix: "s" };
   } catch {
     return { base: url + (url.includes("?") ? "&t=" : "?t="), suffix: "s" };
   }
@@ -673,6 +651,8 @@ export function buildYoutubeBriefPrompt(
   ].join("\n");
 }
 
+const TRANSCRIPT_MARKER_RE = /\[(?:\d{1,2}:)?\d{1,2}:\d{2}\]/;
+
 export function buildAnswerPrompt(title, url, content, question) {
   return [
     "You are Apogee, a factual browser assistant.",
@@ -686,6 +666,13 @@ export function buildAnswerPrompt(title, url, content, question) {
     "",
     "Rules:",
     INJECTION_RULE,
+    // Video transcripts carry [M:SS] markers; the panel turns cited markers
+    // into links that seek the video.
+    ...(TRANSCRIPT_MARKER_RE.test(content)
+      ? [
+          "- When part of the answer comes from a specific moment of the transcript, cite the closest [MM:SS] marker before it, copied exactly as written (e.g. [4:12]). Never invent or adjust a timestamp.",
+        ]
+      : []),
     "",
     "Title:",
     fenceTitle(title),
