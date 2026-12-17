@@ -123,6 +123,7 @@ async function injectExtractors(tabId, expectedVersion) {
       "/content/extractors/devto.js",
       "/content/extractors/bluesky.js",
       "/content/extractors/feed.js",
+      "/content/extractors/embeddedMedia.js",
       "/content/content.js",
     ],
   });

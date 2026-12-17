@@ -51,6 +51,7 @@ async function extractPageContent() {
   // Probing extractors detect their pages by content, not by host.
   const probingExtractors = [
     extractFeed,
+    extractSocialVideo,
     extractStackOverflow,
     extractMastodon,
     extractLemmy,
@@ -65,7 +66,15 @@ async function extractPageContent() {
   }
 
   const data = extractGeneric();
-  return { ...data, isPdf: false };
+  const mediaCandidates =
+    typeof detectEmbeddedMediaOnPage === "function"
+      ? detectEmbeddedMediaOnPage()
+      : [];
+  return {
+    ...data,
+    ...(mediaCandidates.length > 0 ? { mediaCandidates } : {}),
+    isPdf: false,
+  };
 }
 
 if (

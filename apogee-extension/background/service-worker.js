@@ -941,6 +941,9 @@ export async function runBackgroundSummarize(
       if (!pageData) {
         throw new UserFacingError(COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
       }
+      if (pageData.requiresDownloadAndTranscribe) {
+        throw new UserFacingError(MEDIA_TAB_PANEL_GUIDANCE_MSG);
+      }
       if (!pageData.isPdf && !pageData.content) {
         throw new UserFacingError(NOTHING_TO_SUMMARIZE_ERROR_MSG);
       }

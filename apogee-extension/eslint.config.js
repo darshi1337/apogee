@@ -66,6 +66,8 @@ export default [
         extractDevto: "readonly",
         extractBluesky: "readonly",
         extractFeed: "readonly",
+        extractSocialVideo: "readonly",
+        detectEmbeddedMediaOnPage: "readonly",
       },
     },
   },
@@ -120,6 +122,7 @@ export default [
       "content/extractors/youtube.js",
       "content/extractors/bilibili.js",
       "content/extractors/feed.js",
+      "content/extractors/embeddedMedia.js",
     ],
     languageOptions: {
       globals: {
