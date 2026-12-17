@@ -1,6 +1,11 @@
 import { getSettings } from "./settings.js";
 import { getRemoteSettings } from "./remoteSettings.js";
-import { parsePrivateHosts, shouldPersist } from "./pageCache.js";
+import {
+  isSensitiveTitle,
+  parsePrivateHosts,
+  sanitizeTitleForStorage,
+  shouldPersist,
+} from "./pageCache.js";
 import { REMOTE_PROVIDER_IDS } from "../engines/remoteModels.js";
 import { createLock } from "../util/mutex.js";
 import {
@@ -25,15 +30,20 @@ export async function recordPageAccessEvent({
   if (typeof chrome === "undefined" || !chrome.storage?.local) return;
   try {
     if (url && !(await shouldPersist(url))) return;
+    const safeTitle = await sanitizeTitleForStorage(title, { url });
     const release = await acquireAuditLock();
     try {
       const data = await chrome.storage.local.get([AUDIT_LOG_KEY]);
       const logs = Array.isArray(data[AUDIT_LOG_KEY])
-        ? data[AUDIT_LOG_KEY]
+        ? data[AUDIT_LOG_KEY].map((item) =>
+            item && item.title && isSensitiveTitle(item.title)
+              ? { ...item, title: "" }
+              : item,
+          )
         : [];
       const entry = {
         timestamp: new Date().toISOString(),
-        title: title || "",
+        title: safeTitle,
         url: url || "",
         contentLength: contentLength || 0,
         type: type || "generic",
@@ -68,7 +78,13 @@ export async function getPageAccessLog() {
   if (typeof chrome === "undefined" || !chrome.storage?.local) return [];
   try {
     const data = await chrome.storage.local.get([AUDIT_LOG_KEY]);
-    return Array.isArray(data[AUDIT_LOG_KEY]) ? data[AUDIT_LOG_KEY] : [];
+    return Array.isArray(data[AUDIT_LOG_KEY])
+      ? data[AUDIT_LOG_KEY].map((item) =>
+          item && item.title && isSensitiveTitle(item.title)
+            ? { ...item, title: "" }
+            : item,
+        )
+      : [];
   } catch {
     return [];
   }
