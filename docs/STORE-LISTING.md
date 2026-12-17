@@ -236,27 +236,27 @@ The screenshot deck uses Mozilla Headline and Mozilla Text. Purple is `#5855ff`.
 
 Shown here at 1280x800, the size uploaded to the Chrome Web Store.
 
-**1. Cover.** Supported content, local-by-default generation, and the popup on a first run without saved summaries.
+**1. Cover.** Headline, one-paragraph pitch, install CTA, and the popup with sample summaries.
 
 ![Cover slide](../.github/assets/apogee-deck-1280x800-1.png)
 
-**2. Why Apogee.** Concrete examples for articles, videos, and PDFs.
+**2. Why Apogee.** The common summarizer versus apogee, side by side, over the strip of supported sites.
 
 ![Why apogee slide](../.github/assets/apogee-deck-1280x800-2.png)
 
-**3. How it works.** The browser-specific AI Provider choices, including Ollama and llama.cpp.
+**3. How it works.** WebGPU, WebAssembly, and Ollama. Browser-specific AI Provider choices. The four-step local pipeline.
 
 ![How it works slide](../.github/assets/apogee-deck-1280x800-3.png)
 
-**4. In the browser.** A first-run popup and three steps from choosing a format to asking a follow-up.
+**4. In the browser.** Three cropped screenshots as a numbered flow: start the summary, read it, then ask follow-up questions.
 
 ![In the browser slide](../.github/assets/apogee-deck-1280x800-4.png)
 
-**5. Get started.** Three steps for summarizing a first article and an install link label for the corresponding browser.
+**5. Get started.** Install CTA, shortcut and local-generation stats. The local-only claims in this image apply to local generation.
 
 ![Get started slide](../.github/assets/apogee-deck-1280x800-5.png)
 
-The popup and settings panels are labeled illustrations based on the published Chrome 0.2.5 and Firefox 0.2.6 packages. Before uploading, verify them against clean installations of both store builds. The artwork uses the approved geometric mark. The illustrations show the logo bundled in those store versions.
+The cover and walkthrough reuse the original popup artwork with the updated mark. The Chrome settings panel comes from the packaged extension. The Firefox settings panel is an illustration based on the Firefox package. Before submission, compare both decks with clean installations and review the local-only claims on the cover, closing slide and marquee. Optional remote generation sends content to the selected provider.
 
 ### Promo tiles
 
@@ -270,7 +270,7 @@ Marquee, 1400x560. The wider canvas has room for the popup next to the pitch.
 
 ### Firefox Add-ons set
 
-The same five slides at 2400x1800 with Firefox-specific popup and settings illustrations and an Add to Firefox CTA.
+The same five slides at 2400x1800, carrying the Firefox CTA instead of the Chrome one. Uploaded to AMO, not to the Chrome Web Store.
 
 ![Cover slide, Firefox](../.github/assets/apogee-deck-2400x1800-1.png)
 
