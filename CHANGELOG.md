@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Enable opt-in remote Summary and Ask (B1) (#617) ([bb219ba](https://github.com/darshi1337/apogee/commit/bb219baa7c049d6c36bf36c3545bd59d85b27414))
 - Enable remote background summaries, multi-tab synthesis and follow-up questions (B2) (#664) ([c072a80](https://github.com/darshi1337/apogee/commit/c072a800c885d330919f182e6526185daf8aaad4))
 - Implement idle unload for main model (#699) ([8e0990e](https://github.com/darshi1337/apogee/commit/8e0990e50d9944896f30d773c480c7ad540a4c12))
+- Implement timestamp linking and seeking for video content (#817) ([0a9f1b2](https://github.com/darshi1337/apogee/commit/0a9f1b2204f893503c29f2074234754379c9abec))
 
 ### Fixed
 
@@ -74,6 +75,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Announce clear cached data success (#809) (#810) ([005d148](https://github.com/darshi1337/apogee/commit/005d14896fd7446caf8fa527e7303649a6eb061e))
 - Remove unreachable IPv6 loopback host [::1] (#808) (#811) ([84f5ff5](https://github.com/darshi1337/apogee/commit/84f5ff534b4bdd3fda5c3038250857de0c06d478))
 - Broadcast terminal error on early remote suggestion failures (#807) (#812) ([1bde0fb](https://github.com/darshi1337/apogee/commit/1bde0fbfa1783fe94cb5b45ef49f60fce7921cfd))
+- Bump eslint-config-prettier (#821) ([4603abe](https://github.com/darshi1337/apogee/commit/4603abe6531dbc3686ff7e15bc67037d7b728cdb))
+- Bump googleapis/release-please-action (#822) ([1888869](https://github.com/darshi1337/apogee/commit/18888690d992e5d0ee542fcd742e8b5c7cd6eeda))
+- Strip ports from private host entries (#824) ([cb1457c](https://github.com/darshi1337/apogee/commit/cb1457cbfc832cc3a8c42ac6962b23dba9503ae7))
+- Wipe activity audit log with cached data (#829) ([4f667b3](https://github.com/darshi1337/apogee/commit/4f667b3b0e9c43b93ac9e6671ec7b6553b099ea2))
+- Redact URL fragments in log messages (#828) ([9803072](https://github.com/darshi1337/apogee/commit/980307251f35c0f87e3268a73dec5c1f3b798231))
 
 ### Changed
 

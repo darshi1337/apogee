@@ -74,6 +74,7 @@ export function sanitizeLogMessage(message, maxLen = MAX_LOG_MESSAGE_LENGTH) {
       "//[redacted-credentials]@",
     );
     sanitizedUrl = sanitizedUrl.replace(/\?[^\s#]*/, "?[redacted-query]");
+    sanitizedUrl = sanitizedUrl.replace(/#[^\s]*/, "#[redacted-fragment]");
     return sanitizedUrl;
   });
 

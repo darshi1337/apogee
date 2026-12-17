@@ -49,6 +49,7 @@ The container builds and tests the extension. It does not run a browser or a loc
 - `multimatch@^8.0.0` (`web-ext` asks for `6.0.0`). The override follows `minimatch@11`, which no longer provides the default export that `multimatch@6` imports; version 8 uses the named export.
 
 - `node-forge@^1.4.4` (`web-ext` via `@devicefarmer/adbkit` asks for `1.4.3`). Dependabot alert #48 covers a low-severity advisory patched in 1.4.4.
+- **Accepted dev-only advisory:** GHSA-86w9-cpqp-85rv / CVE-2026-85393 affects RSA PKCS#1 v1.5 signature verification in `node-forge`, reached through the development-only chain `web-ext` → `@devicefarmer/adbkit` → `node-forge`. This chain is not included in `dist/`, and `npm audit --omit=dev` is clean. The CI package job also runs its existing `Verify vulnerable dev-only packages never ship in dist` guard. The `node-forge@^1.4.4` override carries the fix; do not lower it.
 
 - `undici@^8.12.3` (transitive). Keeps the HTTP client on the patched 8.x line.
 

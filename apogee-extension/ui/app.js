@@ -94,6 +94,7 @@ import {
   removeCachedSummary,
   CACHEABLE_PAGE_TYPES,
 } from "../lib/storage/pageCache.js";
+import { clearActivityAuditLog } from "../lib/storage/activityAudit.js";
 import {
   searchPastSummaries,
   clearPastSummariesSearchCache,
@@ -123,6 +124,11 @@ import {
   resolveNavigableHttpUrl,
   cleanModelOutput,
 } from "../lib/util/markdown.js";
+import {
+  linkifyTimestamps,
+  seekSecondsFor,
+  seekVideoInPage,
+} from "../lib/summarize/timestamps.js";
 import { icon, ICONS } from "./icons.js";
 import {
   COULD_NOT_READ_THIS_PAGE_ERROR_MSG,
@@ -1301,11 +1307,34 @@ document.addEventListener("click", (e) => {
   if (!protocol) return;
   if (protocol !== "http:" && protocol !== "https:") return;
   if (inCurrentPageView && activeTabId != null) {
-    chrome.tabs.update(activeTabId, { url, active: true });
+    seekOrNavigate(activeTabId, url);
   } else {
     chrome.tabs.create({ url });
   }
 });
+
+// A timestamp link into the video already open in the tab seeks its player
+// instead of reloading the page; anything else navigates as before.
+async function seekOrNavigate(tabId, url) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    const seconds = seekSecondsFor(url, tab.url);
+    if (seconds !== null) {
+      const [injection] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: seekVideoInPage,
+        args: [seconds],
+      });
+      if (injection?.result === true) {
+        await chrome.tabs.update(tabId, { active: true });
+        return;
+      }
+    }
+  } catch {
+    // intent: no host access or player, fall back to navigating
+  }
+  chrome.tabs.update(tabId, { url, active: true });
+}
 
 function resetRemoteQuestionsAction() {
   const button = document.getElementById("generateRemoteQuestionsBtn");
@@ -2420,7 +2449,11 @@ async function consumeAnswerStream(stream, { tab, question }) {
     }
     answerBox.textContent = fullText.trimStart();
   }
-  if (started) setMarkdownHtml(answerBox, cleanModelOutput(fullText));
+  if (started)
+    setMarkdownHtml(
+      answerBox,
+      linkifyTimestamps(cleanModelOutput(fullText), tab.url),
+    );
   else renderError(answerBox, EMPTY_ANSWER_MESSAGE);
 
   currentAnswerText = cleanModelOutput(fullText);
@@ -2945,7 +2978,10 @@ document.addEventListener("DOMContentLoaded", async () => {
               showAnswerContext(state.question);
               currentAnswerText = cleanModelOutput(state.answerText || "");
               if (currentAnswerText.trim()) {
-                setMarkdownHtml(answerBox, currentAnswerText);
+                setMarkdownHtml(
+                  answerBox,
+                  linkifyTimestamps(currentAnswerText, tab.url),
+                );
               } else {
                 renderError(answerBox, EMPTY_ANSWER_MESSAGE);
               }
@@ -3669,12 +3705,14 @@ async function clearCachedData() {
   pastSummariesController.invalidate({ clearCache: true });
   const pages = await clearCachedPages();
   const viewStates = await clearAllViewStates();
+  const auditLogs = await clearActivityAuditLog();
   currentSummaryText = "";
   currentSummaryLanguage = null;
   currentTranslationEngine = null;
   updateResummarizeHint();
   await loadPastSummaries();
-  return pages + viewStates;
+  await updatePrivacyAuditUI();
+  return pages + viewStates + auditLogs;
 }
 
 // What is on disk right now, for telling the user what a wipe would cost.

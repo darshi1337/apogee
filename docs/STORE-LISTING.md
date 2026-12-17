@@ -203,7 +203,7 @@ Runtime downloads include model weight files from Hugging Face, extractor data, 
 
 ## Data usage
 
-B2 keeps local generation as the default. Optional authenticated catalogs transmit the user's provider credential and connection metadata. Separately authorized remote generation transmits website content, title/URL (browsing activity), selected/pasted/extracted uploaded text (which may include personal communications), questions, and instructions to the selected provider and its upstream model provider. Store data-use disclosures must cover authentication information, website content, browsing activity, and personal communications for this optional flow; do not reuse a blanket no-data-transmission statement. Revocation stops future transmissions but cannot recall sent data. There is no telemetry or automatic remote fallback.
+B2 keeps local generation as the default. Optional authenticated catalogs transmit the user's provider credential and connection metadata. Separately authorized remote generation transmits website content, title/URL (browsing activity), selected/pasted/extracted uploaded text (which may include personal communications), questions, and instructions to the selected provider and its upstream model provider. Store data-use disclosures must cover authentication information, website content, browsing activity, and personal communications for this optional flow; do not reuse a blanket no-data-transmission statement. Revocation stops future transmissions but cannot recall data already sent. There is no telemetry or automatic remote fallback.
 
 Firefox declares no required data collection (`required: ["none"]`) and optional `authenticationInfo`, `websiteContent`, `browsingActivity`, and `personalCommunications`. Catalog-only setup requests authentication permission; generation consent requests the content-related permissions as well. The worker rechecks these permissions before sending content. See [Mozilla's data-consent documentation](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
 
@@ -270,7 +270,7 @@ Marquee, 1400x560. The wider canvas has room for the popup next to the pitch.
 
 ### Firefox Add-ons set
 
-The same five slides at 2400x1800, carrying the Firefox CTA instead of the Chrome one. Uploaded to AMO, not to the Chrome Web Store.
+The same five slides at 2400x1800, carrying the Firefox CTA instead of the Chrome CTA. Uploaded to AMO, not to the Chrome Web Store.
 
 ![Cover slide, Firefox](../.github/assets/apogee-deck-2400x1800-1.png)
 
@@ -348,6 +348,6 @@ The review request in the extension links directly to the Chrome Web Store and F
 Do not count unpublished reviews or ratings as published written reviews.
 
 Official references:
-- Chrome Web Store: Manage user feedback ? https://developer.chrome.com/docs/webstore/support-users
-- Firefox Add-ons Developer Hub ? https://addons.mozilla.org/en-US/developers/
-- Mozilla Support: Review installed extensions ? https://support.mozilla.org/en-US/kb/review-installed-extensions
+- Chrome Web Store: Manage user feedback — https://developer.chrome.com/docs/webstore/support-users
+- Firefox Add-ons Developer Hub — https://addons.mozilla.org/en-US/developers/
+- Mozilla Support: Review installed extensions — https://support.mozilla.org/en-US/kb/review-installed-extensions
