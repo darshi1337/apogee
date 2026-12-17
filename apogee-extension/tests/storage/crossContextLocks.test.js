@@ -87,6 +87,37 @@ test("page cache writes serialize across popup and worker contexts (#634)", asyn
   assert.strictEqual(gate.data["summary:context"], undefined);
 });
 
+test("activity audit writes serialize across popup and worker contexts (#804)", async () => {
+  const gate = installGatedStorage({
+    gateKeys: ["apogee_activity_audit_log"],
+    initial: { settings: { saveHistory: true } },
+  });
+  const worker =
+    await import("../../lib/storage/activityAudit.js?context=worker");
+  const popup =
+    await import("../../lib/storage/activityAudit.js?context=popup");
+
+  const write = worker.recordPageAccessEvent({
+    title: "Audit page",
+    url: "https://example.com/audit",
+    contentLength: 10,
+    type: "article",
+  });
+  await gate.started;
+
+  const clear = popup.clearActivityAuditLog();
+  await delay(20);
+  assert.strictEqual(
+    gets(gate.events, "apogee_activity_audit_log").length,
+    1,
+    "the clear must wait for the write to leave the shared lock",
+  );
+
+  gate.release();
+  await Promise.all([write, clear]);
+  assert.strictEqual(gate.data.apogee_activity_audit_log, undefined);
+});
+
 test("view-state writes serialize across popup and worker contexts (#634)", async () => {
   const gate = installGatedStorage({
     gateKeys: ["viewStateOrder"],

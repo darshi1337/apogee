@@ -94,6 +94,7 @@ import {
   removeCachedSummary,
   CACHEABLE_PAGE_TYPES,
 } from "../lib/storage/pageCache.js";
+import { clearActivityAuditLog } from "../lib/storage/activityAudit.js";
 import {
   searchPastSummaries,
   clearPastSummariesSearchCache,
@@ -3640,12 +3641,14 @@ async function clearCachedData() {
   pastSummariesController.invalidate({ clearCache: true });
   const pages = await clearCachedPages();
   const viewStates = await clearAllViewStates();
+  const auditLogs = await clearActivityAuditLog();
   currentSummaryText = "";
   currentSummaryLanguage = null;
   currentTranslationEngine = null;
   updateResummarizeHint();
   await loadPastSummaries();
-  return pages + viewStates;
+  await updatePrivacyAuditUI();
+  return pages + viewStates + auditLogs;
 }
 
 // What is on disk right now, for telling the user what a wipe would cost.
