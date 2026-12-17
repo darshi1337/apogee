@@ -1,8 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { appendPdfText } from "../../lib/extract/pdfExtract.js";
-import { MAX_PDF_TEXT_CHARS } from "../../lib/extract/fileLimits.js";
+import { registerHooks } from "node:module";
+
+import {
+  appendPdfText,
+  extractPdfTextFromBytes,
+} from "../../lib/extract/pdfExtract.js";
+import {
+  MAX_EXTRACTED_TEXT_CHARS,
+  MAX_PDF_TEXT_CHARS,
+} from "../../lib/extract/fileLimits.js";
 
 test("appendPdfText accumulates page text under the ceiling", () => {
   assert.equal(appendPdfText("", "Hello "), "Hello ");
@@ -20,4 +28,42 @@ test("appendPdfText rejects accumulation past the text ceiling (#184)", () => {
       return true;
     },
   );
+});
+
+test("PDF extraction respects custom limits and reports actual truncation", async (t) => {
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier !== "pdfjs-dist/build/pdf.mjs")
+        return next(specifier, context);
+      const stub = `
+        export const GlobalWorkerOptions = {}, VerbosityLevel = { ERRORS: 0 };
+        export function getDocument({ data }) {
+          const page = { getTextContent: () => ({ items: [{ str: new TextDecoder().decode(data) }] }) };
+          return { promise: Promise.resolve({ numPages: 1, getPage: () => page }), destroy() {} };
+        }
+      `;
+      return {
+        shortCircuit: true,
+        url: "data:text/javascript," + encodeURIComponent(stub),
+      };
+    },
+  });
+  globalThis.chrome = { runtime: { getURL: (path) => path } };
+  t.after(() => {
+    hooks.deregister();
+    delete globalThis.chrome;
+  });
+
+  for (const maxChars of [100, MAX_EXTRACTED_TEXT_CHARS + 100]) {
+    const bytes = new TextEncoder().encode("x".repeat(maxChars + 1));
+    const result = await extractPdfTextFromBytes(bytes, { maxChars });
+    assert.equal(result.text.length, maxChars);
+    assert.equal(result.truncated, true);
+  }
+
+  // The parser adds whitespace that the truncation helper trims.
+  const exact = await extractPdfTextFromBytes(new TextEncoder().encode("abc"), {
+    maxChars: 3,
+  });
+  assert.deepEqual(exact, { text: "abc", truncated: false });
 });
