@@ -78,6 +78,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump eslint-config-prettier (#821) ([4603abe](https://github.com/darshi1337/apogee/commit/4603abe6531dbc3686ff7e15bc67037d7b728cdb))
 - Bump googleapis/release-please-action (#822) ([1888869](https://github.com/darshi1337/apogee/commit/18888690d992e5d0ee542fcd742e8b5c7cd6eeda))
 - Strip ports from private host entries (#824) ([cb1457c](https://github.com/darshi1337/apogee/commit/cb1457cbfc832cc3a8c42ac6962b23dba9503ae7))
+- Wipe activity audit log with cached data (#829) ([4f667b3](https://github.com/darshi1337/apogee/commit/4f667b3b0e9c43b93ac9e6671ec7b6553b099ea2))
 
 ### Changed
 
