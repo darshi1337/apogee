@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Enable remote background summaries, multi-tab synthesis and follow-up questions (B2) (#664) ([c072a80](https://github.com/darshi1337/apogee/commit/c072a800c885d330919f182e6526185daf8aaad4))
 - Implement idle unload for main model (#699) ([8e0990e](https://github.com/darshi1337/apogee/commit/8e0990e50d9944896f30d773c480c7ad540a4c12))
 - Implement timestamp linking and seeking for video content (#817) ([0a9f1b2](https://github.com/darshi1337/apogee/commit/0a9f1b2204f893503c29f2074234754379c9abec))
+- Add post-save review prompt (#820) ([e9a5d0d](https://github.com/darshi1337/apogee/commit/e9a5d0d43cffaf8a7114cda7c37b5c9d511c9e54))
 
 ### Fixed
 
