@@ -48,7 +48,9 @@ test("sanitizeLogMessage redacts URL query parameters", () => {
 
 test("sanitizeLogMessage redacts URL fragments", () => {
   assert.strictEqual(
-    sanitizeLogMessage("Callback https://example.com/cb#access_token=secret123&state=xyz"),
+    sanitizeLogMessage(
+      "Callback https://example.com/cb#access_token=secret123&state=xyz",
+    ),
     "Callback https://example.com/cb#[redacted-fragment]",
   );
   assert.strictEqual(
