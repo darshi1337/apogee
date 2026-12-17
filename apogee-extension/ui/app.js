@@ -444,8 +444,7 @@ async function refreshReviewAsk() {
   if (!reviewAsk || !summaryView || !summaryCard) return;
 
   try {
-    const { reviewAskState } =
-      await chrome.storage.local.get("reviewAskState");
+    const { reviewAskState } = await chrome.storage.local.get("reviewAskState");
 
     const hasSummary = Boolean(currentSummaryText.trim());
 
@@ -456,9 +455,7 @@ async function refreshReviewAsk() {
 
     reviewAsk.classList.toggle(
       "hidden",
-      reviewAskState !== "pending" ||
-        !hasSummary ||
-        !summaryIsVisible,
+      reviewAskState !== "pending" || !hasSummary || !summaryIsVisible,
     );
   } catch (error) {
     reviewAsk.classList.add("hidden");

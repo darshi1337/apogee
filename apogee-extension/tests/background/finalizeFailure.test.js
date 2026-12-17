@@ -310,7 +310,6 @@ test("runSuggestQuestionsJob passes translationEngine in LLAMACPP branch (#411)"
   }
 });
 
-
 // --------------------------------------------------
 // Issue #669: Review prompt state tests
 // --------------------------------------------------
@@ -334,8 +333,7 @@ test("successful persisted summary marks review prompt as pending (#669)", async
   assert.strictEqual(result?.ok, true);
   assert.strictEqual(result?.persisted, true);
 
-  const { reviewAskState } =
-    await chrome.storage.local.get("reviewAskState");
+  const { reviewAskState } = await chrome.storage.local.get("reviewAskState");
 
   assert.strictEqual(
     reviewAskState,
@@ -366,8 +364,7 @@ test("successful save does not reset a dismissed review prompt (#669)", async ()
   assert.strictEqual(result?.ok, true);
   assert.strictEqual(result?.persisted, true);
 
-  const { reviewAskState } =
-    await chrome.storage.local.get("reviewAskState");
+  const { reviewAskState } = await chrome.storage.local.get("reviewAskState");
 
   assert.strictEqual(
     reviewAskState,
@@ -396,8 +393,7 @@ test("non-persisted summary does not trigger review prompt (#669)", async () => 
   assert.strictEqual(result?.ok, true);
   assert.strictEqual(result?.persisted, false);
 
-  const { reviewAskState } =
-    await chrome.storage.local.get("reviewAskState");
+  const { reviewAskState } = await chrome.storage.local.get("reviewAskState");
 
   assert.strictEqual(
     reviewAskState,
@@ -465,8 +461,7 @@ test("failed summary persistence does not trigger review prompt (#669)", async (
 
     assert.strictEqual(result?.ok, false);
 
-    const { reviewAskState } =
-      await chrome.storage.local.get("reviewAskState");
+    const { reviewAskState } = await chrome.storage.local.get("reviewAskState");
 
     assert.strictEqual(
       reviewAskState,

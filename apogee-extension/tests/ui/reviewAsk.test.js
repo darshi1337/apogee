@@ -61,9 +61,7 @@ test("review prompt contains Chrome and Firefox review links (#669)", () => {
 
   assert.ok(reviewAsk, "Review prompt must exist");
 
-  const links = [
-    ...reviewAsk.querySelectorAll(".review-ask-links a"),
-  ];
+  const links = [...reviewAsk.querySelectorAll(".review-ask-links a")];
 
   assert.strictEqual(links.length, 2);
 
@@ -90,10 +88,7 @@ test("review prompt has an accessible dismiss button (#669)", () => {
 
   assert.ok(dismissButton, "Dismiss button must exist");
 
-  assert.strictEqual(
-    dismissButton.getAttribute("type"),
-    "button",
-  );
+  assert.strictEqual(dismissButton.getAttribute("type"), "button");
 
   assert.strictEqual(
     dismissButton.getAttribute("data-i18n-aria-label"),
@@ -126,10 +121,7 @@ test("dismissing review prompt hides it and stores dismissed state (#669)", asyn
     /reviewAskDismissBtn\?\.addEventListener\(\s*"click"\s*,\s*async\s*\(\)\s*=>\s*\{([\s\S]*?)\n\}\);/,
   );
 
-  assert.ok(
-    handlerMatch,
-    "Review prompt dismiss click handler must exist",
-  );
+  assert.ok(handlerMatch, "Review prompt dismiss click handler must exist");
 
   const storageCalls = [];
 
