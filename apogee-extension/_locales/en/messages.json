@@ -1008,5 +1008,25 @@
   },
   "summaryProgressNavigating": {
     "message": "Navigating"
+  },
+  "reviewAskTitle": {
+    "message": "Enjoying Apogee?",
+    "description": "Title of the review request shown after saving a summary"
+  },
+  "reviewAskDescription": {
+    "message": "A quick review helps other people discover Apogee.",
+    "description": "Description of the review request"
+  },
+  "reviewAskChromeLink": {
+    "message": "Chrome Web Store",
+    "description": "Link label for the Chrome Web Store review page"
+  },
+  "reviewAskFirefoxLink": {
+    "message": "Firefox Add-ons",
+    "description": "Link label for the Firefox Add-ons review page"
+  },
+  "dismissReviewAsk": {
+    "message": "Dismiss review request",
+    "description": "Accessible label for the dismiss review request button"
   }
 }

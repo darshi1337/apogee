@@ -94,6 +94,7 @@ import {
   removeCachedSummary,
   CACHEABLE_PAGE_TYPES,
 } from "../lib/storage/pageCache.js";
+import { clearActivityAuditLog } from "../lib/storage/activityAudit.js";
 import {
   searchPastSummaries,
   clearPastSummariesSearchCache,
@@ -123,6 +124,11 @@ import {
   resolveNavigableHttpUrl,
   cleanModelOutput,
 } from "../lib/util/markdown.js";
+import {
+  linkifyTimestamps,
+  seekSecondsFor,
+  seekVideoInPage,
+} from "../lib/summarize/timestamps.js";
 import { icon, ICONS } from "./icons.js";
 import {
   COULD_NOT_READ_THIS_PAGE_ERROR_MSG,
@@ -273,6 +279,8 @@ const extractTextBtn = document.getElementById("extractTextBtn");
 const summarizeShortcutHint = document.getElementById("summarizeShortcutHint");
 const focusKeywordInput = document.getElementById("focusKeywordInput");
 const summaryText = document.getElementById("summaryText");
+const reviewAsk = document.getElementById("reviewAsk");
+const reviewAskDismissBtn = document.getElementById("reviewAskDismissBtn");
 const cancelSummarizeBtn = document.getElementById("cancelSummarizeBtn");
 const resummarizeBtn = document.getElementById("resummarizeBtn");
 const resummarizeHint = document.getElementById("resummarizeHint");
@@ -430,6 +438,43 @@ let currentPageData = null;
 let currentSummaryText = "";
 let currentSummaryLanguage = null;
 let currentTranslationEngine = null;
+
+// Review prompt is shown only when a successfully saved summary is available.
+async function refreshReviewAsk() {
+  if (!reviewAsk || !summaryView || !summaryCard) return;
+
+  try {
+    const { reviewAskState } = await chrome.storage.local.get("reviewAskState");
+
+    const hasSummary = Boolean(currentSummaryText.trim());
+
+    const summaryIsVisible =
+      !summaryView.classList.contains("hidden") &&
+      !summaryView.classList.contains("ask-mode") &&
+      !summaryCard.classList.contains("hidden");
+
+    reviewAsk.classList.toggle(
+      "hidden",
+      reviewAskState !== "pending" || !hasSummary || !summaryIsVisible,
+    );
+  } catch (error) {
+    reviewAsk.classList.add("hidden");
+    console.warn("Could not restore review prompt:", error);
+  }
+}
+
+// Dismiss the review prompt and remember the choice locally.
+reviewAskDismissBtn?.addEventListener("click", async () => {
+  reviewAsk?.classList.add("hidden");
+
+  try {
+    await chrome.storage.local.set({
+      reviewAskState: "dismissed",
+    });
+  } catch (error) {
+    console.warn("Could not save review prompt dismissal:", error);
+  }
+});
 
 const LANGUAGE_LABELS = new Map(
   SUMMARY_LANGUAGES.map((l) => [l.code, l.label]),
@@ -620,9 +665,24 @@ async function restoreSuggestedPrompts({
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+
+  // Update review prompt when its locally stored state changes.
+  if (changes.reviewAskState) {
+    if (changes.reviewAskState.newValue === "pending") {
+      refreshReviewAsk().catch((error) =>
+        console.warn("Could not update review prompt:", error),
+      );
+    } else {
+      reviewAsk?.classList.add("hidden");
+    }
+  }
+
+  // Keep the existing suggested-prompts storage behaviour.
   if (!currentPromptsCacheKey) return;
+
   const change = changes[currentPromptsCacheKey];
   if (!change) return;
+
   const questions = Array.isArray(change.newValue) ? change.newValue : [];
   setSuggestedQuestions(questions);
 });
@@ -1244,11 +1304,34 @@ document.addEventListener("click", (e) => {
   if (!protocol) return;
   if (protocol !== "http:" && protocol !== "https:") return;
   if (inCurrentPageView && activeTabId != null) {
-    chrome.tabs.update(activeTabId, { url, active: true });
+    seekOrNavigate(activeTabId, url);
   } else {
     chrome.tabs.create({ url });
   }
 });
+
+// A timestamp link into the video already open in the tab seeks its player
+// instead of reloading the page; anything else navigates as before.
+async function seekOrNavigate(tabId, url) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    const seconds = seekSecondsFor(url, tab.url);
+    if (seconds !== null) {
+      const [injection] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: seekVideoInPage,
+        args: [seconds],
+      });
+      if (injection?.result === true) {
+        await chrome.tabs.update(tabId, { active: true });
+        return;
+      }
+    }
+  } catch {
+    // intent: no host access or player, fall back to navigating
+  }
+  chrome.tabs.update(tabId, { url, active: true });
+}
 
 function resetRemoteQuestionsAction() {
   const button = document.getElementById("generateRemoteQuestionsBtn");
@@ -1504,6 +1587,8 @@ if (pastSummariesFilter) {
 }
 
 function showSummarizingContext() {
+  // Hide the review request while a new summary is being generated.
+  reviewAsk?.classList.add("hidden");
   resetRemoteQuestionsAction();
   summaryCard.classList.remove("hidden");
   promptsSection.classList.add("hidden");
@@ -1903,9 +1988,14 @@ function showSummaryContext(questions = []) {
   answerBox.textContent = "";
   togglePromptsBtn.style.display = "none";
   copyAnswerBtn.classList.add("hidden");
+
+  // Recheck eligibility after the summary view becomes visible.
+  void refreshReviewAsk();
 }
 
 function showAskContext() {
+  // The review request belongs only to the summary view.
+  reviewAsk?.classList.add("hidden");
   resetRemoteQuestionsAction();
   summaryView.classList.add("ask-mode");
   summaryCard.classList.add("hidden");
@@ -2356,7 +2446,11 @@ async function consumeAnswerStream(stream, { tab, question }) {
     }
     answerBox.textContent = fullText.trimStart();
   }
-  if (started) setMarkdownHtml(answerBox, cleanModelOutput(fullText));
+  if (started)
+    setMarkdownHtml(
+      answerBox,
+      linkifyTimestamps(cleanModelOutput(fullText), tab.url),
+    );
   else renderError(answerBox, EMPTY_ANSWER_MESSAGE);
 
   currentAnswerText = cleanModelOutput(fullText);
@@ -2881,7 +2975,10 @@ document.addEventListener("DOMContentLoaded", async () => {
               showAnswerContext(state.question);
               currentAnswerText = cleanModelOutput(state.answerText || "");
               if (currentAnswerText.trim()) {
-                setMarkdownHtml(answerBox, currentAnswerText);
+                setMarkdownHtml(
+                  answerBox,
+                  linkifyTimestamps(currentAnswerText, tab.url),
+                );
               } else {
                 renderError(answerBox, EMPTY_ANSWER_MESSAGE);
               }
@@ -3571,11 +3668,7 @@ historyWipeDeleteBtn?.addEventListener("click", async () => {
     await saveSettings({ saveHistory: false });
     await clearCachedData();
     hideHistoryWipeConfirm();
-    if (clearDataStatus) {
-      clearDataStatus.removeAttribute("role");
-      clearDataStatus.textContent = t("historyDeleted");
-    }
-    announce(t("historyDeleted"));
+    showClearDataStatus(t("historyDeleted"));
   } catch (err) {
     renderStatusError(clearDataStatus, t("clearHistoryFailed", [err.message]));
   } finally {
@@ -3609,12 +3702,14 @@ async function clearCachedData() {
   pastSummariesController.invalidate({ clearCache: true });
   const pages = await clearCachedPages();
   const viewStates = await clearAllViewStates();
+  const auditLogs = await clearActivityAuditLog();
   currentSummaryText = "";
   currentSummaryLanguage = null;
   currentTranslationEngine = null;
   updateResummarizeHint();
   await loadPastSummaries();
-  return pages + viewStates;
+  await updatePrivacyAuditUI();
+  return pages + viewStates + auditLogs;
 }
 
 // What is on disk right now, for telling the user what a wipe would cost.
@@ -3633,14 +3728,19 @@ async function storedHistoryStats() {
   return { any: hasPages, summaries: summaries.length };
 }
 
+function showClearDataStatus(message) {
+  if (clearDataStatus) {
+    clearDataStatus.removeAttribute("role");
+    clearDataStatus.textContent = message;
+  }
+  announce(message);
+}
+
 clearDataBtn?.addEventListener("click", async () => {
   clearDataBtn.disabled = true;
   try {
     await clearCachedData();
-    if (clearDataStatus) {
-      clearDataStatus.removeAttribute("role");
-      clearDataStatus.textContent = t("cacheCleared");
-    }
+    showClearDataStatus(t("cacheCleared"));
   } catch (err) {
     renderStatusError(clearDataStatus, t("clearCacheFailed", [err.message]));
   } finally {

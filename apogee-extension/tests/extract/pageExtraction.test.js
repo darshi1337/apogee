@@ -8,6 +8,7 @@ import {
   resolveTabUrl,
   ensureTabUrl,
   extractFromActiveTab,
+  extractPdfContent,
 } from "../../lib/extract/pageExtraction.js";
 
 test("browser-internal pages are rejected before injection", () => {
@@ -127,6 +128,28 @@ test("resolveTabUrl asks the tab itself when the URL is withheld", async () => {
   };
   try {
     assert.equal(await resolveTabUrl({ id: 2 }), "https://example.com/b");
+  } finally {
+    globalThis.chrome = originalChrome;
+  }
+});
+
+test("resolveTabUrl asks the tabs API before scripting", async () => {
+  const originalChrome = globalThis.chrome;
+  let scripted = false;
+  globalThis.chrome = {
+    tabs: {
+      get: async (id) => ({ id, url: "https://example.com/d" }),
+    },
+    scripting: {
+      executeScript: async () => {
+        scripted = true;
+        return [{ result: "https://example.com/scripted" }];
+      },
+    },
+  };
+  try {
+    assert.equal(await resolveTabUrl({ id: 5 }), "https://example.com/d");
+    assert.strictEqual(scripted, false);
   } finally {
     globalThis.chrome = originalChrome;
   }
@@ -261,6 +284,80 @@ test("extraction guides when the site grant is declined", async () => {
     await assert.rejects(
       extractFromActiveTab({ id: 8, url: "https://github.com/a/b" }),
       /needs permission to read github\.com.*Click Summarize again and choose Allow/s,
+    );
+  } finally {
+    globalThis.chrome = originalChrome;
+  }
+});
+
+test("PDF extraction retries once after a one-site grant", async () => {
+  const originalChrome = globalThis.chrome;
+  let injections = 0;
+  const requested = [];
+  globalThis.chrome = {
+    scripting: {
+      executeScript: async () => {
+        injections += 1;
+        if (injections === 1) {
+          throw new Error(
+            "Cannot access contents of url https://example.com/doc.pdf",
+          );
+        }
+        return [{ result: "JVBERi0=" }];
+      },
+    },
+    permissions: {
+      contains(_req, callback) {
+        callback(false);
+      },
+      request({ origins }, callback) {
+        requested.push(origins);
+        callback(true);
+      },
+    },
+    runtime: {
+      sendMessage: async (message) => {
+        assert.strictEqual(message.payload.pdfBase64, "JVBERi0=");
+        return { text: "pdf text" };
+      },
+    },
+  };
+  try {
+    const text = await extractPdfContent({
+      id: 9,
+      url: "https://example.com/doc.pdf",
+    });
+    assert.strictEqual(text, "pdf text");
+    assert.strictEqual(injections, 2);
+    assert.deepStrictEqual(requested, [["*://example.com/*"]]);
+  } finally {
+    globalThis.chrome = originalChrome;
+  }
+});
+
+test("PDF extraction guides when the site grant is declined", async () => {
+  const originalChrome = globalThis.chrome;
+  globalThis.chrome = {
+    scripting: {
+      executeScript: async () => {
+        throw new Error(
+          "Cannot access contents of url https://example.com/doc.pdf",
+        );
+      },
+    },
+    permissions: {
+      contains(_req, callback) {
+        callback(false);
+      },
+      request(_req, callback) {
+        callback(false);
+      },
+    },
+  };
+  try {
+    await assert.rejects(
+      extractPdfContent({ id: 10, url: "https://example.com/doc.pdf" }),
+      /needs permission to read example\.com.*Click Summarize again and choose Allow/s,
     );
   } finally {
     globalThis.chrome = originalChrome;

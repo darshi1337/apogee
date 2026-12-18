@@ -153,12 +153,13 @@ test("formatDiagnosticSettings: redacts ollamaHost and llamaHost", () => {
   );
 });
 
-test("formatDiagnosticSettings: IPv6 loopback is a loopback host like the validators treat it (#210)", () => {
+test("formatDiagnosticSettings: IPv6 loopback [::1] is redacted like any non-allowlisted host (#808)", () => {
   const v6 = formatDiagnosticSettings(
     cloneDefaults({ ollamaHost: "http://[::1]:11434" }),
   );
   const line = v6.split("\n").find((l) => l.startsWith("ollamaHost:"));
-  assert.match(line, /http:\/\/\[::1\]:11434/);
+  assert.match(line, /custom host, port 11434/);
+  assert.doesNotMatch(line, /\[::1\]/);
 });
 
 test("formatDiagnosticSettings: omits empty extra fields and wraps with banners", () => {

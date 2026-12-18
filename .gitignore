@@ -82,3 +82,8 @@ skills-lock.json
 .github/social-preview.html
 .github/social-preview.css
 .github/assets/apogee-social-preview-1280x640.png
+
+# Locally built interview material. Rebuild the PDF with
+# `tectonic --outdir docs docs/interview.tex`. Neither file belongs in git.
+docs/*.pdf
+docs/*.tex

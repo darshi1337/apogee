@@ -8,7 +8,7 @@ The details below state which network requests happen and what stays on disk. B2
 
 - **In-Browser mode**: Tokenization and inference run fully on your local device. They run on the GPU through WebGPU (WebLLM, default on Chrome and Edge). They also run on the CPU through WebAssembly (Transformers.js, default on Firefox and opt-in on Chrome and Edge). Your page content and summaries never go anywhere.
 
-- **Local llama.cpp mode**: Page content travels only over local loopback (`http://127.0.0.1`) to your own `llama-server` process. It never reaches the cloud. Local Ollama mode works the same way. Apogee refuses any host other than `127.0.0.1`, `localhost`, or the IPv6 loopback `[::1]`.
+- **Local llama.cpp mode**: Page content travels only over local loopback (`http://127.0.0.1`) to your own `llama-server` process. It never reaches the cloud. Local Ollama mode works the same way. Apogee refuses any host other than `127.0.0.1` or `localhost`.
 
   You cannot set a remote llama.cpp server, even on purpose. If the server started with `--api-key`, the key stays with your other settings. Apogee sends it only to that loopback address. Diagnostics show it as `set` or `unset`, never by value.
 
@@ -24,11 +24,9 @@ Apogee makes only a small set of outbound network requests:
 
   It runs in the content script (the context of the page itself, same-origin with the video page). The fetch answers to two gates: `optional_host_permissions` (`*://*.youtube.com/*`, `*://*.googlevideo.com/*`, asked on demand) and `activeTab`. The extension-pages `connect-src` list below does not cover it.
 
-- **Bilibili Subtitles**: On a Bilibili page, the extractor fetches video subtitle metadata from the Bilibili API (`api.bilibili.com`). It fetches the subtitle track itself from the `hdslb.com` CDN. The metadata endpoint needs your Bilibili session cookies (`credentials: "include"`).
+- **Bilibili Subtitles**: On a Bilibili page, the extractor fetches video subtitle metadata from the Bilibili API (`api.bilibili.com`). It fetches the subtitle track itself from the `hdslb.com` CDN. Both requests omit session cookies (`credentials: "omit"`).
 
-  Bilibili limits subtitle list access to signed-in sessions. Session cookies stay strictly scoped to `api.bilibili.com` API requests. Subtitle content downloads from `hdslb.com` leave out session cookies (`credentials: "omit"`).
-
-  The request carries only the public IDs of the video. Videos without subtitles fall back to a description-only summary.
+  The metadata request carries only the video's public IDs—not page text or cookies. Subtitle content downloads from `hdslb.com` also leave out session cookies (`credentials: "omit"`). Videos without public subtitles fall back to a description-only summary.
 
 - **Bluesky Thread Fetch**: On a Bluesky (`bsky.app`) post page, the extractor fetches this thread URL.
 
@@ -58,7 +56,7 @@ Apogee makes only a small set of outbound network requests:
 
 - **Enforced Connection Allow-List**: No other outside calls exist. The `connect-src` in `apogee-extension/manifest.json` is the exact allow-list enforced against extension pages (popup, background, offscreen). Content-script fetches (YouTube transcripts and the Reddit same-origin thread JSON above) run in the context of the page itself instead. The extractor host allow-list plus `optional_host_permissions` and `activeTab` bind them, as stated per item.
 
-  The single shared loopback validator `validateLoopbackUrl` in `apogee-extension/lib/util/ollamaHost.js` serves the settings UI, the service worker, and the diagnostics display. It limits local links to loopback hosts only (`http://127.0.0.1`, `http://localhost`, or the IPv6 loopback `http://[::1]`). It checks ports strictly (default port 11434 for Ollama, 8080 for llama.cpp).
+  The single shared loopback validator `validateLoopbackUrl` in `apogee-extension/lib/util/ollamaHost.js` serves the settings UI, the service worker, and the diagnostics display. It limits local links to loopback hosts only (`http://127.0.0.1` or `http://localhost`). It checks ports strictly (default port 11434 for Ollama, 8080 for llama.cpp).
 
 ## Executable Code and WASM Runtime Security
 
@@ -76,7 +74,7 @@ Pasted, selected, or plain-text input caps at 100,000 characters. A note tells y
 
 ## Local Ollama Connection Architecture
 
-To reach Ollama, Apogee strips the `Origin` header from its own loopback requests. It registers a session-scoped `declarativeNetRequest` rule at runtime targeting `localhost`, `127.0.0.1`, and the IPv6 loopback `[::1]`. The rule matches only requests initiated by Apogee itself from no tab at all (`TAB_ID_NONE`), with loopback initiators excluded. Ollama then accepts them with no `OLLAMA_ORIGINS` env var setup.
+To reach Ollama, Apogee strips the `Origin` header from its own loopback requests. It registers a session-scoped `declarativeNetRequest` rule at runtime targeting `localhost` and `127.0.0.1`. The rule matches only requests initiated by Apogee itself from no tab at all (`TAB_ID_NONE`), with loopback initiators excluded. Ollama then accepts them with no `OLLAMA_ORIGINS` env var setup.
 
 Website pages, website service workers, and pages open from a local dev server always keep their `Origin` header. The CSRF guards of your other local services stay intact. Apogee ships no broad static fallback rule.
 
@@ -138,13 +136,17 @@ Apogee asks for a tight set of browser permissions to enforce security sandboxes
 
 - **`alarms`**: It schedules the housekeeping timers. They close the idle in-browser model and clean up finished request buffers. These timers live on when the background worker pauses between uses. No user data takes part.
 
-- **`declarativeNetRequestWithHostAccess`**: It backs the runtime session rule that strips the `Origin` header from Apogee's own loopback Ollama and llama.cpp requests (`127.0.0.1`, `localhost`, `[::1]`). The rule is scoped to Apogee's own extension initiator domain and non-tab requests (`TAB_ID_NONE`), with no static fallback.
+- **`declarativeNetRequestWithHostAccess`**: It backs the runtime session rule that strips the `Origin` header from Apogee's own loopback Ollama and llama.cpp requests (`127.0.0.1` and `localhost`). The rule is scoped to Apogee's own extension initiator domain and non-tab requests (`TAB_ID_NONE`), with no static fallback.
 
   Website pages, website workers, and local dev servers keep their `Origin` headers. It rewrites headers only on hosts the extension already reaches.
 
-- **Host & Optional Host Permissions**: Apogee holds standing host access to all sites (`*://*/*`) plus local loopback hosts (`http://127.0.0.1/*`, `http://localhost/*`, and `http://[::1]/*`) for your local Ollama instance. Page text is still read only when you ask for a summary. Site-specific cross-origin domains (such as `*.bilibili.com`, `*.hdslb.com`, `*.youtube.com`, `*.googlevideo.com`, `*.bsky.app` (which covers the `public.api.bsky.app` thread endpoint), and `sponsor.ajay.app`) need listing. They stay listed as `optional_host_permissions` in `manifest.json`. Apogee checks or asks for them on demand when features needing those surfaces run. Where the browser has no permissions API, these gates stay denied instead of failing open.
+- **Host & Optional Host Permissions**: Apogee installs with standing host access only to local loopback hosts (`http://127.0.0.1/*` and `http://localhost/*`) for your local Ollama and llama.cpp servers, plus the fixed model and provider origins. Extension pages need that host access to download model weights from `https://huggingface.co/*`, `https://*.huggingface.co/*`, and `https://*.hf.co/*`, and to reach the selected remote provider at `https://openrouter.ai/*` or `https://opencode.ai/*`. Those are the same fixed origins as the extension-pages `connect-src` list, not broad web access.
 
-  Apogee reaches each other site strictly on demand through `activeTab` when you click Summarize or Ask. Verbatim, the manifest holds `*://*/*`, `http://127.0.0.1/*`, `http://localhost/*`, and `http://[::1]/*` as standing hosts. The all-sites entry exists so the persistent side panel keeps working when you change tabs. It already covers the remote catalog and generation origins (`https://openrouter.ai` and `https://opencode.ai`), so no redundant optional host permissions are added for them. Their exact origins are in extension-pages `connect-src`; catalog consent, generation consent, and Firefox optional data permissions remain separate gates. The temporary tab grant expires on navigation. Page text is read only when you request processing. It holds `*://*.bilibili.com/*`, `*://*.hdslb.com/*`, `*://*.youtube.com/*`, `*://*.googlevideo.com/*`, `*://*.bsky.app/*`, and `https://sponsor.ajay.app/*` as optional hosts.
+  Apogee does not hold a standing all-sites grant. The optional all-sites entry (`*://*/*`) only lets the browser ask at runtime, after the temporary `activeTab` grant is gone. That happens when the persistent side panel stays open across a tab switch, or when you summarize selected tabs: the panel outlives the tab grant, and a selected-tab summary reads tabs other than the active one. The side panel requests only the site's own origin (`*://hostname/*`). A selected-tab summary cannot scope individual origins before reading the highlighted tabs, and Chrome drops the click gesture once the listener awaits, so it asks once for `*://*/*` first. Both requests are made only from your click and never preemptive: the popup path keeps using `activeTab` without a prompt. Page text is read only when you ask for processing. The temporary tab grant expires on navigation.
+
+  Site-specific cross-origin domains stay listed as `optional_host_permissions` in `manifest.json`, because each feature asks for its own surface on demand: `*://*.bilibili.com/*` and `*://*.hdslb.com/*` for Bilibili subtitle metadata and tracks, `*://*.youtube.com/*` and `*://*.googlevideo.com/*` for YouTube caption tracks, `*://*.bsky.app/*` for the public Bluesky thread endpoint (`public.api.bsky.app`), and `https://sponsor.ajay.app/*` for the SponsorBlock lookup. Where the browser has no permissions API, these gates stay denied instead of failing open.
+
+  Verbatim, the manifest holds `http://127.0.0.1/*`, `http://localhost/*`, `https://huggingface.co/*`, `https://*.huggingface.co/*`, `https://*.hf.co/*`, `https://openrouter.ai/*`, and `https://opencode.ai/*` as standing hosts. It holds `*://*/*`, `*://*.bilibili.com/*`, `*://*.hdslb.com/*`, `*://*.youtube.com/*`, `*://*.googlevideo.com/*`, `*://*.bsky.app/*`, and `https://sponsor.ajay.app/*` as optional hosts. Catalog consent, generation consent, and Firefox optional data permissions remain separate gates.
 
 - **`contextMenus`**: It adds the "Summarize this page" right-click menu entry. It sees no more of your browsing than the page you right-clicked. `activeTab` already covers that page.
 

@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Enable opt-in remote Summary and Ask (B1) (#617) ([bb219ba](https://github.com/darshi1337/apogee/commit/bb219baa7c049d6c36bf36c3545bd59d85b27414))
 - Enable remote background summaries, multi-tab synthesis and follow-up questions (B2) (#664) ([c072a80](https://github.com/darshi1337/apogee/commit/c072a800c885d330919f182e6526185daf8aaad4))
 - Implement idle unload for main model (#699) ([8e0990e](https://github.com/darshi1337/apogee/commit/8e0990e50d9944896f30d773c480c7ad540a4c12))
+- Implement timestamp linking and seeking for video content (#817) ([0a9f1b2](https://github.com/darshi1337/apogee/commit/0a9f1b2204f893503c29f2074234754379c9abec))
+- Add post-save review prompt (#820) ([e9a5d0d](https://github.com/darshi1337/apogee/commit/e9a5d0d43cffaf8a7114cda7c37b5c9d511c9e54))
 
 ### Fixed
 
@@ -61,6 +63,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump the github-actions group with 3 updates (#766) ([036a8e6](https://github.com/darshi1337/apogee/commit/036a8e671ff03d53a33d09e3138b19c9780b26f3))
 - Keep deployed changelog in sync with CHANGELOG.md (#769) ([f05c415](https://github.com/darshi1337/apogee/commit/f05c41517b048aa34a455d9188cf67946b8ac227))
 - Bump node-forge to 1.4.4 (Dependabot #48) (#771) ([b7a3d91](https://github.com/darshi1337/apogee/commit/b7a3d917e8bcf17667e7fc8d7293dc7adbf36729))
+- Bump vite in /apogee-extension in the npm-minor-patch group (#775) ([aa7e052](https://github.com/darshi1337/apogee/commit/aa7e052aed958b2b59c377566defc42dc38a0693))
+- Bump the npm-minor-patch group in /apogee-extension with 3 updates (#780) ([e065125](https://github.com/darshi1337/apogee/commit/e06512547d2b41778bf8aa742bb988832494635f))
+- Bump addons-linter (#782) ([f537c4d](https://github.com/darshi1337/apogee/commit/f537c4d1526ef0c0f0edc90d5c375b756721240d))
+- Make all-sites host access optional (#722) (#781) ([6f902b2](https://github.com/darshi1337/apogee/commit/6f902b2ecce9eba0490d112f50722af6da7a59a7))
+- Bump globals in /apogee-extension in the npm-minor-patch group (#789) ([1c5efab](https://github.com/darshi1337/apogee/commit/1c5efabddc1df86fbcfbd991f2c1c261b9c8da3b))
+- Bump actions/setup-node (#790) ([56374cb](https://github.com/darshi1337/apogee/commit/56374cbe676218ed8cbc942f670aff2e105eacc9))
+- Omit session cookies on Bilibili metadata fetch (#723) (#794) ([f853149](https://github.com/darshi1337/apogee/commit/f853149a2ae5c5cdeaf93da0f7ebb7a54e21547f))
+- Bump web-ext in /apogee-extension in the npm-minor-patch group (#798) ([00c2432](https://github.com/darshi1337/apogee/commit/00c2432e57addf97f140ced8fa190d1c2244bd6a))
+- Bump reviewdog/action-actionlint (#799) ([d026aa5](https://github.com/darshi1337/apogee/commit/d026aa55dad1764d56052d23071b67858f2726b3))
+- Bump vite in /apogee-extension in the npm-minor-patch group (#800) ([fae5e9a](https://github.com/darshi1337/apogee/commit/fae5e9a7861d0ea3953bb9ac19fdea445dfad87a))
+- Announce clear cached data success (#809) (#810) ([005d148](https://github.com/darshi1337/apogee/commit/005d14896fd7446caf8fa527e7303649a6eb061e))
+- Remove unreachable IPv6 loopback host [::1] (#808) (#811) ([84f5ff5](https://github.com/darshi1337/apogee/commit/84f5ff534b4bdd3fda5c3038250857de0c06d478))
+- Broadcast terminal error on early remote suggestion failures (#807) (#812) ([1bde0fb](https://github.com/darshi1337/apogee/commit/1bde0fbfa1783fe94cb5b45ef49f60fce7921cfd))
+- Bump eslint-config-prettier (#821) ([4603abe](https://github.com/darshi1337/apogee/commit/4603abe6531dbc3686ff7e15bc67037d7b728cdb))
+- Bump googleapis/release-please-action (#822) ([1888869](https://github.com/darshi1337/apogee/commit/18888690d992e5d0ee542fcd742e8b5c7cd6eeda))
+- Strip ports from private host entries (#824) ([cb1457c](https://github.com/darshi1337/apogee/commit/cb1457cbfc832cc3a8c42ac6962b23dba9503ae7))
+- Wipe activity audit log with cached data (#829) ([4f667b3](https://github.com/darshi1337/apogee/commit/4f667b3b0e9c43b93ac9e6671ec7b6553b099ea2))
+- Redact URL fragments in log messages (#828) ([9803072](https://github.com/darshi1337/apogee/commit/980307251f35c0f87e3268a73dec5c1f3b798231))
 
 ### Changed
 
@@ -69,6 +89,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Security
 
 - Scope loopback Origin-strip rule to extension requests (#726) (#742) ([63e4e0c](https://github.com/darshi1337/apogee/commit/63e4e0cc73324225a1a47f86b16f406497b223f8))
+- Override css-what to 8.1.0 (GHSA-4x64-245j-54h4) (#801) ([446d571](https://github.com/darshi1337/apogee/commit/446d5710ddcae2d2a50517b3bec3830df4dd00d1))
 
 ## [0.2.5](https://github.com/darshi1337/apogee/compare/v0.2.4...v0.2.5) (2026-10-28)
 

@@ -2,6 +2,7 @@ import { getSettings } from "./settings.js";
 import { getRemoteSettings } from "./remoteSettings.js";
 import { parsePrivateHosts, shouldPersist } from "./pageCache.js";
 import { REMOTE_PROVIDER_IDS } from "../engines/remoteModels.js";
+import { createLock } from "../util/mutex.js";
 import {
   hasRemoteCatalogPermissions,
   hasRemoteGenerationPermissions,
@@ -9,6 +10,9 @@ import {
 
 const AUDIT_LOG_KEY = "apogee_activity_audit_log";
 const MAX_AUDIT_ENTRIES = 20;
+
+// Web Locks keeps popup wipes and worker writes from interleaving.
+const acquireAuditLock = createLock("apogee-activity-audit");
 
 // Record a page access for the transparency audit. Skips pages the user
 // asked not to keep, so the log never becomes a backdoor history.
@@ -21,19 +25,42 @@ export async function recordPageAccessEvent({
   if (typeof chrome === "undefined" || !chrome.storage?.local) return;
   try {
     if (url && !(await shouldPersist(url))) return;
-    const data = await chrome.storage.local.get([AUDIT_LOG_KEY]);
-    const logs = Array.isArray(data[AUDIT_LOG_KEY]) ? data[AUDIT_LOG_KEY] : [];
-    const entry = {
-      timestamp: new Date().toISOString(),
-      title: title || "",
-      url: url || "",
-      contentLength: contentLength || 0,
-      type: type || "generic",
-    };
-    const updated = [entry, ...logs].slice(0, MAX_AUDIT_ENTRIES);
-    await chrome.storage.local.set({ [AUDIT_LOG_KEY]: updated });
+    const release = await acquireAuditLock();
+    try {
+      const data = await chrome.storage.local.get([AUDIT_LOG_KEY]);
+      const logs = Array.isArray(data[AUDIT_LOG_KEY])
+        ? data[AUDIT_LOG_KEY]
+        : [];
+      const entry = {
+        timestamp: new Date().toISOString(),
+        title: title || "",
+        url: url || "",
+        contentLength: contentLength || 0,
+        type: type || "generic",
+      };
+      const updated = [entry, ...logs].slice(0, MAX_AUDIT_ENTRIES);
+      await chrome.storage.local.set({ [AUDIT_LOG_KEY]: updated });
+    } finally {
+      release();
+    }
   } catch {
     // Audit logging must never break the page flow.
+  }
+}
+
+// Delete the whole audit log. Returns the number of entries removed.
+export async function clearActivityAuditLog() {
+  if (typeof chrome === "undefined" || !chrome.storage?.local) return 0;
+  const release = await acquireAuditLock();
+  try {
+    const data = await chrome.storage.local.get([AUDIT_LOG_KEY]);
+    const logs = Array.isArray(data[AUDIT_LOG_KEY]) ? data[AUDIT_LOG_KEY] : [];
+    if (data[AUDIT_LOG_KEY] !== undefined) {
+      await chrome.storage.local.remove([AUDIT_LOG_KEY]);
+    }
+    return logs.length;
+  } finally {
+    release();
   }
 }
 

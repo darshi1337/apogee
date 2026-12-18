@@ -29,14 +29,14 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "addons-linter": "^10.16.0",
-    "eslint": "^10.15.0",
-    "eslint-config-prettier": "^10.1.9",
-    "globals": "^17.14.0",
+    "addons-linter": "^10.18.0",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
     "linkedom": "^0.18.15",
-    "prettier": "^3.10.1",
-    "vite": "^8.3.8",
-    "web-ext": "^10.8.0"
+    "prettier": "^3.10.3",
+    "vite": "^8.4.3",
+    "web-ext": "^10.9.0"
   },
   "overrides": {
     "adm-zip": "^0.6.1",
@@ -45,6 +45,7 @@
     "js-yaml": "^4.3.2",
     "fast-uri": "^4.2.3",
     "brace-expansion": "^5.0.12",
+    "css-what": "^8.1.0",
     "minimatch": "^11.0.1",
     "multimatch": "^8.0.0",
     "node-forge": "^1.4.4",

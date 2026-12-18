@@ -65,7 +65,7 @@ PRIVACY
 
   - For YouTube videos, Apogee fetches the caption track of the viewed video (youtube.com / googlevideo.com). It also calls the community SponsorBlock API to skip sponsor parts. Only a k-anonymity hash prefix goes out. Opt out under Settings, then Privacy to disable the SponsorBlock lookup.
 
-  - For Bilibili videos, the subtitle endpoints of that site (api.bilibili.com, hdslb.com).
+  - For Bilibili videos, Apogee fetches subtitle metadata from api.bilibili.com and the track from hdslb.com. Both requests omit cookies and send only public video IDs.
 
   - For Bluesky posts, the public AT Protocol thread endpoint (public.api.bsky.app).
 
@@ -143,7 +143,7 @@ Factual comparison of Apogee with four current browser summarization alternative
 
 | Product | Data path | Engine | Account or key | Price |
 | --- | --- | --- | --- | --- |
-| **Apogee** | On device for in-browser and loopback (`127.0.0.1`, `localhost`, `[::1]`) generation; optional opt-in remote generation sends input to OpenRouter or OpenCode. | Built-in WebGPU (WebLLM) and WebAssembly (Transformers.js), local Ollama or llama.cpp, plus opt-in OpenRouter or OpenCode. | No account or key for in-browser models; optional local llama.cpp key; own provider key for opt-in remote generation. | Free, open source (MIT); optional remote providers use your own plan or credits. |
+| **Apogee** | On device for in-browser and loopback (`127.0.0.1`, `localhost`) generation; optional opt-in remote generation sends input to OpenRouter or OpenCode. | Built-in WebGPU (WebLLM) and WebAssembly (Transformers.js), local Ollama or llama.cpp, plus opt-in OpenRouter or OpenCode. | No account or key for in-browser models; optional local llama.cpp key; own provider key for opt-in remote generation. | Free, open source (MIT); optional remote providers use your own plan or credits. |
 | **Page Assist** | Local browser to your own Ollama or OpenAI-compatible server; no Page Assist servers ([Privacy](https://docs.pageassist.xyz/privacy.html), checked 2026-11-28). | Local Ollama, LM Studio, or OpenAI-compatible local or remote APIs ([GitHub](https://github.com/n4ze3m/page-assist), [Docs](https://docs.pageassist.xyz/), checked 2026-11-28). | No Page Assist account; API key only when using a keyed OpenAI-compatible endpoint ([Docs](https://docs.pageassist.xyz/), checked 2026-11-28). | Free, open source (MIT) ([GitHub](https://github.com/n4ze3m/page-assist), checked 2026-11-28). |
 | **HARPA AI** | Stays in the browser until prompted; prompts go to HARPA cloud servers (not stored) or directly to your own AI login or API provider ([Privacy](https://harpa.ai/privacy), checked 2026-11-28). | HARPA cloud models (GPT, Claude, Gemini, Grok, Perplexity), web AI logins, or own API keys ([Pricing](https://harpa.ai/pricing), [Privacy](https://harpa.ai/privacy), checked 2026-11-28). | Free tier uses your own ChatGPT, Claude, or Gemini login or API key; paid plans use a HARPA account ([Pricing](https://harpa.ai/pricing), checked 2026-11-28). | Free tier with usage limits; paid Pro, Teams, and X Lifetime plans ([Pricing](https://harpa.ai/pricing), checked 2026-11-28). |
 | **Kagi Summarize** | Sends URL or text to Kagi servers; Kagi states AI requests are not saved or linked to a customer account ([Privacy](https://kagi.com/privacy), checked 2026-11-28). | Kagi hosted models (Cecil, Agnes, Muriel) via browser extension, web app, or API ([Docs](https://help.kagi.com/kagi/summarizer/), checked 2026-11-28). | Kagi account for extension and web app; API token for API access ([Docs](https://help.kagi.com/kagi/summarizer/), [API](https://help.kagi.com/kagi/api/summarizer.html), checked 2026-11-28). | Free 100-search trial, then paid membership (Starter $5/mo, Professional $10/mo, Ultimate $25/mo) or prepaid API credits ([Pricing](https://kagi.com/pricing), [API](https://help.kagi.com/kagi/api/summarizer.html), checked 2026-11-28). |
@@ -161,7 +161,7 @@ Each permission and feature serves summarization and question-answering of conte
 
 ## Permission justifications
 
-**activeTab** Apogee reads the content of the page the user actively views. It acts only when the user clearly starts it (toolbar click, right-click menu, or keyboard shortcut). It summarizes that page or answers questions about it. activeTab grants access to the current tab on user action. It avoids broad host permissions across all sites. The standing all-sites host entry exists only for the persistent side panel. It keeps the panel working across tab changes (see Host permission justification below).
+**activeTab** Apogee reads the content of the page the user actively views. It acts only when the user clearly starts it (toolbar click, right-click menu, or keyboard shortcut). It summarizes that page or answers questions about it. activeTab grants access to the current tab on user action. It avoids broad host permissions across all sites. When the persistent side panel outlives the temporary tab grant, Apogee asks for one-site access at that moment; a selected-tab summary asks once for the optional all-sites grant because the highlighted tabs' origins cannot be scoped before the click gesture ends (see Optional host permission justification below).
 
 **scripting** On user action, Apogee injects a content script into the active tab. It pulls the readable text of the page (article body, YouTube transcript, or PDF text) to summarize. It scrolls to the source passage of a summary line and highlights it. It runs only on the tab the user started it on.
 
@@ -179,7 +179,7 @@ unlimitedStorage stops the browser default storage quota from dropping these cac
 
 **alarms** It gives stable background timing under Manifest V3. The service worker ends when idle. Apogee schedules alarms to clean up finished summary streams. It closes the idle offscreen AI document after a timeout. Plain timers would not live through worker pauses.
 
-**declarativeNetRequestWithHostAccess** Apogee strips the `Origin` header from its own requests to the user's local Ollama or llama.cpp server on `127.0.0.1`/`localhost`/`[::1]`. Ollama accepts them without hand-set `OLLAMA_ORIGINS`. A runtime session-scoped rule matches only requests initiated by Apogee itself from no tab (`TAB_ID_NONE`). No request from any website changes.
+**declarativeNetRequestWithHostAccess** Apogee strips the `Origin` header from its own requests to the user's local Ollama or llama.cpp server on `127.0.0.1`/`localhost`. Ollama accepts them without hand-set `OLLAMA_ORIGINS`. A runtime session-scoped rule matches only requests initiated by Apogee itself from no tab (`TAB_ID_NONE`). No request from any website changes.
 
 Apogee ships no broad static fallback rule. The rule changes nothing else. It blocks nothing else. It redirects nothing else.
 
@@ -187,11 +187,11 @@ Apogee ships no broad static fallback rule. The rule changes nothing else. It bl
 
 **notifications** It shows a system note when a summary asked for with keyboard shortcut or context menu is ready. The popup often stays closed while the model generates.
 
-**Host permission justification** (`*://*/*`, `http://127.0.0.1/*`, `http://localhost/*`, `http://[::1]/*`) Loopback host permissions link Apogee to the user's own local servers. The all-sites entry keeps the persistent side panel working across tab changes and covers optional catalogs and generation at `https://openrouter.ai` and `https://opencode.ai`; these fixed origins are also in CSP `connect-src`. No additional optional host permission is needed for them. Catalog consent, generation consent, and Firefox optional data permissions remain separate requirements. Firefox requests `authenticationInfo`, `websiteContent`, `browsingActivity`, and `personalCommunications` from the generation consent gesture. Apogee reads page text when the user requests processing.
+**Host permission justification** (`http://127.0.0.1/*`, `http://localhost/*`, `https://huggingface.co/*`, `https://*.huggingface.co/*`, `https://*.hf.co/*`, `https://openrouter.ai/*`, `https://opencode.ai/*`) Loopback host permissions link Apogee to the user's own local Ollama and llama.cpp servers. The Hugging Face origins let extension pages download model weight files. The OpenRouter and OpenCode origins are the fixed optional catalog and generation endpoints. These are the same fixed origins as the extension-pages CSP `connect-src`, not broad web access. Catalog consent, generation consent, and Firefox optional data permissions remain separate requirements. Firefox requests `authenticationInfo`, `websiteContent`, `browsingActivity`, and `personalCommunications` from the generation consent gesture. Apogee reads page text when the user requests processing.
 
-**Host permission justification** (`*://*.bilibili.com/*`, `*://*.hdslb.com/*`, `*://*.youtube.com/*`, `*://*.googlevideo.com/*`, `*://*.bsky.app/*`, `https://sponsor.ajay.app/*`) The manifest states these site-specific cross-origin permissions as `optional_host_permissions` in `manifest.json`. When the user summarizes a Bilibili or YouTube video, Apogee checks granted permissions. It asks the user on demand before it fetches subtitles from the Bilibili API (`api.bilibili.com` / `hdslb.com`). It fetches the video caption track from YouTube endpoints through the page content script (`youtube.com` / `googlevideo.com`). It fetches SponsorBlock timestamps (`sponsor.ajay.app`, opt out under Settings, then Privacy to turn the lookup off fully).
+**Optional host permission justification** (`*://*/*`, `*://*.bilibili.com/*`, `*://*.hdslb.com/*`, `*://*.youtube.com/*`, `*://*.googlevideo.com/*`, `*://*.bsky.app/*`, `https://sponsor.ajay.app/*`) The manifest states these as `optional_host_permissions` in `manifest.json`; none is granted at install. `*://*/*` only lets Apogee ask at runtime after the temporary `activeTab` grant is gone. That happens when the persistent side panel stays open across a tab change, or when the user summarizes selected tabs, which read tabs other than the active one. The side panel requests only the site's own origin (`*://hostname/*`). A selected-tab summary cannot scope individual origins before reading the highlighted tabs, and Chrome drops the click gesture once the listener awaits, so it asks once for `*://*/*` first. Both requests run from the user's click and are never preemptive: the popup path keeps using `activeTab` without a prompt.
 
-When the user summarizes a Bluesky post, Apogee fetches the thread from the public AT Protocol endpoint. The address is `https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread`. It carries only the public `at://` URI, with DOM fallback when offline. Standing host permissions cover all sites plus loopback addresses (`127.0.0.1`/`localhost`/`[::1]`). Apogee reaches each other site on demand with `activeTab`.
+When the user summarizes a Bilibili or YouTube video, Apogee checks granted permissions. It asks the user on demand before it fetches subtitles from the Bilibili API (`api.bilibili.com` / `hdslb.com`) or the video caption track from YouTube endpoints through the page content script (`youtube.com` / `googlevideo.com`). It fetches SponsorBlock timestamps (`sponsor.ajay.app`, opt out under Settings, then Privacy to turn the lookup off fully). When the user summarizes a Bluesky post, Apogee fetches the thread from the public AT Protocol endpoint at `https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread`. It carries only the public `at://` URI, with DOM fallback when offline. Apogee reads page text only when the user requests processing.
 
 ## Remote code
 
@@ -203,7 +203,7 @@ Runtime downloads include model weight files from Hugging Face, extractor data, 
 
 ## Data usage
 
-B2 keeps local generation as the default. Optional authenticated catalogs transmit the user's provider credential and connection metadata. Separately authorized remote generation transmits website content, title/URL (browsing activity), selected/pasted/extracted uploaded text (which may include personal communications), questions, and instructions to the selected provider and its upstream model provider. Store data-use disclosures must cover authentication information, website content, browsing activity, and personal communications for this optional flow; do not reuse a blanket no-data-transmission statement. Revocation stops future transmissions but cannot recall sent data. There is no telemetry or automatic remote fallback.
+B2 keeps local generation as the default. Optional authenticated catalogs transmit the user's provider credential and connection metadata. Separately authorized remote generation transmits website content, title/URL (browsing activity), selected/pasted/extracted uploaded text (which may include personal communications), questions, and instructions to the selected provider and its upstream model provider. Store data-use disclosures must cover authentication information, website content, browsing activity, and personal communications for this optional flow; do not reuse a blanket no-data-transmission statement. Revocation stops future transmissions but cannot recall data already sent. There is no telemetry or automatic remote fallback.
 
 Firefox declares no required data collection (`required: ["none"]`) and optional `authenticationInfo`, `websiteContent`, `browsingActivity`, and `personalCommunications`. Catalog-only setup requests authentication permission; generation consent requests the content-related permissions as well. The worker rechecks these permissions before sending content. See [Mozilla's data-consent documentation](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
 
@@ -240,11 +240,11 @@ Shown here at 1280x800, the size uploaded to the Chrome Web Store.
 
 ![Cover slide](../.github/assets/apogee-deck-1280x800-1.png)
 
-**2. Why Apogee.** The common summarizer versus apogee, side by side, over the strip of supported sites.
+**2. Why Apogee.** Three differences between cloud summarizers and apogee in local mode.
 
 ![Why apogee slide](../.github/assets/apogee-deck-1280x800-2.png)
 
-**3. How it works.** WebGPU, WebAssembly, and Ollama. Browser-specific AI Provider choices. The four-step local pipeline.
+**3. How it works.** WebGPU, WebAssembly, and Ollama. The AI Provider panel shows the options for each browser.
 
 ![How it works slide](../.github/assets/apogee-deck-1280x800-3.png)
 
@@ -270,7 +270,7 @@ Marquee, 1400x560. The wider canvas has room for the popup next to the pitch.
 
 ### Firefox Add-ons set
 
-The same five slides at 2400x1800, carrying the Firefox CTA instead of the Chrome one. Uploaded to AMO, not to the Chrome Web Store.
+The same five slides at 2400x1800, carrying the Firefox CTA instead of the Chrome CTA. Uploaded to AMO, not to the Chrome Web Store.
 
 ![Cover slide, Firefox](../.github/assets/apogee-deck-2400x1800-1.png)
 
@@ -323,3 +323,31 @@ Microsoft requires a square logo for each language, at least 128x128, with 300x3
 | Edge    | The 1280x800 screenshot dimensions and both promo tile dimensions match Edge's options; the 128x128 `apogee-extension/assets/icon.png` meets its logo minimum. The Chrome slides carry a Chrome install CTA, so adapt those slides for Edge before using them. The Firefox 2400x1800 slides are not an Edge screenshot size. |
 
 The stores therefore do not have one ready-to-upload shared screenshot set, even where dimensions match. Check the current store guidance and listing content before submission.
+
+## Review milestone and tracking
+
+Initial milestone: **10 published user reviews across the Chrome Web Store and Firefox Add-ons combined.**
+
+Track the two stores separately. The combined count is the sum of the published reviews on both platforms. Record the date whenever the counts are checked.
+
+| Store | Where to check the current count | Where to read written reviews |
+| --- | --- | --- |
+| Chrome Web Store | Open the Chrome Web Store Developer Dashboard, select Apogee, and open the Rating tab. It provides the total number of reviews and ratings over time. | Open the Reviews section of the store item. |
+| Firefox Add-ons | Open the public Apogee listing on addons.mozilla.org and check its Ratings section. The displayed review count links to the reviews. | Open the listing's reviews page. |
+
+### Review count tracking
+
+Update this table whenever the milestone is checked.
+
+| Check date | Chrome Web Store reviews | Firefox Add-ons reviews | Combined total |
+| --- | ---: | ---: | ---: |
+| YYYY-MM-DD | ? | ? | ? |
+
+The review request in the extension links directly to the Chrome Web Store and Firefox Add-ons review pages. It appears after a summary is successfully saved and can be dismissed. Dismissal is remembered locally.
+
+Do not count unpublished reviews or ratings as published written reviews.
+
+Official references:
+- Chrome Web Store: Manage user feedback — https://developer.chrome.com/docs/webstore/support-users
+- Firefox Add-ons Developer Hub — https://addons.mozilla.org/en-US/developers/
+- Mozilla Support: Review installed extensions — https://support.mozilla.org/en-US/kb/review-installed-extensions

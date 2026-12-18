@@ -645,3 +645,16 @@ test("buildSuggestQuestionsPrompt uses the focus keyword and the custom instruct
     "no instructions block without custom instructions",
   );
 });
+
+test("buildAnswerPrompt asks for verbatim timestamp citations only when the content has transcript markers (#442)", () => {
+  const rule = "cite the closest [MM:SS] marker";
+  const video = buildAnswerPrompt(
+    "T",
+    "https://www.youtube.com/watch?v=abc",
+    "[0:00] intro [4:12] the main point",
+    "q?",
+  );
+  assert.ok(video.includes(rule));
+  const article = buildAnswerPrompt("T", "https://example.com/", "body", "q?");
+  assert.ok(!article.includes(rule));
+});

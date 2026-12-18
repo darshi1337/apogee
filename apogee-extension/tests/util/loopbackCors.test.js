@@ -166,7 +166,7 @@ test("session rule strips Origin on loopback hosts for this extension's non-tab 
   ]);
   assert.ok(rule.condition.requestDomains.includes("localhost"));
   assert.ok(rule.condition.requestDomains.includes("127.0.0.1"));
-  assert.ok(rule.condition.requestDomains.includes("[::1]"));
+  assert.ok(!rule.condition.requestDomains.includes("[::1]"));
   assert.ok(!rule.condition.requestDomains.includes("::1"));
   assert.deepStrictEqual(rule.condition.resourceTypes, ["xmlhttprequest"]);
   assert.deepStrictEqual(rule.action, {
@@ -241,7 +241,6 @@ test("website-initiated loopback requests keep their Origin header (#726)", asyn
       for (const targetUrl of [
         "http://127.0.0.1:11434/api/chat",
         "http://localhost:8080/v1/chat/completions",
-        "http://[::1]:11434/api/tags",
       ]) {
         const result = applyDnrRules(activeRules, {
           url: targetUrl,

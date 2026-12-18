@@ -4,7 +4,11 @@ import {
   recordPageAccessEvent,
   getPageAccessLog,
   getActivityAuditSummary,
+  clearActivityAuditLog,
 } from "../../lib/storage/activityAudit.js";
+import { readSource } from "../helpers/readSource.js";
+
+const appSource = readSource("../../ui/app.js", import.meta.url);
 
 // Mock chrome storage
 const storageMap = new Map();
@@ -250,6 +254,52 @@ test("getActivityAuditSummary reports saveHistory false when history is off", as
 
   const summary = await getActivityAuditSummary();
   assert.equal(summary.storageRetention.saveHistory, false);
+});
+
+test("clearActivityAuditLog wipes the log and leaves settings alone (#804)", async () => {
+  storageMap.clear();
+  await chrome.storage.local.set({
+    settings: { saveHistory: true, useSponsorBlock: false },
+  });
+  await recordPageAccessEvent({
+    title: "Article one",
+    url: "https://example.com/one",
+    contentLength: 900,
+    type: "article",
+  });
+  await recordPageAccessEvent({
+    title: "Article two",
+    url: "https://example.com/two",
+    contentLength: 700,
+    type: "article",
+  });
+
+  assert.equal(await clearActivityAuditLog(), 2);
+  assert.equal(storageMap.has("apogee_activity_audit_log"), false);
+
+  const summary = await getActivityAuditSummary();
+  assert.equal(summary.pageAccessCount, 0);
+  assert.deepEqual(summary.recentAccesses, []);
+  assert.deepEqual(storageMap.get("settings"), {
+    saveHistory: true,
+    useSponsorBlock: false,
+  });
+  assert.equal(await clearActivityAuditLog(), 0);
+});
+
+test("both wipe paths clear the activity audit log through the shared helper (#804)", () => {
+  assert.match(
+    appSource,
+    /historyWipeDeleteBtn\?\.addEventListener\("click", async \(\) => \{[\s\S]*?await clearCachedData\(\);/,
+  );
+  assert.match(
+    appSource,
+    /clearDataBtn\?\.addEventListener\("click", async \(\) => \{[\s\S]*?await clearCachedData\(\);/,
+  );
+  assert.match(
+    appSource,
+    /async function clearCachedData\(\) \{[\s\S]*?await clearActivityAuditLog\(\);[\s\S]*?await updatePrivacyAuditUI\(\);/,
+  );
 });
 
 test("getActivityAuditSummary counts real cached-page keys (#208)", async () => {
