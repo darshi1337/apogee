@@ -236,15 +236,15 @@ The screenshot deck uses Mozilla Headline and Mozilla Text. Purple is `#5855ff`.
 
 Shown here at 1280x800, the size uploaded to the Chrome Web Store.
 
-**1. Cover.** Headline, one-paragraph pitch, install CTA, and the popup in its default state.
+**1. Cover.** Headline, one-paragraph pitch, install CTA, and the popup with sample summaries.
 
 ![Cover slide](../.github/assets/apogee-deck-1280x800-1.png)
 
-**2. Why Apogee.** The common summarizer versus apogee, side by side, over the strip of supported sites.
+**2. Why Apogee.** Three differences between cloud summarizers and apogee in local mode.
 
 ![Why apogee slide](../.github/assets/apogee-deck-1280x800-2.png)
 
-**3. How it works.** WebGPU, WebAssembly, and Ollama. A crop of the real AI Provider settings. The four-step local pipeline.
+**3. How it works.** WebGPU, WebAssembly, and Ollama. The AI Provider panel shows the options for each browser.
 
 ![How it works slide](../.github/assets/apogee-deck-1280x800-3.png)
 
@@ -252,11 +252,11 @@ Shown here at 1280x800, the size uploaded to the Chrome Web Store.
 
 ![In the browser slide](../.github/assets/apogee-deck-1280x800-4.png)
 
-**5. Get started.** Install CTA, the zero servers / 100% on device / MIT stats, and the outlined wordmark. The local-only claims in this image apply to local generation.
+**5. Get started.** Install CTA, shortcut and local-generation stats. The local-only claims in this image apply to local generation.
 
 ![Get started slide](../.github/assets/apogee-deck-1280x800-5.png)
 
-Slide 4 and the cover use crops of the popup captures in `.github/assets`. CSS crops from the 684px-wide originals with a `--y` offset in source pixels. Re-cropping takes a one-number edit instead of an image edit. Each crop fades out at the bottom in the panel own background color so a cut never lands mid-sentence.
+The cover and walkthrough reuse the original popup artwork with the updated mark. The Chrome settings panel comes from the packaged extension. The Firefox settings panel is an illustration based on the Firefox package. Before submission, compare both decks with clean installations and review the local-only claims on the cover, closing slide and marquee. Optional remote generation sends content to the selected provider.
 
 ### Promo tiles
 
@@ -284,11 +284,11 @@ The same five slides at 2400x1800, carrying the Firefox CTA instead of the Chrom
 
 ### Notes on the two sizes
 
-One HTML file drives both aspect ratios: `1rem` ties to `vmin`. The type scale matches at 2400x1800 and 1280x800. Only the columns get wider. The 2400x1800 set comes from a 1200x900 capture with device scale 2 instead of native pixels. Text renders at 2x.
+The Chrome and Firefox sets share the same layout and use Mozilla Headline. Each set is rendered at its store export dimensions.
 
 Each set carries only its own store install CTA, so the Chrome screenshots never advertise Firefox or the reverse.
 
-Both tiles come from 2x captures, downsampled with Lanczos instead of 1:1 renders. The type reads cleanly at tile scale.
+The small tile was checked at a 220x140 preview size.
 
 ## Firefox Add-ons listing
 
