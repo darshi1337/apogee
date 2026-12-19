@@ -279,6 +279,8 @@ const extractTextBtn = document.getElementById("extractTextBtn");
 const summarizeShortcutHint = document.getElementById("summarizeShortcutHint");
 const focusKeywordInput = document.getElementById("focusKeywordInput");
 const summaryText = document.getElementById("summaryText");
+const reviewAsk = document.getElementById("reviewAsk");
+const reviewAskDismissBtn = document.getElementById("reviewAskDismissBtn");
 const cancelSummarizeBtn = document.getElementById("cancelSummarizeBtn");
 const resummarizeBtn = document.getElementById("resummarizeBtn");
 const resummarizeHint = document.getElementById("resummarizeHint");
@@ -436,6 +438,43 @@ let currentPageData = null;
 let currentSummaryText = "";
 let currentSummaryLanguage = null;
 let currentTranslationEngine = null;
+
+// Review prompt is shown only when a successfully saved summary is available.
+async function refreshReviewAsk() {
+  if (!reviewAsk || !summaryView || !summaryCard) return;
+
+  try {
+    const { reviewAskState } = await chrome.storage.local.get("reviewAskState");
+
+    const hasSummary = Boolean(currentSummaryText.trim());
+
+    const summaryIsVisible =
+      !summaryView.classList.contains("hidden") &&
+      !summaryView.classList.contains("ask-mode") &&
+      !summaryCard.classList.contains("hidden");
+
+    reviewAsk.classList.toggle(
+      "hidden",
+      reviewAskState !== "pending" || !hasSummary || !summaryIsVisible,
+    );
+  } catch (error) {
+    reviewAsk.classList.add("hidden");
+    console.warn("Could not restore review prompt:", error);
+  }
+}
+
+// Dismiss the review prompt and remember the choice locally.
+reviewAskDismissBtn?.addEventListener("click", async () => {
+  reviewAsk?.classList.add("hidden");
+
+  try {
+    await chrome.storage.local.set({
+      reviewAskState: "dismissed",
+    });
+  } catch (error) {
+    console.warn("Could not save review prompt dismissal:", error);
+  }
+});
 
 const LANGUAGE_LABELS = new Map(
   SUMMARY_LANGUAGES.map((l) => [l.code, l.label]),
@@ -626,9 +665,24 @@ async function restoreSuggestedPrompts({
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+
+  // Update review prompt when its locally stored state changes.
+  if (changes.reviewAskState) {
+    if (changes.reviewAskState.newValue === "pending") {
+      refreshReviewAsk().catch((error) =>
+        console.warn("Could not update review prompt:", error),
+      );
+    } else {
+      reviewAsk?.classList.add("hidden");
+    }
+  }
+
+  // Keep the existing suggested-prompts storage behaviour.
   if (!currentPromptsCacheKey) return;
+
   const change = changes[currentPromptsCacheKey];
   if (!change) return;
+
   const questions = Array.isArray(change.newValue) ? change.newValue : [];
   setSuggestedQuestions(questions);
 });
@@ -1533,6 +1587,8 @@ if (pastSummariesFilter) {
 }
 
 function showSummarizingContext() {
+  // Hide the review request while a new summary is being generated.
+  reviewAsk?.classList.add("hidden");
   resetRemoteQuestionsAction();
   summaryCard.classList.remove("hidden");
   promptsSection.classList.add("hidden");
@@ -1932,9 +1988,14 @@ function showSummaryContext(questions = []) {
   answerBox.textContent = "";
   togglePromptsBtn.style.display = "none";
   copyAnswerBtn.classList.add("hidden");
+
+  // Recheck eligibility after the summary view becomes visible.
+  void refreshReviewAsk();
 }
 
 function showAskContext() {
+  // The review request belongs only to the summary view.
+  reviewAsk?.classList.add("hidden");
   resetRemoteQuestionsAction();
   summaryView.classList.add("ask-mode");
   summaryCard.classList.add("hidden");

@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Enable remote background summaries, multi-tab synthesis and follow-up questions (B2) (#664) ([c072a80](https://github.com/darshi1337/apogee/commit/c072a800c885d330919f182e6526185daf8aaad4))
 - Implement idle unload for main model (#699) ([8e0990e](https://github.com/darshi1337/apogee/commit/8e0990e50d9944896f30d773c480c7ad540a4c12))
 - Implement timestamp linking and seeking for video content (#817) ([0a9f1b2](https://github.com/darshi1337/apogee/commit/0a9f1b2204f893503c29f2074234754379c9abec))
+- Add post-save review prompt (#820) ([e9a5d0d](https://github.com/darshi1337/apogee/commit/e9a5d0d43cffaf8a7114cda7c37b5c9d511c9e54))
 
 ### Fixed
 
@@ -80,6 +81,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Strip ports from private host entries (#824) ([cb1457c](https://github.com/darshi1337/apogee/commit/cb1457cbfc832cc3a8c42ac6962b23dba9503ae7))
 - Wipe activity audit log with cached data (#829) ([4f667b3](https://github.com/darshi1337/apogee/commit/4f667b3b0e9c43b93ac9e6671ec7b6553b099ea2))
 - Redact URL fragments in log messages (#828) ([9803072](https://github.com/darshi1337/apogee/commit/980307251f35c0f87e3268a73dec5c1f3b798231))
+- Bump prettier in /apogee-extension in the npm-minor-patch group (#835) ([ddc4985](https://github.com/darshi1337/apogee/commit/ddc4985f432553f5de84b1fead151795658a18ea))
+- Bump the github-actions group with 3 updates (#836) ([c53be27](https://github.com/darshi1337/apogee/commit/c53be27f08563501dde2d85a362a0f8fa96e19cc))
+- Bump the npm-minor-patch group in /apogee-extension with 2 updates (#846) ([dd4d667](https://github.com/darshi1337/apogee/commit/dd4d6672903f500ce976e6d2dd7a1252cab46189))
 
 ### Changed
 
