@@ -1201,11 +1201,13 @@ chrome.runtime.onMessage.addListener((message, sender) => {
         debugLogsCard.scrollHeight - debugLogsCard.clientHeight <=
         debugLogsCard.scrollTop + 10;
       debugLogsContent.textContent = debugLogsContent.textContent.replace(
-        /\n?No logs recorded\. Try starting summary or chat\.$/,
+        /
+?No logs recorded\. Try starting summary or chat\.$/,
         "",
       );
       debugLogsContent.textContent +=
-        (debugLogsContent.textContent ? "\n" : "") + message.log;
+        (debugLogsContent.textContent ? "
+" : "") + message.log;
       if (isScrollAtBottom) {
         debugLogsCard.scrollTop = debugLogsCard.scrollHeight;
       }
@@ -1375,7 +1377,8 @@ function setSuggestedQuestionsLoading() {
 const PAST_SUMMARIES_SHOWN = 8;
 
 function firstLineOf(text) {
-  const lines = (text || "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  const lines = (text || "").split(/\r?
+/).filter((l) => l.trim() !== "");
   const line =
     lines.find((l) => !/^#{1,6}\s+/.test(l.trim())) || lines[0] || "";
   return line
@@ -2283,7 +2286,11 @@ async function summarizeActivePage() {
       renderError(summaryText, COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
       return;
     }
-    if (pageData.type === "media") {\n      const mediaResult = await transcribeMediaInput({ url: pageData.url });\n      pageData.content = mediaResult.transcript;\n    }\n    if (!pageData.isPdf && !pageData.content) {
+    if (pageData.type === "media") {
+      const mediaResult = await transcribeMediaInput({ url: pageData.url });
+      pageData.content = mediaResult.transcript;
+    }
+    if (!pageData.isPdf && !pageData.content) {
       renderError(summaryText, NOTHING_TO_SUMMARIZE_ERROR_MSG);
       return;
     }
@@ -3392,7 +3399,14 @@ async function summarizeFile(file) {
   // file never enters memory (#472, #184). The PDF branch below parses
   // straight from bytes (#267): the old arrayBuffer -> binary string ->
   // base64 -> decode round-trip held ~3x the file concurrently.
-  const extension = uploadExtension(file.name);\n  if (MEDIA_MIME_TYPES[extension]) {\n    const mediaResult = await transcribeMediaInput({ file });\n    await summarizeCustomContent(file.name, mediaResult.transcript);\n    return;\n  }\n  assertUploadOk(file);\n  const checkedExtension = extension;
+  const extension = uploadExtension(file.name);
+  if (MEDIA_MIME_TYPES[extension]) {
+    const mediaResult = await transcribeMediaInput({ file });
+    await summarizeCustomContent(file.name, mediaResult.transcript);
+    return;
+  }
+  assertUploadOk(file);
+  const checkedExtension = extension;
   let text;
   let truncationNotice = "";
   if (checkedExtension === ".pdf") {
@@ -4059,9 +4073,11 @@ async function updateDebugLogsUI() {
       action: "get-offscreen-logs",
     });
     if (res && Array.isArray(res.logs)) {
-      const body = res.logs.join("\n") || t("noLogsYet");
+      const body = res.logs.join("
+") || t("noLogsYet");
       debugLogsContent.removeAttribute("role");
-      debugLogsContent.textContent = `${await diagnosticHeader()}\n${body}`;
+      debugLogsContent.textContent = `${await diagnosticHeader()}
+${body}`;
       debugLogsCard.scrollTop = debugLogsCard.scrollHeight;
     }
   } catch (err) {
@@ -4097,7 +4113,8 @@ clearDebugLogsBtn?.addEventListener("click", async () => {
       action: "clear-offscreen-logs",
     });
     debugLogsContent.removeAttribute("role");
-    debugLogsContent.textContent = `${await diagnosticHeader()}\n${t("noLogsYet")}`;
+    debugLogsContent.textContent = `${await diagnosticHeader()}
+${t("noLogsYet")}`;
   } catch (err) {
     renderStatusError(debugLogsContent, t("clearLogsFailed", [err.message]));
   }
