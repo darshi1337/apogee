@@ -34,7 +34,7 @@ export function convertToMono16k(channels, sourceSampleRate) {
   }
   if (srcLen / sourceSampleRate > MAX_MEDIA_DURATION_SECONDS) {
     throw new UserFacingError(
-      \`Media duration exceeds the \${Math.round(MAX_MEDIA_DURATION_SECONDS / 60)} minute local transcription limit.\`,
+      `Media duration exceeds the ${Math.round(MAX_MEDIA_DURATION_SECONDS / 60)} minute local transcription limit.`,
     );
   }
 
@@ -238,7 +238,7 @@ export async function diarizeTranscriptSegments(pcm16k, segments, options = {}) 
     }
     return {
       ...segment,
-      speaker: bestSpeaker == null ? "Speaker unknown" : \`Speaker \${bestSpeaker}\`,
+      speaker: bestSpeaker == null ? "Speaker unknown" : `Speaker ${bestSpeaker}`,
     };
   });
 }
@@ -260,18 +260,18 @@ export function formatDiarizedTranscript(segments) {
     const speakerChanged = speaker !== lastSpeaker;
     const prefix =
       needsTimestamp || speakerChanged
-        ? \`[\${formatSecondsAsTimestamp(start)}] \${speaker}: \`
+        ? `[${formatSecondsAsTimestamp(start)}] ${speaker}: `
         : "";
     if (prefix) {
       lastMarked = start;
       lastSpeaker = speaker;
     }
-    const line = \`\${prefix}\${text}\`;
+    const line = `${prefix}${text}`;
     if (totalChars + line.length + 1 > MAX_MEDIA_TRANSCRIPT_CHARS) break;
     lines.push(line);
     totalChars += line.length + 1;
   }
-  return lines.join("\\n").trim();
+  return lines.join("\n").trim();
 }
 
 async function decodeAudio(rawBytes) {
@@ -291,7 +291,7 @@ async function decodeAudio(rawBytes) {
       buffer.duration > MAX_MEDIA_DURATION_SECONDS
     ) {
       throw new UserFacingError(
-        \`Media duration exceeds the \${Math.round(MAX_MEDIA_DURATION_SECONDS / 60)} minute local transcription limit.\`,
+        `Media duration exceeds the ${Math.round(MAX_MEDIA_DURATION_SECONDS / 60)} minute local transcription limit.`,
       );
     }
     const channels = Array.from(
@@ -329,7 +329,7 @@ async function fetchMediaBuffer(url, maxBytes = MAX_MEDIA_FILE_BYTES) {
     );
   }
   if (!response.ok || !response.body) {
-    throw new UserFacingError(\`Media download failed (HTTP \${response.status}).\`);
+    throw new UserFacingError(`Media download failed (HTTP ${response.status}).`);
   }
   const declaredLength = Number(response.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
