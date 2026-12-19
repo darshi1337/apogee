@@ -1201,13 +1201,11 @@ chrome.runtime.onMessage.addListener((message, sender) => {
         debugLogsCard.scrollHeight - debugLogsCard.clientHeight <=
         debugLogsCard.scrollTop + 10;
       debugLogsContent.textContent = debugLogsContent.textContent.replace(
-        /
-?No logs recorded\. Try starting summary or chat\.$/,
+        /\n?No logs recorded\. Try starting summary or chat\.$/,
         "",
       );
       debugLogsContent.textContent +=
-        (debugLogsContent.textContent ? "
-" : "") + message.log;
+        (debugLogsContent.textContent ? "\n" : "") + message.log;
       if (isScrollAtBottom) {
         debugLogsCard.scrollTop = debugLogsCard.scrollHeight;
       }
@@ -1377,8 +1375,7 @@ function setSuggestedQuestionsLoading() {
 const PAST_SUMMARIES_SHOWN = 8;
 
 function firstLineOf(text) {
-  const lines = (text || "").split(/\r?
-/).filter((l) => l.trim() !== "");
+  const lines = (text || "").split(/\r?\n/).filter((l) => l.trim() !== "");
   const line =
     lines.find((l) => !/^#{1,6}\s+/.test(l.trim())) || lines[0] || "";
   return line
@@ -3387,7 +3384,6 @@ function setFileUploadError(message = "") {
   fileUploadError.classList.toggle("hidden", !message);
 }
 
-
 async function transcribeMediaInput({ file = null, url = "" } = {}) {
   const { resolveMediaTranscript } = await import("../lib/extract/mediaTranscribe.js");
   setLoadingIndicator(summaryText, "Loading local speech models...");
@@ -4073,11 +4069,9 @@ async function updateDebugLogsUI() {
       action: "get-offscreen-logs",
     });
     if (res && Array.isArray(res.logs)) {
-      const body = res.logs.join("
-") || t("noLogsYet");
+      const body = res.logs.join("\n") || t("noLogsYet");
       debugLogsContent.removeAttribute("role");
-      debugLogsContent.textContent = `${await diagnosticHeader()}
-${body}`;
+      debugLogsContent.textContent = `${await diagnosticHeader()}\n${body}`;
       debugLogsCard.scrollTop = debugLogsCard.scrollHeight;
     }
   } catch (err) {
@@ -4113,8 +4107,7 @@ clearDebugLogsBtn?.addEventListener("click", async () => {
       action: "clear-offscreen-logs",
     });
     debugLogsContent.removeAttribute("role");
-    debugLogsContent.textContent = `${await diagnosticHeader()}
-${t("noLogsYet")}`;
+    debugLogsContent.textContent = `${await diagnosticHeader()}\n${t("noLogsYet")}`;
   } catch (err) {
     renderStatusError(debugLogsContent, t("clearLogsFailed", [err.message]));
   }
