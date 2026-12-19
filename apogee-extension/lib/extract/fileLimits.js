@@ -240,7 +240,7 @@ export async function readTextHead(file, maxChars = MAX_PASTED_CHARS) {
 
 export const MAX_MEDIA_FILE_BYTES = 100 * 1024 * 1024;
 export const MAX_MEDIA_FILE_MB = 100;
-export const MAX_MEDIA_DURATION_SECONDS = 2 * 3600;
+// Full AudioBuffer decoding multiplies compressed file size in memory.\n// Keep the decoded PCM working set bounded for popup/side-panel contexts.\nexport const MAX_MEDIA_DURATION_SECONDS = 10 * 60;
 export const TARGET_ASR_SAMPLE_RATE = 16000;
 export const MAX_MEDIA_AUDIO_SAMPLES =
   TARGET_ASR_SAMPLE_RATE * MAX_MEDIA_DURATION_SECONDS;
