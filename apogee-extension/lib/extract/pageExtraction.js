@@ -3,7 +3,7 @@ import {
   requestSiteAccess,
   permissionBlockedMessage,
 } from "../util/permissions.js";
-import { MAX_UPLOAD_FILE_BYTES } from "./fileLimits.js";
+import { MAX_UPLOAD_FILE_BYTES, isDirectMediaUrl } from "./fileLimits.js";
 import { tryParseUrl } from "../util/url.js";
 
 // Pages the browser itself refuses to let extensions script, even though they are ordinary https URLs. Without this the raw engine error ("The extensions gallery cannot be scripted.") leaks into the popup.
@@ -137,7 +137,7 @@ export async function extractFromActiveTab(tab) {
   const tabId = tab.id;
 
   const url = tab.url || (await resolveTabUrl(tab));
-  const blockedReason = unscriptableReason(url);
+  if (isDirectMediaUrl(url)) {\n    const filename = decodeURIComponent(new URL(url).pathname.split("/").pop() || "media");\n    return { type: "media", title: filename, url, content: "" };\n  }\n  const blockedReason = unscriptableReason(url);
   if (blockedReason) throw new UserFacingError(blockedReason);
   if (!url) {
     throw new UserFacingError(
