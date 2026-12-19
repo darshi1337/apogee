@@ -86,6 +86,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump the npm-minor-patch group in /apogee-extension with 2 updates (#846) ([dd4d667](https://github.com/darshi1337/apogee/commit/dd4d6672903f500ce976e6d2dd7a1252cab46189))
 - Respect custom PDF text limits (#841) ([ed0b751](https://github.com/darshi1337/apogee/commit/ed0b751af7d1a6c1902a08871842df12d1b04818))
 - Sanitize activity audit page titles before storage (#845) ([0af0322](https://github.com/darshi1337/apogee/commit/0af0322e73a31dd3e5d43ac5dc335f42b93706e2))
+- Keep remote consent checkboxes in sync after failures (#838) (#850) ([6da2ebe](https://github.com/darshi1337/apogee/commit/6da2ebe3f2d78bf0967f1bf6b50494a03fe4ee18))
 
 ### Changed
 
