@@ -137,7 +137,16 @@ export async function extractFromActiveTab(tab) {
   const tabId = tab.id;
 
   const url = tab.url || (await resolveTabUrl(tab));
-  if (isDirectMediaUrl(url)) {\n    let filename = "media";\n    try {\n      filename = decodeURIComponent(new URL(url).pathname.split("/").pop() || "media");\n    } catch {\n      // Keep the safe fallback for malformed percent-encoding in a URL path.\n    }\n    return { type: "media", title: filename, url, content: "" };\n  }\n  const blockedReason = unscriptableReason(url);
+  if (isDirectMediaUrl(url)) {
+    let filename = "media";
+    try {
+      filename = decodeURIComponent(new URL(url).pathname.split("/").pop() || "media");
+    } catch {
+      // Keep the safe fallback for malformed percent-encoding in a URL path.
+    }
+    return { type: "media", title: filename, url, content: "" };
+  }
+  const blockedReason = unscriptableReason(url);
   if (blockedReason) throw new UserFacingError(blockedReason);
   if (!url) {
     throw new UserFacingError(
