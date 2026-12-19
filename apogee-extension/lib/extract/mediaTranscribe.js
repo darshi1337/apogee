@@ -315,7 +315,7 @@ async function decodeAudio(rawBytes) {
     }
     const channels = Array.from(
       { length: buffer.numberOfChannels },
-      (_, index) => new Float32Array(buffer.getChannelData(index)),
+      (_, index) => buffer.getChannelData(index),
     );
     return { channels, sampleRate: buffer.sampleRate };
   } catch (error) {
