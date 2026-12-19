@@ -81,6 +81,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Strip ports from private host entries (#824) ([cb1457c](https://github.com/darshi1337/apogee/commit/cb1457cbfc832cc3a8c42ac6962b23dba9503ae7))
 - Wipe activity audit log with cached data (#829) ([4f667b3](https://github.com/darshi1337/apogee/commit/4f667b3b0e9c43b93ac9e6671ec7b6553b099ea2))
 - Redact URL fragments in log messages (#828) ([9803072](https://github.com/darshi1337/apogee/commit/980307251f35c0f87e3268a73dec5c1f3b798231))
+- Bump prettier in /apogee-extension in the npm-minor-patch group (#835) ([ddc4985](https://github.com/darshi1337/apogee/commit/ddc4985f432553f5de84b1fead151795658a18ea))
+- Bump the github-actions group with 3 updates (#836) ([c53be27](https://github.com/darshi1337/apogee/commit/c53be27f08563501dde2d85a362a0f8fa96e19cc))
+- Bump the npm-minor-patch group in /apogee-extension with 2 updates (#846) ([dd4d667](https://github.com/darshi1337/apogee/commit/dd4d6672903f500ce976e6d2dd7a1252cab46189))
 
 ### Changed
 
