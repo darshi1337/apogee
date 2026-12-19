@@ -2283,7 +2283,7 @@ async function summarizeActivePage() {
       renderError(summaryText, COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
       return;
     }
-    if (pageData.type === "media") {\n      await transcribeMediaInput({ url: pageData.url, title: pageData.title });\n      return;\n    }\n    if (!pageData.isPdf && !pageData.content) {
+    if (pageData.type === "media") {\n      const mediaResult = await transcribeMediaInput({ url: pageData.url });\n      pageData.content = mediaResult.transcript;\n    }\n    if (!pageData.isPdf && !pageData.content) {
       renderError(summaryText, NOTHING_TO_SUMMARIZE_ERROR_MSG);
       return;
     }
@@ -3392,7 +3392,7 @@ async function summarizeFile(file) {
   // file never enters memory (#472, #184). The PDF branch below parses
   // straight from bytes (#267): the old arrayBuffer -> binary string ->
   // base64 -> decode round-trip held ~3x the file concurrently.
-  const extension = uploadExtension(file.name);\n  if (MEDIA_MIME_TYPES[extension]) {\n    await transcribeMediaInput({ file, title: file.name });\n    return;\n  }\n  assertUploadOk(file);\n  const checkedExtension = extension;
+  const extension = uploadExtension(file.name);\n  if (MEDIA_MIME_TYPES[extension]) {\n    const mediaResult = await transcribeMediaInput({ file });\n    await summarizeCustomContent(file.name, mediaResult.transcript);\n    return;\n  }\n  assertUploadOk(file);\n  const checkedExtension = extension;
   let text;
   let truncationNotice = "";
   if (checkedExtension === ".pdf") {
