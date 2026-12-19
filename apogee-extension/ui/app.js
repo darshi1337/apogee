@@ -3381,14 +3381,10 @@ function setFileUploadError(message = "") {
 }
 
 
-async function transcribeMediaInput({ file = null, url = "", title = "" } = {}) {
+async function transcribeMediaInput({ file = null, url = "" } = {}) {
   const { resolveMediaTranscript } = await import("../lib/extract/mediaTranscribe.js");
   setLoadingIndicator(summaryText, "Loading local speech models...");
-  const result = await resolveMediaTranscript({ file, url });
-  if (!result.transcript) {
-    throw new UserFacingError("No speech could be transcribed from this media.");
-  }
-  await summarizeCustomContent(title || file?.name || "Media transcript", result.transcript, url);
+  return resolveMediaTranscript({ file, url });
 }
 
 async function summarizeFile(file) {
