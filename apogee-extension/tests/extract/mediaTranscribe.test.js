@@ -1,0 +1,189 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  convertToMono16k,
+  diarizeTranscriptSegments,
+  formatDiarizedTranscript,
+  resolveMediaTranscript,
+} from "../../lib/extract/mediaTranscribe.js";
+import {
+  MAX_MEDIA_DURATION_SECONDS,
+  MAX_MEDIA_FILE_BYTES,
+  assertMediaUploadOk,
+  isDirectMediaUrl,
+} from "../../lib/extract/fileLimits.js";
+import { UserFacingError } from "../../lib/util/userError.js";
+
+const audioFile = (overrides = {}) => ({
+  name: "interview.wav",
+  type: "audio/wav",
+  size: 128,
+  arrayBuffer: async () => new ArrayBuffer(128),
+  ...overrides,
+});
+
+test("direct media URL validation accepts only supported HTTP(S) file extensions", () => {
+  assert.equal(isDirectMediaUrl("https://cdn.example.test/ep1.mp3"), true);
+  assert.equal(isDirectMediaUrl("https://cdn.example.test/clip.mp4?token=1"), true);
+  assert.equal(isDirectMediaUrl("https://example.test/article.html"), false);
+  assert.equal(isDirectMediaUrl("javascript:alert(1)"), false);
+  assert.equal(isDirectMediaUrl("file:///tmp/audio.mp3"), false);
+});
+
+test("media upload guard rejects unsupported, empty, and oversized inputs before reading", async () => {
+  let reads = 0;
+  const oversized = audioFile({
+    size: MAX_MEDIA_FILE_BYTES + 1,
+    arrayBuffer: async () => {
+      reads++;
+      return new ArrayBuffer(0);
+    },
+  });
+  assert.throws(() => assertMediaUploadOk(oversized), UserFacingError);
+  assert.equal(reads, 0);
+
+  assert.throws(
+    () => assertMediaUploadOk(audioFile({ name: "payload.exe", type: "application/octet-stream" })),
+    UserFacingError,
+  );
+  assert.throws(
+    () => assertMediaUploadOk(audioFile({ size: 0 })),
+    UserFacingError,
+  );
+});
+
+test("existing transcripts are preferred without loading either local model", async () => {
+  const result = await resolveMediaTranscript({
+    url: "https://cdn.example.test/ep1.mp3",
+    existingTranscript: "[0:00] Existing caption text.",
+    decodeAudioFn: async () => {
+      throw new Error("decode must not run");
+    },
+    transcribeFn: async () => {
+      throw new Error("ASR must not run");
+    },
+    diarizeFn: async () => {
+      throw new Error("diarization must not run");
+    },
+  });
+  assert.equal(result.source, "existing-transcript");
+  assert.match(result.transcript, /Existing caption text/);
+});
+
+test("local upload runs decode, one shared 16 kHz conversion, ASR, diarization, and transcript formatting", async () => {
+  let decodeCalls = 0;
+  let asrBuffer = null;
+  let diarizationBuffer = null;
+  const left = new Float32Array(64000).fill(0.1);
+  const right = new Float32Array(64000).fill(0.3);
+
+  const result = await resolveMediaTranscript({
+    file: audioFile(),
+    decodeAudioFn: async () => {
+      decodeCalls++;
+      return { channels: [left, right], sampleRate: 32000 };
+    },
+    transcribeFn: async (pcm16k) => {
+      asrBuffer = pcm16k;
+      return [
+        { start: 0, end: 1, text: "Hello there." },
+        { start: 1, end: 2, text: "Thanks for having me." },
+      ];
+    },
+    diarizeFn: async (pcm16k) => {
+      diarizationBuffer = pcm16k;
+      return [
+        { start: 0, end: 1, speakerId: 0 },
+        { start: 1, end: 2, speakerId: 1 },
+      ];
+    },
+  });
+
+  assert.equal(decodeCalls, 1);
+  assert.ok(asrBuffer instanceof Float32Array);
+  assert.equal(asrBuffer.length, 32000);
+  assert.equal(asrBuffer, diarizationBuffer);
+  assert.equal(result.source, "on-device-transcription");
+  assert.match(result.transcript, /\[0:00\] Speaker 1: Hello there\./);
+  assert.match(result.transcript, /\[0:01\] Speaker 2: Thanks for having me\./);
+});
+
+test("direct URL download is bounded before decoding and follows the same local pipeline", async () => {
+  let decodeCalls = 0;
+  let fetchCalls = 0;
+  const result = await resolveMediaTranscript({
+    url: "https://cdn.example.test/talk.mp3",
+    fetchMediaBufferFn: async (_url, maxBytes) => {
+      fetchCalls++;
+      assert.equal(maxBytes, MAX_MEDIA_FILE_BYTES);
+      return new ArrayBuffer(128);
+    },
+    decodeAudioFn: async () => {
+      decodeCalls++;
+      return { channels: [new Float32Array(16000)], sampleRate: 16000 };
+    },
+    transcribeFn: async () => [{ start: 0, end: 1, text: "Direct URL speech." }],
+    diarizeFn: async () => [{ start: 0, end: 1, speakerId: 0 }],
+  });
+
+  assert.equal(fetchCalls, 1);
+  assert.equal(decodeCalls, 1);
+  assert.match(result.transcript, /Direct URL speech/);
+});
+
+test("oversized direct downloads and invalid media URLs fail closed before decode", async () => {
+  let decodeCalls = 0;
+  await assert.rejects(
+    resolveMediaTranscript({
+      url: "https://cdn.example.test/talk.mp3",
+      fetchMediaBufferFn: async () => new ArrayBuffer(MAX_MEDIA_FILE_BYTES + 1),
+      decodeAudioFn: async () => {
+        decodeCalls++;
+        return { channels: [new Float32Array(1)], sampleRate: 16000 };
+      },
+    }),
+    UserFacingError,
+  );
+  await assert.rejects(
+    resolveMediaTranscript({
+      url: "https://example.test/page.html",
+      fetchMediaBufferFn: async () => new ArrayBuffer(128),
+    }),
+    UserFacingError,
+  );
+  assert.equal(decodeCalls, 0);
+});
+
+test("mono conversion rejects invalid channels and durations beyond the configured limit", () => {
+  assert.throws(() => convertToMono16k([], 16000), UserFacingError);
+  assert.throws(
+    () =>
+      convertToMono16k(
+        [new Float32Array(MAX_MEDIA_DURATION_SECONDS * 16000 + 1)],
+        16000,
+      ),
+    UserFacingError,
+  );
+});
+
+test("diarization maps real speaker turns to transcript segments and formatting is timestamped", async () => {
+  const pcm = new Float32Array(32000);
+  const labeled = await diarizeTranscriptSegments(
+    pcm,
+    [
+      { start: 0, end: 1, text: "First speaker." },
+      { start: 1, end: 2, text: "Second speaker." },
+    ],
+    {
+      diarizeFn: async () => [
+        { start: 0, end: 1, speakerId: 2 },
+        { start: 1, end: 2, speakerId: 5 },
+      ],
+    },
+  );
+  assert.equal(labeled[0].speaker, "Speaker 2");
+  assert.equal(labeled[1].speaker, "Speaker 5");
+  const formatted = formatDiarizedTranscript(labeled);
+  assert.match(formatted, /Speaker 2: First speaker\./);
+  assert.match(formatted, /Speaker 5: Second speaker\./);
+});

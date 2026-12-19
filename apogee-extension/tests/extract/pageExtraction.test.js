@@ -363,3 +363,25 @@ test("PDF extraction guides when the site grant is declined", async () => {
     globalThis.chrome = originalChrome;
   }
 });
+
+test("direct media file URLs are routed to the media transcription path before page injection", async () => {
+  const pageData = await extractFromActiveTab({
+    id: 99,
+    url: "https://cdn.example.test/interview.mp4?download=1",
+  });
+  assert.deepEqual(pageData, {
+    type: "media",
+    title: "interview.mp4",
+    url: "https://cdn.example.test/interview.mp4?download=1",
+    content: "",
+  });
+});
+
+test("malformed percent-encoding in a direct media URL keeps a safe filename fallback", async () => {
+  const pageData = await extractFromActiveTab({
+    id: 100,
+    url: "https://cdn.example.test/%E0%A4%A.mp3",
+  });
+  assert.equal(pageData.type, "media");
+  assert.equal(pageData.title, "media");
+});

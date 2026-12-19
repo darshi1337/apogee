@@ -112,6 +112,8 @@ import {
   MAX_PASTED_CHARS,
   readTextHead,
   truncateWithNote,
+  uploadExtension,
+  MEDIA_MIME_TYPES,
 } from "../lib/extract/fileLimits.js";
 import {
   activateSelectionCapture,
@@ -2281,6 +2283,10 @@ async function summarizeActivePage() {
       renderError(summaryText, COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
       return;
     }
+    if (pageData.type === "media") {
+      const mediaResult = await transcribeMediaInput({ url: pageData.url });
+      pageData.content = mediaResult.transcript;
+    }
     if (!pageData.isPdf && !pageData.content) {
       renderError(summaryText, NOTHING_TO_SUMMARIZE_ERROR_MSG);
       return;
@@ -3378,15 +3384,28 @@ function setFileUploadError(message = "") {
   fileUploadError.classList.toggle("hidden", !message);
 }
 
+async function transcribeMediaInput({ file = null, url = "" } = {}) {
+  const { resolveMediaTranscript } = await import("../lib/extract/mediaTranscribe.js");
+  setLoadingIndicator(summaryText, "Loading local speech models...");
+  return resolveMediaTranscript({ file, url });
+}
+
 async function summarizeFile(file) {
   // Kind and size both gate before any read, so an unsupported or oversized
   // file never enters memory (#472, #184). The PDF branch below parses
   // straight from bytes (#267): the old arrayBuffer -> binary string ->
   // base64 -> decode round-trip held ~3x the file concurrently.
-  const extension = assertUploadOk(file);
+  const extension = uploadExtension(file.name);
+  if (MEDIA_MIME_TYPES[extension]) {
+    const mediaResult = await transcribeMediaInput({ file });
+    await summarizeCustomContent(file.name, mediaResult.transcript);
+    return;
+  }
+  assertUploadOk(file);
+  const checkedExtension = extension;
   let text;
   let truncationNotice = "";
-  if (extension === ".pdf") {
+  if (checkedExtension === ".pdf") {
     let arrayBuffer = await file.arrayBuffer();
     try {
       // file.size can be missing or wrong; re-check the actual bytes.
@@ -3415,7 +3434,7 @@ async function summarizeFile(file) {
       // eslint-disable-next-line no-useless-assignment
       arrayBuffer = null;
     }
-  } else if (extension === ".docx") {
+  } else if (checkedExtension === ".docx") {
     let arrayBuffer = await file.arrayBuffer();
     try {
       assertUploadSizeOk(arrayBuffer.byteLength, "DOCX file");
