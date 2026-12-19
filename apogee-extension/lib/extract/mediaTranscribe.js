@@ -1,6 +1,7 @@
 import { UserFacingError } from "../util/userError.js";
 import { formatSecondsAsTimestamp } from "../summarize/timestamps.js";
 import { getTransformers } from "../engines/transformersLib.js";
+import { ortWasmUrl, ortWasmBinary } from "../engines/onnxWasm.js";
 import {
   MAX_MEDIA_AUDIO_SAMPLES,
   MAX_MEDIA_DURATION_SECONDS,
@@ -20,9 +21,25 @@ const TRANSCRIPT_INTERVAL_SECONDS = 30;
 
 let asrPipelinePromise = null;
 let diarizationPromise = null;
+let mediaWasmPromise = null;
+
+async function configureMediaWasm() {
+  if (!mediaWasmPromise) {
+    mediaWasmPromise = (async () => {
+      const { env } = await getTransformers();
+      env.backends.onnx.wasm.numThreads = 1;
+      env.backends.onnx.wasm.wasmPaths = { wasm: ortWasmUrl() };
+      env.backends.onnx.wasm.wasmBinary = await ortWasmBinary();
+    })().catch((error) => {
+      mediaWasmPromise = null;
+      throw error;
+    });
+  }
+  await mediaWasmPromise;
+}
 
 export function convertToMono16k(channels, sourceSampleRate) {
-  if (! Array.isArray(channels) || channels.length === 0) {
+  if (!Array.isArray(channels) || channels.length === 0) {
     throw new UserFacingError("Decoded audio has no channels.");
   }
   if (!Number.isFinite(sourceSampleRate) || sourceSampleRate <= 0) {
@@ -64,6 +81,7 @@ async function loadAsrPipeline() {
   if (!asrPipelinePromise) {
     asrPipelinePromise = (async () => {
       const { pipeline } = await getTransformers();
+      await configureMediaWasm();
       return pipeline("automatic-speech-recognition", ASR_MODEL_ID, {
         dtype: "q8",
         device: "wasm",
@@ -81,6 +99,7 @@ async function loadDiarizationModel() {
     diarizationPromise = (async () => {
       const { AutoProcessor, AutoModelForAudioFrameClassification } =
         await getTransformers();
+      await configureMediaWasm();
       if (
         typeof AutoProcessor?.from_pretrained !== "function" ||
         typeof AutoModelForAudioFrameClassification?.from_pretrained !==
