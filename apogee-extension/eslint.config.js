@@ -65,6 +65,7 @@ export default [
         extractDiscourse: "readonly",
         extractDevto: "readonly",
         extractBluesky: "readonly",
+        extractSocialVideo: "readonly",
       },
     },
   },
@@ -118,6 +119,7 @@ export default [
       "content/extractors/gmail.js",
       "content/extractors/youtube.js",
       "content/extractors/bilibili.js",
+      "content/extractors/embeddedMedia.js",
     ],
     languageOptions: {
       globals: {
