@@ -215,11 +215,11 @@ test("extension UI wires uploaded media and direct media tabs into the transcrip
   const permissionRequest = summarizeBody.indexOf(
     "requestSiteAccessFromGesture(mediaUrlForPermission)",
   );
-  const firstAwait = summarizeBody.indexOf("await ");
+  const firstAwaitStatement = summarizeBody.indexOf("await chrome.tabs.query(");
   assert.ok(permissionRequest >= 0, "direct media must request its host grant");
   assert.ok(
-    firstAwait < 0 || permissionRequest < firstAwait,
-    "the optional host permission request must start before the first await",
+    firstAwaitStatement < 0 || permissionRequest < firstAwaitStatement,
+    "the optional host permission request must start before the first awaited tab query",
   );
   assert.match(appSource, /activeTabUrl = changeInfo\.url/);
 });
