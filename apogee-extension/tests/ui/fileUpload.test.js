@@ -8,6 +8,8 @@ import {
   assertUploadSizeOk,
   readTextHead,
   UPLOAD_MIME_TYPES,
+  MEDIA_MIME_TYPES,
+  uploadExtension,
 } from "../../lib/extract/fileLimits.js";
 import { toUserMessage } from "../../lib/util/userError.js";
 import { t } from "../../lib/util/i18n.js";
@@ -65,6 +67,11 @@ function uploadHarness({ summarize } = {}) {
     assertUploadOk,
     assertUploadSizeOk,
     readTextHead,
+    MEDIA_MIME_TYPES,
+    uploadExtension,
+    transcribeMediaInput: async () => {
+      throw new Error("Media transcription is not part of this text-upload harness.");
+    },
     toUserMessage,
     t,
     renderError: (target, message) => {
