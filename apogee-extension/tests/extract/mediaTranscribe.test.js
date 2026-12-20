@@ -208,6 +208,20 @@ test("extension UI wires uploaded media and direct media tabs into the transcrip
     appSource,
     /async function transcribeMediaInput[\s\S]*?return resolveMediaTranscript\(\{ file, url \}\);/,
   );
+
+  const summarizeStart = appSource.indexOf("async function summarizeActivePage()");
+  const summarizeEnd = appSource.indexOf("const EMPTY_ANSWER_MESSAGE", summarizeStart);
+  const summarizeBody = appSource.slice(summarizeStart, summarizeEnd);
+  const permissionRequest = summarizeBody.indexOf(
+    "requestSiteAccessFromGesture(mediaUrlForPermission)",
+  );
+  const firstAwait = summarizeBody.indexOf("await ");
+  assert.ok(permissionRequest >= 0, "direct media must request its host grant");
+  assert.ok(
+    firstAwait < 0 || permissionRequest < firstAwait,
+    "the optional host permission request must start before the first await",
+  );
+  assert.match(appSource, /activeTabUrl = changeInfo\.url/);
 });
 
 test("extension CSP permits network access for user-authorized media hosts without granting all hosts by default", () => {
