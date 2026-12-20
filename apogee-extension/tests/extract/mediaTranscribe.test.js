@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   convertToMono16k,
@@ -186,4 +187,37 @@ test("diarization maps real speaker turns to transcript segments and formatting 
   const formatted = formatDiarizedTranscript(labeled);
   assert.match(formatted, /Speaker 2: First speaker\./);
   assert.match(formatted, /Speaker 5: Second speaker\./);
+});
+
+
+test("extension UI wires uploaded media and direct media tabs into the transcription pipeline", () => {
+  const appSource = readFileSync(
+    new URL("../../ui/app.js", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(
+    appSource,
+    /if \(pageData\.type === "media"\)\s*\{\s*const mediaResult = await transcribeMediaInput\(\{ url: pageData\.url \}\);/,
+  );
+  assert.match(
+    appSource,
+    /if \(MEDIA_MIME_TYPES\[extension\]\)\s*\{\s*const mediaResult = await transcribeMediaInput\(\{ file \}\);/,
+  );
+  assert.match(
+    appSource,
+    /async function transcribeMediaInput[\s\S]*?return resolveMediaTranscript\(\{ file, url \}\);/,
+  );
+});
+
+test("extension CSP permits network access for user-authorized media hosts without granting all hosts by default", () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL("../../manifest.json", import.meta.url), "utf8"),
+  );
+  const csp = manifest.content_security_policy.extension_pages;
+
+  assert.match(csp, /connect-src[^;]*\bhttps:/);
+  assert.match(csp, /connect-src[^;]*\bhttp:/);
+  assert.ok(manifest.optional_host_permissions.includes("*://*/*"));
+  assert.ok(!manifest.host_permissions.includes("*://*/*"));
 });
