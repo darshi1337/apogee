@@ -138,9 +138,17 @@ export async function extractFromActiveTab(tab) {
 
   const url = tab.url || (await resolveTabUrl(tab));
   if (isDirectMediaUrl(url)) {
+    // Fetching media from the extension page needs a host grant. Request only
+    // this media host; activeTab grants may already satisfy the check.
+    if (!(await requestSiteAccess(url))) {
+      throw new UserFacingError(permissionBlockedMessage(url));
+    }
+
     let filename = "media";
     try {
-      filename = decodeURIComponent(new URL(url).pathname.split("/").pop() || "media");
+      filename = decodeURIComponent(
+        new URL(url).pathname.split("/").pop() || "media",
+      );
     } catch {
       // Keep the safe fallback for malformed percent-encoding in a URL path.
     }
