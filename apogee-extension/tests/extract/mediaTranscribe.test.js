@@ -94,8 +94,8 @@ test("local upload runs decode, one shared 16 kHz conversion, ASR, diarization, 
     diarizeFn: async (pcm16k) => {
       diarizationBuffer = pcm16k;
       return [
-        { start: 0, end: 1, speakerId: 0 },
-        { start: 1, end: 2, speakerId: 1 },
+        { start: 0, end: 1, speakerId: 1 },
+        { start: 1, end: 2, speakerId: 2 },
       ];
     },
   });
