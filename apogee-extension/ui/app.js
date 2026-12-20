@@ -122,8 +122,7 @@ import {
 } from "../lib/extract/selection.js";
 import {
   ensurePermissionsOrThrow,
-  requestHostPermissions,
-  siteOriginsForUrl,
+  requestSiteAccessFromGesture,
   permissionBlockedMessage,
 } from "../lib/util/permissions.js";
 import {
@@ -2249,7 +2248,7 @@ async function summarizeActivePage() {
     // of waiting for tab/cache/settings extraction to finish.
     const mediaUrlForPermission = activeTabUrl || currentPageData?.url || "";
     const mediaPermissionPromise = isDirectMediaUrl(mediaUrlForPermission)
-      ? requestHostPermissions(siteOriginsForUrl(mediaUrlForPermission))
+      ? requestSiteAccessFromGesture(mediaUrlForPermission)
       : null;
 
     if (activeSummarizeStreamId) {
