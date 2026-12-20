@@ -114,12 +114,18 @@ import {
   truncateWithNote,
   uploadExtension,
   MEDIA_MIME_TYPES,
+  isDirectMediaUrl,
 } from "../lib/extract/fileLimits.js";
 import {
   activateSelectionCapture,
   MIN_SELECTION_LENGTH,
 } from "../lib/extract/selection.js";
-import { ensurePermissionsOrThrow } from "../lib/util/permissions.js";
+import {
+  ensurePermissionsOrThrow,
+  requestHostPermissions,
+  siteOriginsForUrl,
+  permissionBlockedMessage,
+} from "../lib/util/permissions.js";
 import {
   setLinkifyOriginFromUrl,
   setMarkdownHtml,
@@ -235,6 +241,7 @@ if (isSidePanelSurface) {
 if (typeof chrome.tabs?.onUpdated === "function") {
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     if (tabId !== activeTabId || !changeInfo.url) return;
+    activeTabUrl = changeInfo.url;
     clearKeywordOnPageChange(tabId, changeInfo.url);
   });
 }
@@ -523,6 +530,7 @@ const askStartGate = createJobStartGate();
 let settingsEntryView = "homeView";
 
 let activeTabId = null;
+let activeTabUrl = "";
 
 // Bumps on every side-panel tab restore so an in-flight restore for a
 // previous tab stands down instead of painting stale content.
@@ -2236,6 +2244,14 @@ async function summarizeActivePage() {
   // the job must be allowed to finish on the tab it belongs to.
   const isCurrent = () => tab?.id != null && tab.id === activeTabId;
   try {
+    // Optional host permissions must be requested while the Summarize click
+    // still carries user activation. Do this before the first await instead
+    // of waiting for tab/cache/settings extraction to finish.
+    const mediaUrlForPermission = activeTabUrl || currentPageData?.url || "";
+    const mediaPermissionPromise = isDirectMediaUrl(mediaUrlForPermission)
+      ? requestHostPermissions(siteOriginsForUrl(mediaUrlForPermission))
+      : null;
+
     if (activeSummarizeStreamId) {
       cancelStream(activeSummarizeStreamId);
     }
@@ -2250,6 +2266,20 @@ async function summarizeActivePage() {
       currentWindow: true,
     });
     await ensureTabUrl(tab);
+    if (mediaPermissionPromise) {
+      const granted = await mediaPermissionPromise;
+      if (!granted) {
+        throw new UserFacingError(
+          permissionBlockedMessage(mediaUrlForPermission),
+        );
+      }
+      if (tab.url !== mediaUrlForPermission) {
+        throw new UserFacingError(
+          "The active tab changed during the media permission request. Click Summarize again.",
+        );
+      }
+    }
+    activeTabUrl = tab.url || activeTabUrl;
     activeSummaryJob = { tabId: tab?.id, jobId };
     await saveViewState(tab.id, {
       view: "summaryView",
@@ -2819,7 +2849,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       const epoch = ++tabViewEpoch;
       const stale = () => epoch !== tabViewEpoch;
       activeTabId = tab?.id;
+      activeTabUrl = tab?.url || "";
       await ensureTabUrl(tab);
+      activeTabUrl = tab?.url || activeTabUrl;
       // Same reasoning as the tab-switch and navigation resets above, for
       // a fresh open on another page: the panel document survives, the
       // input still holds the old keyword, and neither listener runs.
