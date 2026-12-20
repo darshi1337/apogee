@@ -364,24 +364,86 @@ test("PDF extraction guides when the site grant is declined", async () => {
   }
 });
 
-test("direct media file URLs are routed to the media transcription path before page injection", async () => {
-  const pageData = await extractFromActiveTab({
-    id: 99,
-    url: "https://cdn.example.test/interview.mp4?download=1",
-  });
-  assert.deepEqual(pageData, {
-    type: "media",
-    title: "interview.mp4",
-    url: "https://cdn.example.test/interview.mp4?download=1",
-    content: "",
-  });
+test("direct media URLs request only the media host before entering transcription", async () => {
+  const originalChrome = globalThis.chrome;
+  const requested = [];
+  globalThis.chrome = {
+    permissions: {
+      contains(_request, callback) {
+        callback(false);
+      },
+      request(request, callback) {
+        requested.push(request.origins);
+        callback(true);
+      },
+    },
+    scripting: {
+      executeScript: async () => {
+        throw new Error("direct media must not be injected as a webpage");
+      },
+    },
+  };
+
+  try {
+    const pageData = await extractFromActiveTab({
+      id: 99,
+      url: "https://cdn.example.test/interview.mp4?download=1",
+    });
+    assert.deepEqual(pageData, {
+      type: "media",
+      title: "interview.mp4",
+      url: "https://cdn.example.test/interview.mp4?download=1",
+      content: "",
+    });
+    assert.deepEqual(requested, [["*://cdn.example.test/*"]]);
+  } finally {
+    globalThis.chrome = originalChrome;
+  }
+});
+
+test("direct media URL extraction fails closed when scoped host access is denied", async () => {
+  const originalChrome = globalThis.chrome;
+  globalThis.chrome = {
+    permissions: {
+      contains(_request, callback) {
+        callback(false);
+      },
+      request(_request, callback) {
+        callback(false);
+      },
+    },
+  };
+
+  try {
+    await assert.rejects(
+      extractFromActiveTab({
+        id: 101,
+        url: "https://cdn.example.test/interview.mp4",
+      }),
+      /needs permission to read cdn\.example\.test.*Click Summarize again and choose Allow/s,
+    );
+  } finally {
+    globalThis.chrome = originalChrome;
+  }
 });
 
 test("malformed percent-encoding in a direct media URL keeps a safe filename fallback", async () => {
-  const pageData = await extractFromActiveTab({
-    id: 100,
-    url: "https://cdn.example.test/%E0%A4%A.mp3",
-  });
-  assert.equal(pageData.type, "media");
-  assert.equal(pageData.title, "media");
+  const originalChrome = globalThis.chrome;
+  globalThis.chrome = {
+    permissions: {
+      contains(_request, callback) {
+        callback(true);
+      },
+    },
+  };
+  try {
+    const pageData = await extractFromActiveTab({
+      id: 100,
+      url: "https://cdn.example.test/%E0%A4%A.mp3",
+    });
+    assert.equal(pageData.type, "media");
+    assert.equal(pageData.title, "media");
+  } finally {
+    globalThis.chrome = originalChrome;
+  }
 });
