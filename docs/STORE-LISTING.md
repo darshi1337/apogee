@@ -123,7 +123,7 @@ HOW APOGEE COMPARES
 
 - Account or key: No account or API key for in-browser models. Local llama.cpp servers may use a local key, and optional remote providers use your own API key.
 
-- Price: Free and open source (MIT). Paid cloud plans or API credits apply only if you opt in to a paid remote provider.
+- Price: Free and source-available (MITNC-1.0). Paid cloud plans or API credits apply only if you opt in to a paid remote provider.
 
 REQUIREMENTS
 
@@ -133,9 +133,9 @@ REQUIREMENTS
 
 - On Chrome or Edge without WebGPU, switch to WebAssembly in Settings or use a local server.
 
-OPEN SOURCE
+LICENSE
 
-Apogee is free and open source (MIT licensed). Source, issues, and releases: https://github.com/darshi1337/apogee
+Apogee is free and source-available under the MITNC-1.0 license. Source, issues, and releases: https://github.com/darshi1337/apogee
 
 ## Alternative comparison
 
@@ -143,7 +143,7 @@ Factual comparison of Apogee with four current browser summarization alternative
 
 | Product | Data path | Engine | Account or key | Price |
 | --- | --- | --- | --- | --- |
-| **Apogee** | On device for in-browser and loopback (`127.0.0.1`, `localhost`) generation; optional opt-in remote generation sends input to OpenRouter or OpenCode. | Built-in WebGPU (WebLLM) and WebAssembly (Transformers.js), local Ollama or llama.cpp, plus opt-in OpenRouter or OpenCode. | No account or key for in-browser models; optional local llama.cpp key; own provider key for opt-in remote generation. | Free, open source (MIT); optional remote providers use your own plan or credits. |
+| **Apogee** | On device for in-browser and loopback (`127.0.0.1`, `localhost`) generation; optional opt-in remote generation sends input to OpenRouter or OpenCode. | Built-in WebGPU (WebLLM) and WebAssembly (Transformers.js), local Ollama or llama.cpp, plus opt-in OpenRouter or OpenCode. | No account or key for in-browser models; optional local llama.cpp key; own provider key for opt-in remote generation. | Free, source-available (MITNC-1.0); optional remote providers use your own plan or credits. |
 | **Page Assist** | Local browser to your own Ollama or OpenAI-compatible server; no Page Assist servers ([Privacy](https://docs.pageassist.xyz/privacy.html), checked 2026-11-28). | Local Ollama, LM Studio, or OpenAI-compatible local or remote APIs ([GitHub](https://github.com/n4ze3m/page-assist), [Docs](https://docs.pageassist.xyz/), checked 2026-11-28). | No Page Assist account; API key only when using a keyed OpenAI-compatible endpoint ([Docs](https://docs.pageassist.xyz/), checked 2026-11-28). | Free, open source (MIT) ([GitHub](https://github.com/n4ze3m/page-assist), checked 2026-11-28). |
 | **HARPA AI** | Stays in the browser until prompted; prompts go to HARPA cloud servers (not stored) or directly to your own AI login or API provider ([Privacy](https://harpa.ai/privacy), checked 2026-11-28). | HARPA cloud models (GPT, Claude, Gemini, Grok, Perplexity), web AI logins, or own API keys ([Pricing](https://harpa.ai/pricing), [Privacy](https://harpa.ai/privacy), checked 2026-11-28). | Free tier uses your own ChatGPT, Claude, or Gemini login or API key; paid plans use a HARPA account ([Pricing](https://harpa.ai/pricing), checked 2026-11-28). | Free tier with usage limits; paid Pro, Teams, and X Lifetime plans ([Pricing](https://harpa.ai/pricing), checked 2026-11-28). |
 | **Kagi Summarize** | Sends URL or text to Kagi servers; Kagi states AI requests are not saved or linked to a customer account ([Privacy](https://kagi.com/privacy), checked 2026-11-28). | Kagi hosted models (Cecil, Agnes, Muriel) via browser extension, web app, or API ([Docs](https://help.kagi.com/kagi/summarizer/), checked 2026-11-28). | Kagi account for extension and web app; API token for API access ([Docs](https://help.kagi.com/kagi/summarizer/), [API](https://help.kagi.com/kagi/api/summarizer.html), checked 2026-11-28). | Free 100-search trial, then paid membership (Starter $5/mo, Professional $10/mo, Ultimate $25/mo) or prepaid API credits ([Pricing](https://kagi.com/pricing), [API](https://help.kagi.com/kagi/api/summarizer.html), checked 2026-11-28). |

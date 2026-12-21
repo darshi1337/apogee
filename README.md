@@ -10,7 +10,7 @@ A local-by-default AI summarizer in your browser for articles, videos, PDFs, DOC
 
 <a href="https://darshi1337.github.io/apogee/">Website</a> | <a href="docs/ARCHITECTURE.md">Architecture</a> | <a href="docs/MODELS.md">Models</a> | <a href="docs/BROWSERS.md">Browsers</a> | <a href="PRIVACY.md">Privacy</a> | <a href="docs/ROADMAP.md">Roadmap</a> | <a href="docs/STORE-LISTING.md">Store listing</a> | <a href="LICENSE">License</a>
 
-[![Release](.github/assets/badge-release.svg)](https://github.com/darshi1337/apogee/releases) [![License: MIT](.github/assets/badge-license-mit.svg)](LICENSE) [![CI](https://github.com/darshi1337/apogee/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/darshi1337/apogee/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/darshi1337/apogee/badge)](https://scorecard.dev/viewer/?uri=github.com/darshi1337/apogee)
+[![Release](.github/assets/badge-release.svg)](https://github.com/darshi1337/apogee/releases) [![License: MITNC-1.0](.github/assets/badge-license-mitnc.svg)](LICENSE) [![CI](https://github.com/darshi1337/apogee/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/darshi1337/apogee/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/darshi1337/apogee/badge)](https://scorecard.dev/viewer/?uri=github.com/darshi1337/apogee)
 
 [![PRs Welcome](.github/assets/badge-prs-welcome.svg)](CONTRIBUTING.md) [![Good first issues](.github/assets/badge-good-first-issues.svg)](https://github.com/darshi1337/apogee/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) [![First-timers-only](.github/assets/badge-first-timers-only.svg)](https://github.com/darshi1337/apogee/issues?q=is%3Aissue+is%3Aopen+label%3Afirst-timers-only) [![Help wanted](.github/assets/badge-help-wanted.svg)](https://github.com/darshi1337/apogee/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) [![Contributors](.github/assets/badge-contributors.svg)](https://github.com/darshi1337/apogee/graphs/contributors)
 
@@ -70,7 +70,7 @@ The table below compares Apogee with common cloud-based AI extensions and the di
 | Zero API Key Requirement | Yes for local generation; optional remote setup uses your key | No (Needs API keys or paid tiers) | Yes |
 | Offline Functionality | Yes (Works offline after initial weight cache) | No (Needs active internet connection) | No (Failed without server connection) |
 | Zero Data Transmission | Local generation keeps content local; opt-in remote generation sends input to your provider | No (Uploads full webpage text) | No (Caches page summaries remotely) |
-| Open Source License | Yes (MIT License) | Varies | Yes |
+| Open Source License | Source-available (MITNC-1.0, not OSI-approved) | Varies | Yes |
 | Local Ollama Integration | Yes (Direct loopback HTTP connection) | Rare | No |
 | Local llama.cpp Integration | Yes (Direct loopback HTTP connection to `llama-server`) | Rare | No |
 | Grounded Passage Highlighting | Yes (Interactive source sentence scroll) | Rare | No |
@@ -202,4 +202,6 @@ Thanks to all contributors:
 
 ## License
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE)
+
+The MIT + NO CLAUDE License (MITNC-1.0) gives MIT-style permissions to everyone except Anthropic, PBC and its affiliates. It is source-available, not OSI open source. Bundled third-party components keep their own licenses.
