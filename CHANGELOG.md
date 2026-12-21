@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Implement idle unload for main model (#699) ([8e0990e](https://github.com/darshi1337/apogee/commit/8e0990e50d9944896f30d773c480c7ad540a4c12))
 - Implement timestamp linking and seeking for video content (#817) ([0a9f1b2](https://github.com/darshi1337/apogee/commit/0a9f1b2204f893503c29f2074234754379c9abec))
 - Add post-save review prompt (#820) ([e9a5d0d](https://github.com/darshi1337/apogee/commit/e9a5d0d43cffaf8a7114cda7c37b5c9d511c9e54))
+- Cache downloaded direct media with TTL and size cap (#868) ([874a4e7](https://github.com/darshi1337/apogee/commit/874a4e75a96ed3a197cdec9bcce0122c30a13bf2))
 
 ### Fixed
 
@@ -87,6 +88,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Respect custom PDF text limits (#841) ([ed0b751](https://github.com/darshi1337/apogee/commit/ed0b751af7d1a6c1902a08871842df12d1b04818))
 - Sanitize activity audit page titles before storage (#845) ([0af0322](https://github.com/darshi1337/apogee/commit/0af0322e73a31dd3e5d43ac5dc335f42b93706e2))
 - Keep remote consent checkboxes in sync after failures (#838) (#850) ([6da2ebe](https://github.com/darshi1337/apogee/commit/6da2ebe3f2d78bf0967f1bf6b50494a03fe4ee18))
+- Bump the npm-minor-patch group in /apogee-extension with 3 updates (#866) ([8a31036](https://github.com/darshi1337/apogee/commit/8a31036727cbfdcf42d0c59059f7241cefd65480))
+- Bump reviewdog/action-actionlint (#867) ([dd0a6a0](https://github.com/darshi1337/apogee/commit/dd0a6a0e7c3e41ddd0305a6677ee9557244ecbfb))
 
 ### Changed
 
