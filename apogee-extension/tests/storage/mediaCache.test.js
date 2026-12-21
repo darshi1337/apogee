@@ -4,6 +4,7 @@ import {
   createMediaCache,
   isCacheableCacheControl,
 } from "../../lib/storage/mediaCache.js";
+import { isSensitiveUrl } from "../../lib/storage/pageCache.js";
 
 function createMemoryBackend() {
   const map = new Map();
@@ -88,9 +89,13 @@ test("mediaCache enforces size cap with LRU eviction", async () => {
     now: () => clock,
   });
 
-  await cache.put("https://example.com/a.pdf", { bytes: new Uint8Array(4).fill(1) });
+  await cache.put("https://example.com/a.pdf", {
+    bytes: new Uint8Array(4).fill(1),
+  });
   clock = 200;
-  await cache.put("https://example.com/b.pdf", { bytes: new Uint8Array(4).fill(2) });
+  await cache.put("https://example.com/b.pdf", {
+    bytes: new Uint8Array(4).fill(2),
+  });
 
   // Touch a.pdf so b.pdf becomes least recently used
   clock = 300;
@@ -98,7 +103,9 @@ test("mediaCache enforces size cap with LRU eviction", async () => {
 
   // Adding c.pdf (4 bytes) exceeds 10 bytes (4 + 4 + 4 = 12), so b.pdf must be evicted
   clock = 400;
-  await cache.put("https://example.com/c.pdf", { bytes: new Uint8Array(4).fill(3) });
+  await cache.put("https://example.com/c.pdf", {
+    bytes: new Uint8Array(4).fill(3),
+  });
 
   assert.equal(await cache.get("https://example.com/b.pdf"), null);
   assert.ok(await cache.get("https://example.com/a.pdf"));
@@ -128,12 +135,15 @@ test("mediaCache excludes sensitive hosts and no-store/private responses", async
   const backend = createMemoryBackend();
   const cache = createMediaCache({
     backend,
-    isPrivate: async (u) => u.includes("mail.google.com"),
+    isPrivate: async (u) => isSensitiveUrl(u),
   });
 
-  const sensitiveResult = await cache.put("https://mail.google.com/secret.pdf", {
-    bytes: new Uint8Array([1, 2, 3]),
-  });
+  const sensitiveResult = await cache.put(
+    "https://mail.google.com/secret.pdf",
+    {
+      bytes: new Uint8Array([1, 2, 3]),
+    },
+  );
   assert.equal(sensitiveResult, false);
   assert.equal(await cache.get("https://mail.google.com/secret.pdf"), null);
 

@@ -285,7 +285,8 @@ export async function extractPdfContent(tab) {
     results = await readPdfFromTab(tab);
   }
   const rawResult = results?.[0]?.result;
-  const pdfBase64 = typeof rawResult === "string" ? rawResult : rawResult?.base64;
+  const pdfBase64 =
+    typeof rawResult === "string" ? rawResult : rawResult?.base64;
   if (!pdfBase64) throw new UserFacingError("Could not download PDF.");
 
   if (url) {

@@ -44,14 +44,16 @@ function openMediaCacheDb() {
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("Failed to open media cache DB"));
+    req.onerror = () =>
+      reject(req.error || new Error("Failed to open media cache DB"));
   });
 }
 
 function idbRequest(req) {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("IndexedDB request failed"));
+    req.onerror = () =>
+      reject(req.error || new Error("IndexedDB request failed"));
   });
 }
 
@@ -62,7 +64,9 @@ export function createIndexedDbBackend() {
       if (!db) return null;
       try {
         const tx = db.transaction(MEDIA_CACHE_STORE, "readonly");
-        return (await idbRequest(tx.objectStore(MEDIA_CACHE_STORE).get(key))) || null;
+        return (
+          (await idbRequest(tx.objectStore(MEDIA_CACHE_STORE).get(key))) || null
+        );
       } finally {
         db.close();
       }
@@ -93,7 +97,9 @@ export function createIndexedDbBackend() {
       if (!db) return [];
       try {
         const tx = db.transaction(MEDIA_CACHE_STORE, "readonly");
-        return (await idbRequest(tx.objectStore(MEDIA_CACHE_STORE).getAll())) || [];
+        return (
+          (await idbRequest(tx.objectStore(MEDIA_CACHE_STORE).getAll())) || []
+        );
       } finally {
         db.close();
       }
@@ -167,7 +173,11 @@ export function createMediaCache({
       }
 
       // Update LRU access timestamp
-      const touched = { ...entry, bytes: rawBytes, lastAccessedAt: currentTime };
+      const touched = {
+        ...entry,
+        bytes: rawBytes,
+        lastAccessedAt: currentTime,
+      };
       await backend.put(touched).catch(() => {});
 
       return {
