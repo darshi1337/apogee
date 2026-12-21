@@ -2,7 +2,7 @@
   "name": "apogee",
   "version": "0.2.5",
   "private": true,
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "node": ">=24"
   },

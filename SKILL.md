@@ -1,7 +1,7 @@
 ---
 name: apogee
 description: Navigate and change Apogee private page extraction and local summarization. Use for page, selection, video, PDF, DOCX, or pasted-text extraction, for summarization, or for tests of these pipelines.
-license: MIT
+license: LicenseRef-MITNC-1.0
 compatibility: Requires Node.js 24 or newer. Browser smoke tests require a Chromium or Firefox extension build.
 ---
 

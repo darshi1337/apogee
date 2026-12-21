@@ -278,7 +278,7 @@ ${releases.map(renderRelease).join("\n")}
             href="https://github.com/darshi1337/apogee/blob/main/LICENSE"
             target="_blank"
             rel="noopener"
-            >MIT License</a
+            >MITNC-1.0 License</a
           >
         </div>
         <div class="fcol">
@@ -315,7 +315,7 @@ ${releases.map(renderRelease).join("\n")}
       <div class="wrap foot-legal">
         <p>
           apogee is an offline-first, privacy-respecting AI summarizer. Built in
-          the open, released under the MIT License.
+          the open, released under the MITNC-1.0 License.
         </p>
         <p>This page sets no cookies and loads no analytics.</p>
       </div>
