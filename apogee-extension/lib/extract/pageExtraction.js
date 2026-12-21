@@ -4,6 +4,7 @@ import {
   permissionBlockedMessage,
 } from "../util/permissions.js";
 import { MAX_UPLOAD_FILE_BYTES } from "./fileLimits.js";
+import { getCachedMedia, putCachedMedia } from "../storage/mediaCache.js";
 import { tryParseUrl } from "../util/url.js";
 
 // Pages the browser itself refuses to let extensions script, even though they are ordinary https URLs. Without this the raw engine error ("The extensions gallery cannot be scripted.") leaks into the popup.
@@ -192,6 +193,30 @@ export async function extractFromActiveTab(tab) {
   return pageData || null;
 }
 
+function bytesToBase64(bytes) {
+  let base64 = "";
+  const CHUNK = 0x9000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    const slice = bytes.subarray(i, i + CHUNK);
+    let binary = "";
+    const STEP = 0x8000;
+    for (let j = 0; j < slice.length; j += STEP) {
+      binary += String.fromCharCode.apply(null, slice.subarray(j, j + STEP));
+    }
+    base64 += btoa(binary);
+  }
+  return base64;
+}
+
+function base64ToBytes(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
 // Chrome extension messaging has an internal size ceiling. Base64 costs 1.33× and the chunked String.fromCharCode loop holds a second full copy, so we cap the raw PDF size well below the point where sendMessage would silently fail.
 function readPdfFromTab(tab) {
   return chrome.scripting.executeScript({
@@ -199,6 +224,8 @@ function readPdfFromTab(tab) {
     func: async (maxSize) => {
       const res = await fetch(window.location.href);
       if (!res.ok) throw new Error(`Failed to download PDF: ${res.status}`);
+      const contentType = res.headers?.get("content-type") || "application/pdf";
+      const cacheControl = res.headers?.get("cache-control") || "";
       const bytes = new Uint8Array(await res.arrayBuffer());
       if (bytes.length > maxSize) {
         throw new Error(
@@ -225,26 +252,58 @@ function readPdfFromTab(tab) {
         }
         base64 += btoa(binary);
       }
-      return base64;
+      return { base64, contentType, cacheControl };
     },
     args: [MAX_UPLOAD_FILE_BYTES],
   });
 }
 
 export async function extractPdfContent(tab) {
+  const url = tab?.url || (await resolveTabUrl(tab));
+  if (url) {
+    const cached = await getCachedMedia(url).catch(() => null);
+    if (cached?.bytes) {
+      const pdfBase64 = bytesToBase64(cached.bytes);
+      const response = await chrome.runtime.sendMessage({
+        target: "service-worker",
+        action: "extract-pdf",
+        payload: { pdfBase64 },
+      });
+      if (response?.error) throw new Error(response.error);
+      return response?.text || "";
+    }
+  }
+
   let results;
   try {
     results = await readPdfFromTab(tab);
   } catch (e) {
-    const url = tab?.url || (await resolveTabUrl(tab));
     if (!url || !isHostAccessDenied(e)) throw e;
     if (!(await requestSiteAccess(url))) {
       throw new UserFacingError(permissionBlockedMessage(url), { cause: e });
     }
     results = await readPdfFromTab(tab);
   }
-  const pdfBase64 = results?.[0]?.result;
+  const rawResult = results?.[0]?.result;
+  const pdfBase64 =
+    typeof rawResult === "string" ? rawResult : rawResult?.base64;
   if (!pdfBase64) throw new UserFacingError("Could not download PDF.");
+
+  if (url) {
+    const contentType =
+      typeof rawResult === "object" && rawResult?.contentType
+        ? rawResult.contentType
+        : "application/pdf";
+    const cacheControl =
+      typeof rawResult === "object" && rawResult?.cacheControl
+        ? rawResult.cacheControl
+        : "";
+    await putCachedMedia(url, {
+      bytes: base64ToBytes(pdfBase64),
+      contentType,
+      cacheControl,
+    }).catch(() => false);
+  }
 
   const response = await chrome.runtime.sendMessage({
     target: "service-worker",

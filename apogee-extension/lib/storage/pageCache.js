@@ -521,12 +521,15 @@ export async function removeCachedSummary(cacheKey) {
   }
 }
 
-// Delete all cached summaries and page content. Settings stay.
+// Delete all cached summaries, page content, and cached direct media. Settings stay.
 export async function clearCachedPages() {
-  return clearIndexedKeys(acquireIndexLock, [
+  const { clearMediaCache } = await import("./mediaCache.js");
+  const clearedPages = await clearIndexedKeys(acquireIndexLock, [
     "cacheOrder",
     "contentCacheOrder",
   ]);
+  await clearMediaCache().catch(() => 0);
+  return clearedPages;
 }
 
 const SENSITIVE_HOST_PATTERNS = [
