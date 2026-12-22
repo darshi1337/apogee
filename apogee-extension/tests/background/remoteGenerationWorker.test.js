@@ -1421,3 +1421,49 @@ test("oversized hidden reasoning cannot persist or announce a multi-tab result",
     else chrome.notifications = originalNotifications;
   }
 });
+
+test("identical content at another URL reuses a remote summary only for the same provider (#862)", async () => {
+  await setup("openrouter");
+  const calls = intercept();
+  const posts = () => calls.filter((request) => request.body).length;
+  await run();
+  assert.equal(posts(), 1);
+  const [{ at, h }] = getStorageData().cacheOrder;
+
+  const start = (nextUrl) => {
+    const id = `reuse-${crypto.randomUUID()}`;
+    return saveViewState(tabId, {
+      view: "summaryView",
+      subview: "summarizing",
+      jobId: id,
+      url: nextUrl,
+    }).then(() =>
+      run(args("summarize", { url: nextUrl, finalize: { tabId, jobId: id } })),
+    );
+  };
+
+  const mirror = "https://mirror.example.org/copy";
+  const { stream, execution } = await start(mirror);
+  assert.equal(posts(), 1, "no second generation request");
+  assert.equal(stream.text, "Remote answer");
+  assert.equal(stream.tokensPerSec, null);
+  const saved = getStorageData().cacheOrder.at(-1);
+  assert.equal(saved.s, execution.cacheKey);
+  assert.equal(saved.h, h);
+  assert.equal(saved.at, at, "reuse keeps the original age");
+  assert.equal((await loadViewState(tabId)).summaryText, "Remote answer");
+
+  await start(mirror);
+  assert.equal(posts(), 2, "summarizing the same page again regenerates");
+
+  await start("https://mail.google.com/mail/u/0/");
+  assert.equal(posts(), 3, "a sensitive page never reads the cache");
+  assert.equal(getStorageData().cacheOrder.length, 2);
+
+  const { settings } = getStorageData();
+  await chrome.storage.local.set({
+    settings: { ...settings, provider: "opencode" },
+  });
+  await start("https://third.example.net/copy");
+  assert.equal(posts(), 4, "another provider generates its own summary");
+});

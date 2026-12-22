@@ -92,6 +92,7 @@ import {
   shouldPersist,
   clearCachedPages,
   removeCachedSummary,
+  sweepExpiredSummaries,
   CACHEABLE_PAGE_TYPES,
 } from "../lib/storage/pageCache.js";
 import { clearActivityAuditLog } from "../lib/storage/activityAudit.js";
@@ -1539,10 +1540,7 @@ function showPastSummariesEmpty() {
 }
 
 const pastSummariesController = createPastSummariesController({
-  async readIndex() {
-    const { cacheOrder = [] } = await chrome.storage.local.get("cacheOrder");
-    return cacheOrder;
-  },
+  readIndex: sweepExpiredSummaries,
   readTexts: fetchPastSummaryTexts,
   search: searchPastSummaries,
   clearSearchCache: clearPastSummariesSearchCache,
@@ -1685,7 +1683,7 @@ function downloadTextFile({ filename, text, mimeType = "application/json" }) {
 // the source URL stays empty — cache keys hold a one-way hash of it.
 exportAllJsonBtn?.addEventListener("click", async () => {
   try {
-    const { cacheOrder = [] } = await chrome.storage.local.get("cacheOrder");
+    const cacheOrder = await sweepExpiredSummaries();
     const stored = await chrome.storage.local.get(
       cacheOrder.flatMap((entry) => [entry?.s, entry?.p].filter(Boolean)),
     );
@@ -3074,6 +3072,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             focusKeyword,
             restoredContext,
           );
+        await sweepExpiredSummaries();
         const cached = await chrome.storage.local.get([
           cacheKey,
           promptsCacheKey,

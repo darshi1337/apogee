@@ -13,6 +13,10 @@ import {
   persistContent,
   clearCachedPages,
   removeCachedSummary,
+  getSummaryContentHash,
+  findReusableSummary,
+  sweepExpiredSummaries,
+  SUMMARY_TTL_MS,
   isSensitiveUrl,
   isSensitiveTitle,
   sanitizeTitleForStorage,
@@ -749,6 +753,7 @@ test("persistSummary saves without a vector or embedder by default", async () =>
     s: "k1",
     p: "p1",
     t: "Title 1",
+    at: data.cacheOrder[0].at,
     b: estimateByteSize("summary text") + estimateByteSize("Title 1"),
   });
 });
@@ -795,6 +800,7 @@ test("persistSummary discards a stale vector when overwriting without one", asyn
     s: "k1",
     p: "p1",
     t: "Title 2",
+    at: data.cacheOrder[0].at,
     b: estimateByteSize("updated summary") + estimateByteSize("Title 2"),
   });
 });
@@ -1087,4 +1093,127 @@ test("estimateByteSize counts UTF-8 bytes, not characters", () => {
   assert.strictEqual(estimateByteSize("abc"), 3);
   assert.strictEqual(estimateByteSize("ä"), 2);
   assert.ok(estimateByteSize({ a: "x".repeat(100) }) > 100);
+});
+
+const HASH_SETTINGS = {
+  responseFormat: "bullets",
+  summaryLanguage: "auto",
+  translationEngine: "opus",
+  customInstructions: "",
+};
+const HASH_JOB = { provider: "local", model: "m", pageType: "article" };
+
+test("sweepExpiredSummaries drops entries at the TTL and keeps younger ones (#862)", async () => {
+  const now = Date.now();
+  const data = installFakeStorage({
+    old: "old text",
+    "old-p": ["q"],
+    fresh: "fresh text",
+    cacheOrder: [
+      { s: "old", p: "old-p", t: "", b: 1, at: now - SUMMARY_TTL_MS },
+      { s: "fresh", p: null, t: "", b: 1, at: now - SUMMARY_TTL_MS + 60_000 },
+    ],
+  });
+
+  const live = await sweepExpiredSummaries();
+
+  assert.deepStrictEqual(
+    live.map((e) => e.s),
+    ["fresh"],
+  );
+  assert.deepStrictEqual(data.cacheOrder, live);
+  assert.strictEqual(data.old, undefined);
+  assert.strictEqual(data["old-p"], undefined);
+  assert.strictEqual(data.fresh, "fresh text");
+});
+
+test("legacy entries without a timestamp start their TTL at the first sweep (#862)", async () => {
+  const data = installFakeStorage({
+    legacy: "legacy text",
+    cacheOrder: [{ s: "legacy", p: null, t: "Legacy" }],
+  });
+
+  await sweepExpiredSummaries();
+  assert.strictEqual(data.legacy, "legacy text");
+  assert.ok(Date.now() - data.cacheOrder[0].at < 60_000);
+
+  data.cacheOrder[0].at -= SUMMARY_TTL_MS;
+  assert.deepStrictEqual(await sweepExpiredSummaries(), []);
+  assert.strictEqual(data.legacy, undefined);
+});
+
+test("persistSummary sweeps expired entries on write (#862)", async () => {
+  const data = installFakeStorage();
+  await persistSummary("k1", "p1", "first", "One");
+  data.cacheOrder[0].at -= SUMMARY_TTL_MS;
+
+  await persistSummary("k2", "p2", "second", "Two");
+
+  assert.deepStrictEqual(
+    data.cacheOrder.map((e) => e.s),
+    ["k2"],
+  );
+  assert.strictEqual(data.k1, undefined);
+});
+
+test("a failed cleanup write still hides expired summaries (#862)", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  installFakeStorage({
+    old: "old text",
+    cacheOrder: [{ s: "old", at: Date.now() - SUMMARY_TTL_MS }],
+  });
+  chrome.storage.local.set = async () => {
+    throw new Error("Quota exceeded");
+  };
+  assert.deepStrictEqual(await sweepExpiredSummaries(), []);
+});
+
+test("content hash ignores whitespace and separates every input that shapes a summary (#862)", async () => {
+  const hash = (content, settings = {}, job = {}) =>
+    getSummaryContentHash(
+      content,
+      { ...HASH_SETTINGS, ...settings },
+      { ...HASH_JOB, ...job },
+    );
+  const base = await hash("Some  article\n\ntext ");
+  assert.strictEqual(await hash("Some article text"), base);
+
+  const variants = await Promise.all([
+    hash("Other article text"),
+    hash("Some article text", { responseFormat: "tldr" }),
+    hash("Some article text", { summaryLanguage: "fr" }),
+    hash("Some article text", { translationEngine: "llm" }),
+    hash("Some article text", { customInstructions: "Be brief" }),
+    hash("Some article text", {}, { focusKeyword: "cost" }),
+    hash("Some article text", {}, { model: "m2" }),
+    hash("Some article text", {}, { pageType: "youtube" }),
+    hash("Some article text", {}, { provider: "webllm" }),
+    hash("Some article text", {}, { provider: "openrouter" }),
+    hash("Some article text", {}, { provider: "opencode" }),
+  ]);
+  assert.strictEqual(new Set([base, ...variants]).size, variants.length + 1);
+});
+
+test("findReusableSummary matches other URLs only, and never expired entries (#862)", async () => {
+  const data = installFakeStorage();
+  const contentHash = await getSummaryContentHash(
+    "Body",
+    HASH_SETTINGS,
+    HASH_JOB,
+  );
+  await persistSummary("legacy", "p0", "no hash", "Legacy");
+  await persistSummary("k1", "p1", "summary", "One", null, { contentHash });
+  const { at } = data.cacheOrder[1];
+
+  assert.deepStrictEqual(await findReusableSummary("k2", contentHash), {
+    text: "summary",
+    createdAt: at,
+  });
+  // The page's own summary means the user asked for a new one.
+  assert.strictEqual(await findReusableSummary("k1", contentHash), null);
+  assert.strictEqual(await findReusableSummary("k2", undefined), null);
+  assert.strictEqual(await findReusableSummary("k2", "other"), null);
+
+  data.cacheOrder[1].at -= SUMMARY_TTL_MS;
+  assert.strictEqual(await findReusableSummary("k2", contentHash), null);
 });
