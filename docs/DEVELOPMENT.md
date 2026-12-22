@@ -131,7 +131,7 @@ The `lib/` folder holds plain JavaScript logic split into clean functional folde
 
 #### `lib/storage/` (Extension Local Storage Managers)
 
-- **What it holds**: `pageCache.js` (summary cache, SHA-256 page-address keys, sensitive-site exclusions, byte-budget eviction, atomic delete helper). `viewState.js` (per-tab popup state, byte-budget eviction). `activityAudit.js` (privacy audit log, order-index storage counts). `settings.js` (user preference storage and defaults). `remoteSettings.js` (remote catalog and generation consent, saved credentials, and request hold/abort wiring).
+- **What it holds**: `pageCache.js` (summary cache, SHA-256 page-address keys, 30-day expiry, content-hash reuse across URLs, sensitive-site exclusions, byte-budget eviction, atomic delete helper). `viewState.js` (per-tab popup state, byte-budget eviction). `activityAudit.js` (privacy audit log, order-index storage counts). `settings.js` (user preference storage and defaults). `remoteSettings.js` (remote catalog and generation consent, saved credentials, and request hold/abort wiring).
 
 - **How to contribute**: Add user prefs or improve sensitive host exclusion patterns to guard user privacy.
 
@@ -149,7 +149,7 @@ The `lib/` folder holds plain JavaScript logic split into clean functional folde
   - **When to use a named lock (`createLock("name")`)**: use a named lock when multiple extension contexts (service worker, popup/side panel, offscreen document) read-modify-write shared `chrome.storage.local` keys or indexes. Named locks queue in-heap first and then serialize across contexts via the Web Locks API (`navigator.locks.request`), falling back to local-only when `navigator.locks` is unavailable (e.g. Node tests). Because cross-context state cannot be checked synchronously, `tryAcquire()` always returns `null` for named locks.
   - **When a local lock (`createLock()`) is enough**: omit the name for state confined to one JS heap or written by a single context without a shared index—specifically the in-memory engine singletons in `lib/engines/transformersEngine.js` (`acquireLock`, `acquireTranslatorLock`) and `offscreen/offscreen.js` (`acquireLock`), and single-context standalone-key writes in `persistSuggestedQuestionsIfAllowed` (`lib/storage/pageCache.js`, called only from `background/suggestQuestions.js`).
   - **Named locks in use**:
-    - `apogee-page-cache` (`lib/storage/pageCache.js`): serializes `cacheOrder`, `contentCacheOrder`, and summary/content writes and evictions (`persistSummary`, `persistContent`, `removeCachedSummary`, `clearCachedPages`) across the service worker and popup.
+    - `apogee-page-cache` (`lib/storage/pageCache.js`): serializes `cacheOrder`, `contentCacheOrder`, and summary/content writes and evictions (`persistSummary`, `persistContent`, `sweepExpiredSummaries`, `removeCachedSummary`, `clearCachedPages`) across the service worker and popup.
     - `apogee-view-state` (`lib/storage/viewState.js`): serializes `viewStateOrder` and per-tab `popupViewState:<tabId>` writes, evictions, and cleanup (`saveViewState`, `saveViewStateIfJobMatches`, `clearAllViewStates`, `removeViewState`, `cleanupOrphanedViewStates`) across the service worker and popup.
     - `apogee-settings` (`lib/storage/settings.js`): serializes `settings` writes (`writeSettings`) across contexts using `navigator.locks.request` directly (with an in-heap promise chain) rather than `createLock()`.
 
