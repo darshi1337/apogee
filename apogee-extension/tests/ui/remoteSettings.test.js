@@ -155,6 +155,25 @@ test("a typed key survives a failed save", async () => {
   fire("save");
   await tick();
   assert.equal(control("key").value, "pending-key");
+  assert.equal(control("consent").checked, false);
+});
+
+test("a failed revoke restores the saved consent checkboxes", async () => {
+  const saved = view({
+    consent: true,
+    hasApiKey: true,
+    generationConsent: true,
+    backgroundConsent: true,
+    suggestionsConsent: true,
+  });
+  const { control, fire } = await setup(saved, () => ({ error: "secret" }));
+  fire("revoke");
+  await tick();
+  assert.equal(control("consent").checked, true);
+  assert.equal(control("generation-consent").checked, true);
+  assert.equal(control("background-consent").checked, true);
+  assert.equal(control("suggestions-consent").checked, true);
+  assert.equal(control("status").textContent, "remoteSettingsError");
 });
 
 test("browser permission denial does not persist consent and leaves refresh blocked", async () => {
@@ -337,6 +356,23 @@ test("failed refresh rereads retained catalog and announces stale availability",
   assert.equal(calls[2].action, "remote-settings-get");
   assert.match(control("model").textContent, /Last good model/);
   assert.equal(control("status").textContent, "remoteModelsRefreshError");
+});
+
+test("denied generation permission keeps saved catalog consent visible", async () => {
+  const saved = view({ consent: true, hasApiKey: true });
+  const { calls, control, fire } = await setup(
+    saved,
+    undefined,
+    async () => false,
+  );
+  control("generation-consent").checked = true;
+  fire("save");
+  await tick();
+  assert.equal(calls.length, 1);
+  assert.equal(control("consent").checked, true);
+  assert.equal(control("generation-consent").checked, false);
+  assert.equal(control("refresh").disabled, false);
+  assert.equal(control("status").textContent, "remotePermissionDenied");
 });
 
 test("generation opt-in requests content permission from Save and stays separate from catalog consent", async () => {

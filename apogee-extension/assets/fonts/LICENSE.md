@@ -1,6 +1,6 @@
 # Font licenses
 
-The fonts bundled in this directory are redistributed under their original licenses, reproduced/linked below. They are not covered by the repository's MIT license.
+The fonts bundled in this directory are redistributed under their original licenses, reproduced/linked below. They are not covered by the repository's MITNC-1.0 license.
 
 ## Mozilla Text and Mozilla Headline (`MozillaText-Variable.woff2`, `MozillaHeadline-Variable.woff2`)
 
