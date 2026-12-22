@@ -352,6 +352,15 @@ export async function sweepExpiredSummaries() {
   return result.live;
 }
 
+// Reads through the live index, so an expired summary stays hidden even when
+// its cleanup could not be written.
+export async function getCachedSummary(cacheKey) {
+  const live = await sweepExpiredSummaries();
+  if (!live.some((e) => e.s === cacheKey)) return null;
+  const { [cacheKey]: text } = await chrome.storage.local.get(cacheKey);
+  return text || null;
+}
+
 // Newest live summary of the same content under another URL. Null when this
 // page already has its own summary: summarizing it again asks for a new one.
 export async function findReusableSummary(cacheKey, contentHash) {

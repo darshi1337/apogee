@@ -93,6 +93,7 @@ import {
   clearCachedPages,
   removeCachedSummary,
   sweepExpiredSummaries,
+  getCachedSummary,
   CACHEABLE_PAGE_TYPES,
 } from "../lib/storage/pageCache.js";
 import { clearActivityAuditLog } from "../lib/storage/activityAudit.js";
@@ -3072,30 +3073,26 @@ document.addEventListener("DOMContentLoaded", async () => {
             focusKeyword,
             restoredContext,
           );
-        await sweepExpiredSummaries();
-        const cached = await chrome.storage.local.get([
-          cacheKey,
-          promptsCacheKey,
-        ]);
+        const cachedSummary = await getCachedSummary(cacheKey);
         if (stale()) return;
 
-        if (cached[cacheKey]) {
-          currentSummaryText = cleanModelOutput(cached[cacheKey]);
+        if (cachedSummary) {
+          currentSummaryText = cleanModelOutput(cachedSummary);
           currentSummaryLanguage = settings.summaryLanguage;
           currentTranslationEngine = settings.translationEngine;
-          setMarkdownHtml(summaryText, cleanModelOutput(cached[cacheKey]));
+          setMarkdownHtml(summaryText, cleanModelOutput(cachedSummary));
           makeSummaryPassagesFocusable();
-          setSummaryCopyButtonsVisible(!!cached[cacheKey].trim());
+          setSummaryCopyButtonsVisible(!!cachedSummary.trim());
           updateResummarizeHint(settings);
           const badgeInputs = urlState
             ? await getTimeSavedInputsForTab(tab, urlState)
             : null;
-          showTimeSavedFromInputs(badgeInputs, cached[cacheKey]);
+          showTimeSavedFromInputs(badgeInputs, cachedSummary);
           showOnlyView("summaryView");
           await restoreSuggestedPrompts({
             promptsCacheKey,
             tab,
-            summary: cached[cacheKey],
+            summary: cachedSummary,
             settings,
             persist: await shouldPersist(tab.url),
             focusKeyword,
@@ -3713,15 +3710,16 @@ async function clearCachedData() {
 
 // What is on disk right now, for telling the user what a wipe would cost.
 async function storedHistoryStats() {
-  // Index reads only — never a full-store `get(null)` scan.
+  const summaries = await sweepExpiredSummaries();
+  // Index reads only — never a full-store `get(null)` scan. `any` uses the
+  // stored index: data a failed sweep left behind still needs the wipe.
   const stored = await chrome.storage.local.get([
     "cacheOrder",
     "contentCacheOrder",
     "viewStateOrder",
   ]);
-  const summaries = stored.cacheOrder || [];
   const hasPages =
-    summaries.length > 0 ||
+    (stored.cacheOrder || []).length > 0 ||
     (stored.contentCacheOrder || []).length > 0 ||
     (stored.viewStateOrder || []).length > 0;
   return { any: hasPages, summaries: summaries.length };

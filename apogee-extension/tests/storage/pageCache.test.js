@@ -15,6 +15,7 @@ import {
   removeCachedSummary,
   getSummaryContentHash,
   findReusableSummary,
+  getCachedSummary,
   sweepExpiredSummaries,
   SUMMARY_TTL_MS,
   isSensitiveUrl,
@@ -1166,6 +1167,18 @@ test("a failed cleanup write still hides expired summaries (#862)", async (t) =>
     throw new Error("Quota exceeded");
   };
   assert.deepStrictEqual(await sweepExpiredSummaries(), []);
+  assert.strictEqual(await getCachedSummary("old"), null);
+});
+
+test("getCachedSummary returns a live summary and drops an expired one (#862)", async () => {
+  const data = installFakeStorage();
+  await persistSummary("k1", "p1", "summary", "One");
+  assert.strictEqual(await getCachedSummary("k1"), "summary");
+  assert.strictEqual(await getCachedSummary("missing"), null);
+
+  data.cacheOrder[0].at -= SUMMARY_TTL_MS;
+  assert.strictEqual(await getCachedSummary("k1"), null);
+  assert.strictEqual(data.k1, undefined);
 });
 
 test("content hash ignores whitespace and separates every input that shapes a summary (#862)", async () => {
