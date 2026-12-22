@@ -200,6 +200,32 @@ export async function getSummaryCacheKeyForSettings(
   );
 }
 
+// Identifies the work behind a summary rather than its address, so the same
+// content at another URL can reuse it. `provider` must be the engine that
+// actually runs: it keeps local and remote results apart.
+export async function getSummaryContentHash(
+  content,
+  settings,
+  { provider, model, focusKeyword = "", pageType = "" },
+) {
+  const text = (value) => (typeof value === "string" ? value.trim() : "");
+  return sha256Hex(
+    JSON.stringify([
+      text(content).normalize("NFC").replace(/\s+/g, " "),
+      pageType,
+      settings.responseFormat,
+      settings.summaryLanguage,
+      translationEngineKey(settings.translationEngine),
+      text(settings.customInstructions),
+      text(focusKeyword),
+      provider,
+      model,
+    ]),
+  );
+}
+
+export const SUMMARY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
 // Same value as MAX_VIEW_STATES (viewState.js) today, but not coupled to it.
 export const MAX_CACHED_PAGES = 50;
 // Byte budgets keep a few large summaries inside the storage quota.
@@ -274,9 +300,84 @@ export async function sanitizeTitleForStorage(title, options = {}) {
   return title.trim();
 }
 
+// Split the index by age. Entries from before the TTL existed have no usable
+// timestamp, so their 30 days start at the first sweep that sees them.
+function partitionExpired(order, now = Date.now()) {
+  const live = [];
+  const expired = [];
+  let changed = false;
+  for (const entry of order) {
+    if (!entry) {
+      changed = true;
+    } else if (!Number.isFinite(entry.at) || entry.at > now) {
+      live.push({ ...entry, at: now });
+      changed = true;
+    } else if (now - entry.at >= SUMMARY_TTL_MS) {
+      expired.push(entry);
+      changed = true;
+    } else {
+      live.push(entry);
+    }
+  }
+  const kept = new Set(live.flatMap((e) => [e.s, e.p]));
+  const removeKeys = expired
+    .flatMap((e) => [e.s, e.p])
+    .filter((key) => key && !kept.has(key));
+  return { live, removeKeys, changed };
+}
+
+// Drop expired summaries and return the live index. Call before reading
+// cached summaries. A failed cleanup write still hides expired entries.
+export async function sweepExpiredSummaries() {
+  const readIndex = async () => {
+    const { cacheOrder } = await chrome.storage.local.get("cacheOrder");
+    return partitionExpired(Array.isArray(cacheOrder) ? cacheOrder : []);
+  };
+  let result = await readIndex();
+  if (!result.changed) return result.live;
+  const release = await acquireIndexLock();
+  try {
+    result = await readIndex();
+    if (result.changed) {
+      // Index first, so readers never see it point at deleted keys.
+      await chrome.storage.local.set({ cacheOrder: result.live });
+      if (result.removeKeys.length > 0)
+        await chrome.storage.local.remove(result.removeKeys);
+    }
+  } catch (err) {
+    console.warn("Could not remove expired summaries:", err);
+  } finally {
+    release();
+  }
+  return result.live;
+}
+
+// Reads through the live index, so an expired summary stays hidden even when
+// its cleanup could not be written.
+export async function getCachedSummary(cacheKey) {
+  const live = await sweepExpiredSummaries();
+  if (!live.some((e) => e.s === cacheKey)) return null;
+  const { [cacheKey]: text } = await chrome.storage.local.get(cacheKey);
+  return text || null;
+}
+
+// Newest live summary of the same content under another URL. Null when this
+// page already has its own summary: summarizing it again asks for a new one.
+export async function findReusableSummary(cacheKey, contentHash) {
+  const order = await sweepExpiredSummaries();
+  if (order.some((e) => e.s === cacheKey)) return null;
+  const entry = order.findLast((e) => e.h && e.h === contentHash);
+  if (!entry) return null;
+  const { [entry.s]: text } = await chrome.storage.local.get(entry.s);
+  if (typeof text !== "string" || !text.trim()) return null;
+  return { text, createdAt: entry.at };
+}
+
 // Persist a summary and update the cache index. `options.afterCommit` runs
 // after the cache write but before eviction cleanup, so callers can commit
 // related state atomically; if it throws, the cache write is rolled back.
+// `options.contentHash` makes the entry reusable; `options.createdAt` carries
+// a reused summary's original age, so reuse never extends its lifetime.
 export async function persistSummary(
   cacheKey,
   promptsCacheKey,
@@ -301,17 +402,24 @@ export async function persistSummary(
       rollbackOnFailure ? ["cacheOrder", cacheKey] : "cacheOrder",
     );
     const { cacheOrder = [] } = previous;
-    const order = cacheOrder
-      .filter((e) => e && e.s !== cacheKey)
-      .map((e) => {
-        if (e && e.t && isSensitiveTitle(e.t)) {
-          return { ...e, t: "" };
-        }
-        return e;
-      });
+    const { live, removeKeys: expiredKeys } = partitionExpired(
+      cacheOrder.filter((e) => e && e.s !== cacheKey),
+    );
+    const order = live.map((e) => {
+      if (e && e.t && isSensitiveTitle(e.t)) {
+        return { ...e, t: "" };
+      }
+      return e;
+    });
 
     const safeTitle = await sanitizeTitleForStorage(title, options);
-    const entry = { s: cacheKey, p: promptsCacheKey, t: safeTitle };
+    const entry = {
+      s: cacheKey,
+      p: promptsCacheKey,
+      t: safeTitle,
+      at: options.createdAt ?? Date.now(),
+    };
+    if (options.contentHash) entry.h = options.contentHash;
     if (vector) entry.v = vector;
     entry.b =
       textBytes +
@@ -319,7 +427,10 @@ export async function persistSummary(
       (vector ? estimateByteSize(vector) : 0);
     order.push(entry);
 
-    const removeKeys = await evictSummariesOverBudget(order);
+    const removeKeys = [
+      ...expiredKeys.filter((key) => key !== promptsCacheKey),
+      ...(await evictSummariesOverBudget(order)),
+    ];
 
     await options.assertAuthorized?.();
     try {

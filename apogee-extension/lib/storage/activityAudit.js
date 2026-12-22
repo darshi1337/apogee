@@ -5,6 +5,7 @@ import {
   parsePrivateHosts,
   sanitizeTitleForStorage,
   shouldPersist,
+  sweepExpiredSummaries,
 } from "./pageCache.js";
 import { REMOTE_PROVIDER_IDS } from "../engines/remoteModels.js";
 import { createLock } from "../util/mutex.js";
@@ -99,11 +100,10 @@ export async function getActivityAuditSummary() {
   if (typeof chrome !== "undefined" && chrome.storage?.local) {
     try {
       // Count via the order indexes instead of scanning the whole store.
-      const [{ cacheOrder = [] }, { contentCacheOrder = [] }] =
-        await Promise.all([
-          chrome.storage.local.get("cacheOrder"),
-          chrome.storage.local.get("contentCacheOrder"),
-        ]);
+      const [cacheOrder, { contentCacheOrder = [] }] = await Promise.all([
+        sweepExpiredSummaries(),
+        chrome.storage.local.get("contentCacheOrder"),
+      ]);
       storageCount =
         cacheOrder.filter((e) => e?.s).length +
         cacheOrder.filter((e) => e?.p).length +

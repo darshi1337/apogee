@@ -371,3 +371,18 @@ test("recordPageAccessEvent still runs private-host URL checks and scrubs legacy
   assert.equal(logs.length, 1);
   assert.equal(logs[0].title, "");
 });
+
+test("getActivityAuditSummary leaves expired summaries out of the count (#862)", async () => {
+  storageMap.clear();
+  await chrome.storage.local.set({
+    old: "text",
+    fresh: "text",
+    cacheOrder: [
+      { s: "old", p: "old-p", at: 1 },
+      { s: "fresh", p: "fresh-p", at: Date.now() },
+    ],
+  });
+
+  const summary = await getActivityAuditSummary();
+  assert.equal(summary.storageRetention.cachedPagesCount, 2);
+});
