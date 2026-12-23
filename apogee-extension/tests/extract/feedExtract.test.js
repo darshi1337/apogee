@@ -199,9 +199,7 @@ test("parseTranscriptContent sanitizes plain text and JSON transcripts", () => {
   assert.strictEqual(plain, "Hello world");
 
   const json = JSON.stringify({
-    segments: [
-      { startTime: 0, body: "Hi <img src=x onerror=alert(1)> there" },
-    ],
+    segments: [{ startTime: 0, body: "Hi <img src=x onerror=alert(1)> there" }],
   });
   const parsedJson = parseTranscriptContent(json, "application/json");
   assert.ok(!parsedJson.includes("<"));

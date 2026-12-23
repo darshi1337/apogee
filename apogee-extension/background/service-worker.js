@@ -1468,7 +1468,9 @@ function createFeedTextLoader() {
       });
       if (!res.ok) return "";
       const text = await res.text();
-      return text.length > MAX_FEED_BYTES ? text.slice(0, MAX_FEED_BYTES) : text;
+      return text.length > MAX_FEED_BYTES
+        ? text.slice(0, MAX_FEED_BYTES)
+        : text;
     } catch {
       return "";
     }
