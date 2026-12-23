@@ -838,7 +838,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           break;
         }
+        case "extract-pdf-ocr": {
+          const { extractPdfWithOcr } =
+            await import("../lib/extract/ocrExtract.js");
 
+          const text = await extractPdfWithOcr(message.payload.pdfBase64);
+
+          sendResponse({ text });
+          break;
+        }
         case "retrieve-context": {
           const { content, question } = message.payload;
           const relevantContent = await retrieveRelevantContent({

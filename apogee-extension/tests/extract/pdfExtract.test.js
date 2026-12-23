@@ -66,4 +66,40 @@ test("PDF extraction respects custom limits and reports actual truncation", asyn
     maxChars: 3,
   });
   assert.deepEqual(exact, { text: "abc", truncated: false });
+
+  // Scanned PDF: OCR recovers missing embedded text.
+  let ocrCalls = 0;
+
+  const ocrPage = async () => {
+    ocrCalls++;
+    return "Hello from scanned PDF";
+  };
+
+  const scanned = await extractPdfTextFromBytes(new Uint8Array(), { ocrPage });
+
+  assert.equal(scanned.text.trim(), "Hello from scanned PDF");
+  assert.equal(ocrCalls, 1);
+
+  // Normal PDF should not trigger OCR.
+  ocrCalls = 0;
+
+  const normal = await extractPdfTextFromBytes(
+    new TextEncoder().encode("Normal PDF text"),
+    { ocrPage },
+  );
+
+  assert.equal(normal.text.trim(), "Normal PDF text");
+  assert.equal(ocrCalls, 0);
+
+  // OCR must not run unless requested.
+  const withoutOcr = await extractPdfTextFromBytes(new Uint8Array());
+
+  assert.equal(withoutOcr.text.trim(), "");
+
+  // Blank scanned PDF should return no readable text.
+  const blank = await extractPdfTextFromBytes(new Uint8Array(), {
+    ocrPage: async () => "",
+  });
+
+  assert.equal(blank.text.trim(), "");
 });

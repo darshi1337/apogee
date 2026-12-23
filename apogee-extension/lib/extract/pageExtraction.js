@@ -277,19 +277,30 @@ function readPdfFromTab(tab) {
   });
 }
 
-export async function extractPdfContent(tab) {
+export async function extractPdfContent(tab, extractDirectly = null) {
+  const extract = async (pdfBase64) => {
+    if (extractDirectly) {
+      return await extractDirectly(pdfBase64);
+    }
+
+    const response = await chrome.runtime.sendMessage({
+      target: "service-worker",
+      action: "extract-pdf",
+      payload: { pdfBase64 },
+    });
+
+    if (response?.error) throw new Error(response.error);
+    return response?.text || "";
+  };
+
   const url = tab?.url || (await resolveTabUrl(tab));
+
   if (url) {
     const cached = await getCachedMedia(url).catch(() => null);
+
     if (cached?.bytes) {
       const pdfBase64 = bytesToBase64(cached.bytes);
-      const response = await chrome.runtime.sendMessage({
-        target: "service-worker",
-        action: "extract-pdf",
-        payload: { pdfBase64 },
-      });
-      if (response?.error) throw new Error(response.error);
-      return response?.text || "";
+      return await extract(pdfBase64);
     }
   }
 
@@ -298,14 +309,20 @@ export async function extractPdfContent(tab) {
     results = await readPdfFromTab(tab);
   } catch (e) {
     if (!url || !isHostAccessDenied(e)) throw e;
+
     if (!(await requestSiteAccess(url))) {
-      throw new UserFacingError(permissionBlockedMessage(url), { cause: e });
+      throw new UserFacingError(permissionBlockedMessage(url), {
+        cause: e,
+      });
     }
+
     results = await readPdfFromTab(tab);
   }
+
   const rawResult = results?.[0]?.result;
   const pdfBase64 =
     typeof rawResult === "string" ? rawResult : rawResult?.base64;
+
   if (!pdfBase64) throw new UserFacingError("Could not download PDF.");
 
   if (url) {
@@ -313,10 +330,12 @@ export async function extractPdfContent(tab) {
       typeof rawResult === "object" && rawResult?.contentType
         ? rawResult.contentType
         : "application/pdf";
+
     const cacheControl =
       typeof rawResult === "object" && rawResult?.cacheControl
         ? rawResult.cacheControl
         : "";
+
     await putCachedMedia(url, {
       bytes: base64ToBytes(pdfBase64),
       contentType,
@@ -324,11 +343,5 @@ export async function extractPdfContent(tab) {
     }).catch(() => false);
   }
 
-  const response = await chrome.runtime.sendMessage({
-    target: "service-worker",
-    action: "extract-pdf",
-    payload: { pdfBase64 },
-  });
-  if (response?.error) throw new Error(response.error);
-  return response?.text || "";
+  return await extract(pdfBase64);
 }
