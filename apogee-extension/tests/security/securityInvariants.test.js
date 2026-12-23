@@ -363,6 +363,10 @@ const EXPECTED_OPTIONAL_HOST_PERMISSIONS = [
 
 const EXPECTED_CSP_CONNECT_SRC = [
   "'self'",
+  // Scheme sources cover user-selected direct media URLs, whose host is only
+  // known at runtime. Every cross-origin request still requires a host grant.
+  "http:",
+  "https:",
   "http://127.0.0.1:*",
   "http://localhost:*",
   "https://huggingface.co",
@@ -386,6 +390,7 @@ const EXPECTED_FETCH_FILES = [
   "lib/engines/ollamaClient.js",
   "lib/engines/onnxWasm.js",
   "lib/engines/remoteClient.js",
+  "lib/extract/mediaTranscribe.js",
   "lib/extract/pageExtraction.js",
 ];
 

@@ -3,7 +3,7 @@ import {
   requestSiteAccess,
   permissionBlockedMessage,
 } from "../util/permissions.js";
-import { MAX_UPLOAD_FILE_BYTES } from "./fileLimits.js";
+import { MAX_UPLOAD_FILE_BYTES, isDirectMediaUrl } from "./fileLimits.js";
 import { getCachedMedia, putCachedMedia } from "../storage/mediaCache.js";
 import { tryParseUrl } from "../util/url.js";
 
@@ -139,6 +139,23 @@ export async function extractFromActiveTab(tab) {
   const tabId = tab.id;
 
   const url = tab.url || (await resolveTabUrl(tab));
+  if (isDirectMediaUrl(url)) {
+    // Fetching media from the extension page needs a host grant. Request only
+    // this media host; activeTab grants may already satisfy the check.
+    if (!(await requestSiteAccess(url))) {
+      throw new UserFacingError(permissionBlockedMessage(url));
+    }
+
+    let filename = "media";
+    try {
+      filename = decodeURIComponent(
+        new URL(url).pathname.split("/").pop() || "media",
+      );
+    } catch {
+      // Keep the safe fallback for malformed percent-encoding in a URL path.
+    }
+    return { type: "media", title: filename, url, content: "" };
+  }
   const blockedReason = unscriptableReason(url);
   if (blockedReason) throw new UserFacingError(blockedReason);
   if (!url) {

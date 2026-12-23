@@ -7,6 +7,7 @@ import {
   COULD_NOT_READ_THIS_PAGE_ERROR_MSG,
   NOTHING_TO_SUMMARIZE_ERROR_MSG,
   COULD_NOT_EXTRACT_TEXT_FROM_PDF_ERROR_MSG,
+  MEDIA_TAB_PANEL_GUIDANCE_MSG,
 } from "../../lib/util/messages.js";
 import { MIN_SELECTION_LENGTH } from "../../lib/extract/selection.js";
 
@@ -110,6 +111,18 @@ test("runBackgroundSummarize throws on a too-short selection instead of returnin
       }),
     `Select at least ${MIN_SELECTION_LENGTH} characters to summarize.`,
     "too-short selection",
+  );
+});
+
+test("runBackgroundSummarize guides direct media tabs to the panel", async () => {
+  await rejectsUserFacing(
+    () =>
+      runBackgroundSummarize(
+        { ...TAB, url: "https://cdn.example.test/interview.mp3" },
+        { notifyOnFinish: false },
+      ),
+    MEDIA_TAB_PANEL_GUIDANCE_MSG,
+    "direct media tab",
   );
 });
 

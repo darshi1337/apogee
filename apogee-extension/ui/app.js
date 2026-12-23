@@ -114,12 +114,19 @@ import {
   MAX_PASTED_CHARS,
   readTextHead,
   truncateWithNote,
+  uploadExtension,
+  MEDIA_MIME_TYPES,
+  isDirectMediaUrl,
 } from "../lib/extract/fileLimits.js";
 import {
   activateSelectionCapture,
   MIN_SELECTION_LENGTH,
 } from "../lib/extract/selection.js";
-import { ensurePermissionsOrThrow } from "../lib/util/permissions.js";
+import {
+  ensurePermissionsOrThrow,
+  requestSiteAccessFromGesture,
+  permissionBlockedMessage,
+} from "../lib/util/permissions.js";
 import {
   setLinkifyOriginFromUrl,
   setMarkdownHtml,
@@ -235,6 +242,7 @@ if (isSidePanelSurface) {
 if (typeof chrome.tabs?.onUpdated === "function") {
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     if (tabId !== activeTabId || !changeInfo.url) return;
+    activeTabUrl = changeInfo.url;
     clearKeywordOnPageChange(tabId, changeInfo.url);
   });
 }
@@ -523,6 +531,7 @@ const askStartGate = createJobStartGate();
 let settingsEntryView = "homeView";
 
 let activeTabId = null;
+let activeTabUrl = "";
 
 // Bumps on every side-panel tab restore so an in-flight restore for a
 // previous tab stands down instead of painting stale content.
@@ -2233,6 +2242,14 @@ async function summarizeActivePage() {
   // the job must be allowed to finish on the tab it belongs to.
   const isCurrent = () => tab?.id != null && tab.id === activeTabId;
   try {
+    // Optional host permissions must be requested while the Summarize click
+    // still carries user activation. Do this before the first await instead
+    // of waiting for tab/cache/settings extraction to finish.
+    const mediaUrlForPermission = activeTabUrl || currentPageData?.url || "";
+    const mediaPermissionPromise = isDirectMediaUrl(mediaUrlForPermission)
+      ? requestSiteAccessFromGesture(mediaUrlForPermission)
+      : null;
+
     if (activeSummarizeStreamId) {
       cancelStream(activeSummarizeStreamId);
     }
@@ -2247,6 +2264,20 @@ async function summarizeActivePage() {
       currentWindow: true,
     });
     await ensureTabUrl(tab);
+    if (mediaPermissionPromise) {
+      const granted = await mediaPermissionPromise;
+      if (!granted) {
+        throw new UserFacingError(
+          permissionBlockedMessage(mediaUrlForPermission),
+        );
+      }
+      if (tab.url !== mediaUrlForPermission) {
+        throw new UserFacingError(
+          "The active tab changed during the media permission request. Click Summarize again.",
+        );
+      }
+    }
+    activeTabUrl = tab.url || activeTabUrl;
     activeSummaryJob = { tabId: tab?.id, jobId };
     await saveViewState(tab.id, {
       view: "summaryView",
@@ -2279,6 +2310,10 @@ async function summarizeActivePage() {
     if (!pageData) {
       renderError(summaryText, COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
       return;
+    }
+    if (pageData.type === "media") {
+      const mediaResult = await transcribeMediaInput({ url: pageData.url });
+      pageData.content = mediaResult.transcript;
     }
     if (!pageData.isPdf && !pageData.content) {
       renderError(summaryText, NOTHING_TO_SUMMARIZE_ERROR_MSG);
@@ -2812,7 +2847,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       const epoch = ++tabViewEpoch;
       const stale = () => epoch !== tabViewEpoch;
       activeTabId = tab?.id;
+      activeTabUrl = tab?.url || "";
       await ensureTabUrl(tab);
+      activeTabUrl = tab?.url || activeTabUrl;
       // Same reasoning as the tab-switch and navigation resets above, for
       // a fresh open on another page: the panel document survives, the
       // input still holds the old keyword, and neither listener runs.
@@ -3374,15 +3411,29 @@ function setFileUploadError(message = "") {
   fileUploadError.classList.toggle("hidden", !message);
 }
 
+async function transcribeMediaInput({ file = null, url = "" } = {}) {
+  const { resolveMediaTranscript } =
+    await import("../lib/extract/mediaTranscribe.js");
+  setLoadingIndicator(summaryText, "Loading local speech models...");
+  return resolveMediaTranscript({ file, url });
+}
+
 async function summarizeFile(file) {
   // Kind and size both gate before any read, so an unsupported or oversized
   // file never enters memory (#472, #184). The PDF branch below parses
   // straight from bytes (#267): the old arrayBuffer -> binary string ->
   // base64 -> decode round-trip held ~3x the file concurrently.
-  const extension = assertUploadOk(file);
+  const extension = uploadExtension(file.name);
+  if (MEDIA_MIME_TYPES[extension]) {
+    const mediaResult = await transcribeMediaInput({ file });
+    await summarizeCustomContent(file.name, mediaResult.transcript);
+    return;
+  }
+  assertUploadOk(file);
+  const checkedExtension = extension;
   let text;
   let truncationNotice = "";
-  if (extension === ".pdf") {
+  if (checkedExtension === ".pdf") {
     let arrayBuffer = await file.arrayBuffer();
     try {
       // file.size can be missing or wrong; re-check the actual bytes.
@@ -3411,7 +3462,7 @@ async function summarizeFile(file) {
       // eslint-disable-next-line no-useless-assignment
       arrayBuffer = null;
     }
-  } else if (extension === ".docx") {
+  } else if (checkedExtension === ".docx") {
     let arrayBuffer = await file.arrayBuffer();
     try {
       assertUploadSizeOk(arrayBuffer.byteLength, "DOCX file");

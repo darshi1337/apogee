@@ -237,3 +237,81 @@ export async function readTextHead(file, maxChars = MAX_PASTED_CHARS) {
   }
   return truncateWithNote(text, maxChars, "file");
 }
+
+export const MAX_MEDIA_FILE_BYTES = 100 * 1024 * 1024;
+export const MAX_MEDIA_FILE_MB = 100;
+// Full AudioBuffer decoding multiplies compressed file size in memory.
+// Keep the decoded PCM working set bounded for popup/side-panel contexts.
+export const MAX_MEDIA_DURATION_SECONDS = 10 * 60;
+export const TARGET_ASR_SAMPLE_RATE = 16000;
+export const MAX_MEDIA_AUDIO_SAMPLES =
+  TARGET_ASR_SAMPLE_RATE * MAX_MEDIA_DURATION_SECONDS;
+
+export const MEDIA_MIME_TYPES = {
+  ".mp3": ["audio/mpeg", "audio/mp3"],
+  ".wav": ["audio/wav", "audio/wave", "audio/x-wav"],
+  ".m4a": ["audio/mp4", "audio/x-m4a", "audio/m4a"],
+  ".ogg": ["audio/ogg", "application/ogg"],
+  ".flac": ["audio/flac", "audio/x-flac"],
+  ".webm": ["audio/webm", "video/webm"],
+  ".mp4": ["video/mp4", "audio/mp4"],
+  ".mov": ["video/quicktime"],
+  ".mkv": ["video/x-matroska"],
+};
+
+export function isDirectMediaUrl(rawUrl) {
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (!/^https?:$/i.test(parsed.protocol)) return false;
+    const ext = uploadExtension(parsed.pathname);
+    return Boolean(ext && MEDIA_MIME_TYPES[ext]);
+  } catch {
+    return false;
+  }
+}
+
+export function assertMediaTypeOk({ name = "", type = "" } = {}) {
+  const ext = uploadExtension(name);
+  const allowedTypes = MEDIA_MIME_TYPES[ext];
+  const mimeType = String(type || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (
+    allowedTypes &&
+    (!mimeType ||
+      mimeType === "application/octet-stream" ||
+      allowedTypes.includes(mimeType))
+  ) {
+    return ext;
+  }
+  throw new UserFacingError(
+    "Unsupported media file type. Please choose an MP3, WAV, M4A, OGG, FLAC, WebM, MP4, MOV, or MKV file.",
+  );
+}
+
+export function assertMediaSizeOk(byteLength) {
+  if (
+    typeof byteLength !== "number" ||
+    !Number.isFinite(byteLength) ||
+    byteLength <= 0
+  ) {
+    throw new UserFacingError("Media file is empty or unreadable.");
+  }
+  if (byteLength > MAX_MEDIA_FILE_BYTES) {
+    throw new UserFacingError(
+      `This media file is ${Math.round(byteLength / 1024 / 1024)} MB, ` +
+        `which exceeds the ${MAX_MEDIA_FILE_MB} MB limit for local transcription.`,
+    );
+  }
+}
+
+export function assertMediaUploadOk(file) {
+  if (!file || typeof file !== "object") {
+    throw new UserFacingError("No media file provided.");
+  }
+  const ext = assertMediaTypeOk(file);
+  assertMediaSizeOk(file.size);
+  return ext;
+}

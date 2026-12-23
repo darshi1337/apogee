@@ -46,6 +46,7 @@ import {
   MAX_BILIBILI_SUBTITLE_SEGMENTS,
   MAX_PASTED_CHARS,
   MAX_UPLOAD_FILE_BYTES,
+  isDirectMediaUrl,
   truncateWithNote,
 } from "../lib/extract/fileLimits.js";
 import {
@@ -124,6 +125,7 @@ import {
   NOTHING_TO_SUMMARIZE_ERROR_MSG,
   COULD_NOT_EXTRACT_TEXT_FROM_PDF_ERROR_MSG,
   PDF_TOO_LARGE_ERROR_MSG,
+  MEDIA_TAB_PANEL_GUIDANCE_MSG,
 } from "../lib/util/messages.js";
 import {
   hasOffscreenAPI,
@@ -918,6 +920,12 @@ export async function runBackgroundSummarize(
     if (isSelection) {
       pageData = buildSelectionPageData(tab, selection);
     } else {
+      // Direct media tabs carry no page text; the panel transcribes them
+      // after a click-time host grant, which background entry points cannot
+      // reproduce (no user gesture, no AudioContext in the worker).
+      if (isDirectMediaUrl(tab.url)) {
+        throw new UserFacingError(MEDIA_TAB_PANEL_GUIDANCE_MSG);
+      }
       // Reuse already-extracted content when available, so a re-summarize in
       // another format only re-runs the model (#177).
       const cached = remote
@@ -1182,6 +1190,9 @@ export async function runExtractOnly(tab) {
   if (isSelection) {
     pageData = buildSelectionPageData(targetTab, selection);
   } else {
+    if (isDirectMediaUrl(targetTab.url)) {
+      throw new UserFacingError(MEDIA_TAB_PANEL_GUIDANCE_MSG);
+    }
     pageData = await extractFromActiveTab(targetTab);
     if (!pageData) {
       throw new UserFacingError(COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
@@ -2703,6 +2714,8 @@ export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
       if (signal?.aborted) return null;
       try {
         if (!tab?.url) continue;
+        // Media tabs have no page text to extract; the panel transcribes them.
+        if (isDirectMediaUrl(tab.url)) continue;
         let pageData = remote
           ? await awaitRemoteStep(extractFromActiveTab(tab), signal)
           : await extractFromActiveTab(tab);

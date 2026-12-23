@@ -6,6 +6,7 @@ import { UserFacingError } from "../../lib/util/userError.js";
 import {
   COULD_NOT_READ_THIS_PAGE_ERROR_MSG,
   NOTHING_TO_SUMMARIZE_ERROR_MSG,
+  MEDIA_TAB_PANEL_GUIDANCE_MSG,
 } from "../../lib/util/messages.js";
 
 const { chrome } = createExtensionApiMock({ settings: {} });
@@ -76,6 +77,18 @@ test("runExtractOnly returns payload with cleaned text on success (#414)", async
   } finally {
     chrome.tabs.sendMessage = original;
   }
+});
+
+test("runExtractOnly guides direct media tabs to the panel", async () => {
+  await rejectsUserFacing(
+    () =>
+      runExtractOnly({
+        ...TAB,
+        url: "https://cdn.example.test/interview.mp4",
+      }),
+    MEDIA_TAB_PANEL_GUIDANCE_MSG,
+    "direct media tab",
+  );
 });
 
 test("runExtractOnly throws UserFacingError when active tab yields no page data (#414)", async () => {

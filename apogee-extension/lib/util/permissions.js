@@ -81,6 +81,15 @@ export function siteOriginsForUrl(url) {
   return [`*://${parsed.hostname}/*`];
 }
 
+// Start the optional host permission request synchronously from a click
+// handler. Do not await permissions.contains() first: Chrome requires
+// permissions.request() to be invoked inside the original user gesture.
+export function requestSiteAccessFromGesture(url) {
+  const origins = siteOriginsForUrl(url);
+  if (origins.length === 0) return Promise.resolve(false);
+  return requestHostPermissions(origins);
+}
+
 // Ask for one-site read access. Fail closed, and call from the user
 // gesture so the browser prompt is allowed.
 export async function requestSiteAccess(url) {
