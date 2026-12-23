@@ -1,9 +1,5 @@
 import { UserFacingError } from "../util/userError.js";
-import {
-  MAX_EXTRACTED_TEXT_CHARS,
-  MAX_PDF_TEXT_CHARS,
-  truncateWithNote,
-} from "./fileLimits.js";
+import { MAX_PDF_TEXT_CHARS, truncateWithNote } from "./fileLimits.js";
 
 class PdfExtractionError extends UserFacingError {}
 
@@ -76,7 +72,6 @@ export async function extractPdfTextFromBytes(
 
   try {
     let text = "";
-    let truncated = false;
     for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
       const page = await doc.getPage(pageNum);
       const content = await page.getTextContent();
@@ -88,12 +83,10 @@ export async function extractPdfTextFromBytes(
       addition += "\n";
       text = appendPdfText(text, addition);
       if (text.length > maxChars) {
-        text = truncateWithNote(text, MAX_EXTRACTED_TEXT_CHARS, label).text;
-        truncated = true;
-        break;
+        return truncateWithNote(text, maxChars, label);
       }
     }
-    return { text, truncated };
+    return { text, truncated: false };
   } finally {
     await loadingTask.destroy();
   }

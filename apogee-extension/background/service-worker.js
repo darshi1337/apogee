@@ -73,6 +73,8 @@ import {
   asFocusKeyword,
   getPromptsCacheKeyForSettings,
   getSummaryCacheKeyForSettings,
+  getSummaryContentHash,
+  findReusableSummary,
   persistContent,
   getCachedContent,
   shouldPersist,
@@ -292,12 +294,65 @@ async function ensureOffscreenDocumentOnce() {
   if (!isPopupConnected()) scheduleOffscreenIdleClose();
 }
 
+// Tag a job with its content hash and return the text of a matching summary,
+// or null to generate. `provider` is the engine about to run, which engine
+// fallback can make differ from settings. Jobs that may not be saved
+// (sensitive pages, history off, selections) never touch the cache. Reuse is
+// a shortcut, so a failed lookup falls through to generation.
+async function findReusedText(payload, provider, settings) {
+  const { finalize, content } = payload;
+  if (!finalize?.persist || typeof content !== "string" || !content.trim())
+    return null;
+  try {
+    finalize.contentHash = await getSummaryContentHash(content, settings, {
+      provider,
+      model: payload.model,
+      focusKeyword: finalize.focusKeyword,
+      pageType: finalize.pageType,
+    });
+    const reused = await findReusableSummary(
+      finalize.cacheKey,
+      finalize.contentHash,
+    );
+    if (!reused) return null;
+    finalize.createdAt = reused.createdAt;
+    return reused.text;
+  } catch (err) {
+    console.warn("Summary reuse lookup failed, generating instead:", err);
+    return null;
+  }
+}
+
+// Emit saved text as one chunk, without a made-up generation speed.
+function emitReusedText({ stream, emitChunk }, text) {
+  emitChunk(text);
+  Object.assign(stream, {
+    tokenCount: 0,
+    startTime: null,
+    firstTokenTime: null,
+  });
+}
+
+// Serve saved text through a normal buffered stream, so the popup, view state,
+// and finalize path behave exactly as they do for a generated summary.
+function startReusedStream(streamId, payload, text) {
+  const buffered = createBufferedStream(streamId, payload);
+  emitReusedText(buffered, text);
+  buffered.finish({ type: "done" });
+}
+
 // Shared head for the ollama/llamacpp/transformers stream actions: rebuild
 // the finalize worker-side (so callers cannot forge cache keys), merge it
 // into the payload with any caller extras, and register the popup
-// view-state. The webllm summarize/ask case keeps its own gate on
-// message.action, so it stays out.
-async function prepareStreamPayload(streamId, rawPayload, extra = {}) {
+// view-state. When `reused` is true the stream is already served. The webllm
+// summarize/ask case keeps its own gate on message.action, so it stays out.
+async function prepareStreamPayload(
+  kind,
+  provider,
+  settings,
+  rawPayload,
+  extra = {},
+) {
   const trustedFinalize =
     rawPayload?.action === "summarize" || rawPayload?.finalize
       ? await buildTrustedFinalize(rawPayload)
@@ -307,8 +362,14 @@ async function prepareStreamPayload(streamId, rawPayload, extra = {}) {
     ...(trustedFinalize ? { finalize: trustedFinalize } : {}),
     ...extra,
   };
+  const reusedText =
+    payload.action === "summarize"
+      ? await findReusedText(payload, provider, settings)
+      : null;
+  const streamId = nextStreamId(reusedText ? "cached" : kind);
   await recordPopupSummaryStream(payload, streamId);
-  return payload;
+  if (reusedText) startReusedStream(streamId, payload, reusedText);
+  return { streamId, payload, reused: Boolean(reusedText) };
 }
 
 async function getRelevantAskContent(content, question) {
@@ -461,11 +522,20 @@ async function startRemoteStream(streamId, payload, context, prepared) {
       .catch(() => {});
   });
   try {
-    for await (const token of generateRemote(context, payload, {
-      getRelevantContent: getRelevantAskContent,
-      onProgress: tracker.onProgress,
-    }))
-      emitChunk(token);
+    const reusedText =
+      payload.action === "summarize"
+        ? await findReusedText(payload, context.provider, context.settings)
+        : null;
+    if (reusedText) {
+      await context.assertActive();
+      emitReusedText(prepared, reusedText);
+    } else {
+      for await (const token of generateRemote(context, payload, {
+        getRelevantContent: getRelevantAskContent,
+        onProgress: tracker.onProgress,
+      }))
+        emitChunk(token);
+    }
     await context.assertActive();
     if (payload.finalize) {
       const result = await finalizeSummaryJob(
@@ -881,6 +951,7 @@ export async function runBackgroundSummarize(
         url: tab.url,
         content,
         mode: settings.responseFormat,
+        model,
         type: pageData.type,
         isSelection,
         finalize: {
@@ -1010,8 +1081,11 @@ export async function runBackgroundSummarize(
       finalize,
     };
 
+    const reusedText = await findReusedText(common, providerType, settings);
     let streamId;
-    if (providerType === PROVIDERS.LOCAL) {
+    if (reusedText) {
+      streamId = nextStreamId("cached");
+    } else if (providerType === PROVIDERS.LOCAL) {
       streamId = nextStreamId("ollama");
     } else if (providerType === PROVIDERS.LLAMACPP) {
       streamId = nextStreamId("llamacpp");
@@ -1049,7 +1123,9 @@ export async function runBackgroundSummarize(
       translationEngine: settings.translationEngine,
     });
 
-    if (providerType === PROVIDERS.LOCAL) {
+    if (reusedText) {
+      startReusedStream(streamId, common, reusedText);
+    } else if (providerType === PROVIDERS.LOCAL) {
       startLocalHttpStream(streamId, { ...common, host: settings.ollamaHost });
     } else if (providerType === PROVIDERS.LLAMACPP) {
       startLocalHttpStream(
@@ -2101,9 +2177,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         case "summarize":
         case "ask": {
-          await ensureOffscreenDocument();
-
-          const streamId = nextStreamId("webllm");
+          const settings = await getSettings();
           const trustedFinalize =
             message.action === "summarize"
               ? await buildTrustedFinalize(message.payload)
@@ -2112,9 +2186,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             ...message.payload,
             ...(trustedFinalize ? { finalize: trustedFinalize } : {}),
           };
+          const reusedText = trustedFinalize
+            ? await findReusedText(payload, PROVIDERS.WEBLLM, settings)
+            : null;
+          if (reusedText) {
+            const streamId = nextStreamId("cached");
+            await recordPopupSummaryStream(payload, streamId);
+            startReusedStream(streamId, payload, reusedText);
+            sendResponse({ streamId });
+            break;
+          }
+
+          await ensureOffscreenDocument();
+          const streamId = nextStreamId("webllm");
           await recordPopupSummaryStream(payload, streamId);
 
-          const { customInstructions } = await getSettings();
+          const { customInstructions } = settings;
           const resp = await sendToOffscreen({
             target: "offscreen",
             action: message.action,
@@ -2128,32 +2215,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         case "ollama-stream": {
-          const streamId = nextStreamId("ollama");
           const settings = await getSettings();
-          const payload = await prepareStreamPayload(
-            streamId,
+          const { streamId, payload, reused } = await prepareStreamPayload(
+            "ollama",
+            PROVIDERS.LOCAL,
+            settings,
             message.payload,
             {
               host: settings.ollamaHost,
             },
           );
-          startLocalHttpStream(streamId, payload);
+          if (!reused) startLocalHttpStream(streamId, payload);
           sendResponse({ streamId });
           break;
         }
 
         case "llamacpp-stream": {
-          const streamId = nextStreamId("llamacpp");
           const settings = await getSettings();
-          const payload = await prepareStreamPayload(
-            streamId,
+          const { streamId, payload, reused } = await prepareStreamPayload(
+            "llamacpp",
+            PROVIDERS.LLAMACPP,
+            settings,
             message.payload,
             {
               host: settings.llamaHost,
               apiKey: settings.llamaApiKey,
             },
           );
-          startLocalHttpStream(streamId, payload, LLAMACPP_PROVIDER);
+          if (!reused)
+            startLocalHttpStream(streamId, payload, LLAMACPP_PROVIDER);
           sendResponse({ streamId });
           break;
         }
@@ -2219,9 +2309,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         case "transformers-stream": {
-          const streamId = nextStreamId("transformers");
           const settings = await getSettings();
-          const payload = await prepareStreamPayload(streamId, message.payload);
+          const { streamId, payload, reused } = await prepareStreamPayload(
+            "transformers",
+            PROVIDERS.TRANSFORMERS,
+            settings,
+            message.payload,
+          );
+          if (reused) {
+            sendResponse({ streamId });
+            break;
+          }
           if (hasOffscreenAPI) {
             await ensureOffscreenDocument();
             const { action, ...jobPayload } = payload;

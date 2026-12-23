@@ -27,6 +27,7 @@ crowdsourced
 devicefarmer
 devto
 Devto
+domutils
 ggml
 gguf
 GGUF
@@ -78,3 +79,4 @@ zizmor
 HARPA
 Kagi
 Mixtral
+MITNC

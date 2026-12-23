@@ -82,6 +82,15 @@ export async function initRemoteSettings({
     if (statusKey) c.status.textContent = translate(statusKey);
   }
 
+  function syncConsent(panel) {
+    const c = controls(panel);
+    const state = panel.state;
+    c.consent.checked = state?.consent === true;
+    c.generationConsent.checked = state?.generationConsent === true;
+    c.backgroundConsent.checked = state?.backgroundConsent === true;
+    c.suggestionsConsent.checked = state?.suggestionsConsent === true;
+  }
+
   function apply(panel, response) {
     const state = response?.providers?.[panel.provider];
     if (
@@ -94,11 +103,8 @@ export async function initRemoteSettings({
     panel.state = state;
     if (state.consent || state.hasApiKey || state.catalog.models.length)
       panel.element.setAttribute("open", "");
+    syncConsent(panel);
     const c = controls(panel);
-    c.consent.checked = state.consent;
-    c.generationConsent.checked = state.generationConsent === true;
-    c.backgroundConsent.checked = state.backgroundConsent === true;
-    c.suggestionsConsent.checked = state.suggestionsConsent === true;
     c.model.replaceChildren();
     const placeholder = root.createElement("option");
     placeholder.value = "";
@@ -179,6 +185,7 @@ export async function initRemoteSettings({
     } finally {
       if (panel.epoch === epoch) {
         panel.busy = false;
+        if (!completed) syncConsent(panel);
         if (completed && clearsKey) controls(panel).key.value = "";
         render(panel);
       }
@@ -223,10 +230,7 @@ export async function initRemoteSettings({
         panel.busy = false;
         if (!granted) {
           c.key.value = "";
-          c.consent.checked = false;
-          c.generationConsent.checked = false;
-          c.backgroundConsent.checked = false;
-          c.suggestionsConsent.checked = false;
+          syncConsent(panel);
           render(panel, "remotePermissionDenied");
           return;
         }
