@@ -51,6 +51,8 @@ The container builds and tests the extension. It does not run a browser or a loc
 - `node-forge@^1.4.4` (`web-ext` via `@devicefarmer/adbkit` asks for `1.4.3`). Dependabot alert #48 covers a low-severity advisory patched in 1.4.4.
 - **Accepted dev-only advisory:** GHSA-86w9-cpqp-85rv / CVE-2026-85393 affects RSA PKCS#1 v1.5 signature verification in `node-forge`, reached through the development-only chain `web-ext` → `@devicefarmer/adbkit` → `node-forge`. This chain is not included in `dist/`, and `npm audit --omit=dev` is clean. The CI package job also runs its existing `Verify vulnerable dev-only packages never ship in dist` guard. The `node-forge@^1.4.4` override carries the fix; do not lower it.
 
+- **Accepted dev-only advisories:** GHSA-42h4-gpjh-8xhf, GHSA-qx47-vpjg-465w, and GHSA-pvqx-4ghw-x6gp cover quadratic CPU use in `domutils` `removeSubsets()`, `find()`/`findAll()`, and document-position comparison. The fixes are in 4.1.0. The dev-only chain runs through `addons-linter` → `cheerio@1.2.0` (`domutils@3.2.2`) and `linkedom` → `css-select@7` (`domutils@4.0.2`). `cheerio@1.2.0` does not work with `domutils` 4: forcing `domutils@4.1.2` makes `npm run lint:webext` fail with `adapter.isTag is not a function`. Neither chain ships in `dist/`, and `addons-linter` reads only local extension output. Keep the Dependabot alerts dismissed as tolerable risk, and re-test when `cheerio` supports `domutils` 4.1.0.
+
 - `undici@^8.12.3` (transitive). Keeps the HTTP client on the patched 8.x line.
 
 ## Development and Build Commands
