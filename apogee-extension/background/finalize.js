@@ -335,6 +335,8 @@ export async function finalizeSummaryJob(
     translationEngine,
     customInstructions,
     focusKeyword = "",
+    contentHash,
+    createdAt,
   } = finalize;
 
   let authorizationFailed = false;
@@ -393,6 +395,8 @@ export async function finalizeSummaryJob(
         {
           assertAuthorized: assertCommitAuthorized,
           afterCommit: saveSummaryViewState,
+          contentHash,
+          createdAt,
         },
       ));
 

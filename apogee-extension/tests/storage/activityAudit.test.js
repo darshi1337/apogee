@@ -321,3 +321,68 @@ test("getActivityAuditSummary counts real cached-page keys (#208)", async () => 
   const summary = await getActivityAuditSummary();
   assert.equal(summary.storageRetention.cachedPagesCount, 3);
 });
+
+test("recordPageAccessEvent scrubs sensitive titles on normal hosts while keeping non-sensitive titles (#803)", async () => {
+  storageMap.clear();
+  await recordPageAccessEvent({
+    title: "Chase - Account Summary",
+    url: "https://rewards-guide.example.com/offer",
+    contentLength: 500,
+    type: "generic",
+  });
+  await recordPageAccessEvent({
+    title: "Understanding Web Extensions",
+    url: "https://developer.example.com/docs",
+    contentLength: 800,
+    type: "article",
+  });
+
+  const logs = await getPageAccessLog();
+  assert.equal(logs.length, 2);
+  assert.equal(logs[0].title, "Understanding Web Extensions");
+  assert.equal(logs[0].url, "https://developer.example.com/docs");
+  assert.equal(logs[1].title, "");
+  assert.equal(logs[1].url, "https://rewards-guide.example.com/offer");
+});
+
+test("recordPageAccessEvent still runs private-host URL checks and scrubs legacy stored sensitive titles (#803)", async () => {
+  storageMap.clear();
+  await chrome.storage.local.set({
+    settings: { saveHistory: true, privateHosts: "internal.example.com" },
+    apogee_activity_audit_log: [
+      {
+        timestamp: "2026-12-15T00:00:00.000Z",
+        title: "Gmail - Inbox (2)",
+        url: "https://news.example.com/thread",
+        contentLength: 100,
+        type: "generic",
+      },
+    ],
+  });
+
+  await recordPageAccessEvent({
+    title: "Quarterly Notes",
+    url: "https://internal.example.com/notes",
+    contentLength: 400,
+    type: "article",
+  });
+
+  const logs = await getPageAccessLog();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].title, "");
+});
+
+test("getActivityAuditSummary leaves expired summaries out of the count (#862)", async () => {
+  storageMap.clear();
+  await chrome.storage.local.set({
+    old: "text",
+    fresh: "text",
+    cacheOrder: [
+      { s: "old", p: "old-p", at: 1 },
+      { s: "fresh", p: "fresh-p", at: Date.now() },
+    ],
+  });
+
+  const summary = await getActivityAuditSummary();
+  assert.equal(summary.storageRetention.cachedPagesCount, 2);
+});

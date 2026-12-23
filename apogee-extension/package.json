@@ -2,7 +2,7 @@
   "name": "apogee-extension",
   "version": "0.2.5",
   "private": true,
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -29,14 +29,14 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "addons-linter": "^10.17.0",
-    "eslint": "^10.16.0",
+    "addons-linter": "^10.18.0",
+    "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "globals": "^17.15.0",
     "linkedom": "^0.18.15",
     "prettier": "^3.10.3",
-    "vite": "^8.4.2",
-    "web-ext": "^10.9.0"
+    "vite": "^8.4.4",
+    "web-ext": "^10.10.0"
   },
   "overrides": {
     "adm-zip": "^0.6.1",

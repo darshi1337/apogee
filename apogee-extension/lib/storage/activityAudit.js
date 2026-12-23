@@ -1,6 +1,12 @@
 import { getSettings } from "./settings.js";
 import { getRemoteSettings } from "./remoteSettings.js";
-import { parsePrivateHosts, shouldPersist } from "./pageCache.js";
+import {
+  isSensitiveTitle,
+  parsePrivateHosts,
+  sanitizeTitleForStorage,
+  shouldPersist,
+  sweepExpiredSummaries,
+} from "./pageCache.js";
 import { REMOTE_PROVIDER_IDS } from "../engines/remoteModels.js";
 import { createLock } from "../util/mutex.js";
 import {
@@ -25,15 +31,20 @@ export async function recordPageAccessEvent({
   if (typeof chrome === "undefined" || !chrome.storage?.local) return;
   try {
     if (url && !(await shouldPersist(url))) return;
+    const safeTitle = await sanitizeTitleForStorage(title, { url });
     const release = await acquireAuditLock();
     try {
       const data = await chrome.storage.local.get([AUDIT_LOG_KEY]);
       const logs = Array.isArray(data[AUDIT_LOG_KEY])
-        ? data[AUDIT_LOG_KEY]
+        ? data[AUDIT_LOG_KEY].map((item) =>
+            item && item.title && isSensitiveTitle(item.title)
+              ? { ...item, title: "" }
+              : item,
+          )
         : [];
       const entry = {
         timestamp: new Date().toISOString(),
-        title: title || "",
+        title: safeTitle,
         url: url || "",
         contentLength: contentLength || 0,
         type: type || "generic",
@@ -68,7 +79,13 @@ export async function getPageAccessLog() {
   if (typeof chrome === "undefined" || !chrome.storage?.local) return [];
   try {
     const data = await chrome.storage.local.get([AUDIT_LOG_KEY]);
-    return Array.isArray(data[AUDIT_LOG_KEY]) ? data[AUDIT_LOG_KEY] : [];
+    return Array.isArray(data[AUDIT_LOG_KEY])
+      ? data[AUDIT_LOG_KEY].map((item) =>
+          item && item.title && isSensitiveTitle(item.title)
+            ? { ...item, title: "" }
+            : item,
+        )
+      : [];
   } catch {
     return [];
   }
@@ -83,11 +100,10 @@ export async function getActivityAuditSummary() {
   if (typeof chrome !== "undefined" && chrome.storage?.local) {
     try {
       // Count via the order indexes instead of scanning the whole store.
-      const [{ cacheOrder = [] }, { contentCacheOrder = [] }] =
-        await Promise.all([
-          chrome.storage.local.get("cacheOrder"),
-          chrome.storage.local.get("contentCacheOrder"),
-        ]);
+      const [cacheOrder, { contentCacheOrder = [] }] = await Promise.all([
+        sweepExpiredSummaries(),
+        chrome.storage.local.get("contentCacheOrder"),
+      ]);
       storageCount =
         cacheOrder.filter((e) => e?.s).length +
         cacheOrder.filter((e) => e?.p).length +

@@ -51,6 +51,8 @@ The container builds and tests the extension. It does not run a browser or a loc
 - `node-forge@^1.4.4` (`web-ext` via `@devicefarmer/adbkit` asks for `1.4.3`). Dependabot alert #48 covers a low-severity advisory patched in 1.4.4.
 - **Accepted dev-only advisory:** GHSA-86w9-cpqp-85rv / CVE-2026-85393 affects RSA PKCS#1 v1.5 signature verification in `node-forge`, reached through the development-only chain `web-ext` → `@devicefarmer/adbkit` → `node-forge`. This chain is not included in `dist/`, and `npm audit --omit=dev` is clean. The CI package job also runs its existing `Verify vulnerable dev-only packages never ship in dist` guard. The `node-forge@^1.4.4` override carries the fix; do not lower it.
 
+- **Accepted dev-only advisories:** GHSA-42h4-gpjh-8xhf, GHSA-qx47-vpjg-465w, and GHSA-pvqx-4ghw-x6gp cover quadratic CPU use in `domutils` `removeSubsets()`, `find()`/`findAll()`, and document-position comparison. The fixes are in 4.1.0. The dev-only chain runs through `addons-linter` → `cheerio@1.2.0` (`domutils@3.2.2`) and `linkedom` → `css-select@7` (`domutils@4.0.2`). `cheerio@1.2.0` does not work with `domutils` 4: forcing `domutils@4.1.2` makes `npm run lint:webext` fail with `adapter.isTag is not a function`. Neither chain ships in `dist/`, and `addons-linter` reads only local extension output. Keep the Dependabot alerts dismissed as tolerable risk, and re-test when `cheerio` supports `domutils` 4.1.0.
+
 - `undici@^8.12.3` (transitive). Keeps the HTTP client on the patched 8.x line.
 
 ## Development and Build Commands
@@ -131,7 +133,7 @@ The `lib/` folder holds plain JavaScript logic split into clean functional folde
 
 #### `lib/storage/` (Extension Local Storage Managers)
 
-- **What it holds**: `pageCache.js` (summary cache, SHA-256 page-address keys, sensitive-site exclusions, byte-budget eviction, atomic delete helper). `viewState.js` (per-tab popup state, byte-budget eviction). `activityAudit.js` (privacy audit log, order-index storage counts). `settings.js` (user preference storage and defaults). `remoteSettings.js` (remote catalog and generation consent, saved credentials, and request hold/abort wiring).
+- **What it holds**: `pageCache.js` (summary cache, SHA-256 page-address keys, 30-day expiry, content-hash reuse across URLs, sensitive-site exclusions, byte-budget eviction, atomic delete helper). `viewState.js` (per-tab popup state, byte-budget eviction). `activityAudit.js` (privacy audit log, order-index storage counts). `settings.js` (user preference storage and defaults). `remoteSettings.js` (remote catalog and generation consent, saved credentials, and request hold/abort wiring).
 
 - **How to contribute**: Add user prefs or improve sensitive host exclusion patterns to guard user privacy.
 
@@ -149,7 +151,7 @@ The `lib/` folder holds plain JavaScript logic split into clean functional folde
   - **When to use a named lock (`createLock("name")`)**: use a named lock when multiple extension contexts (service worker, popup/side panel, offscreen document) read-modify-write shared `chrome.storage.local` keys or indexes. Named locks queue in-heap first and then serialize across contexts via the Web Locks API (`navigator.locks.request`), falling back to local-only when `navigator.locks` is unavailable (e.g. Node tests). Because cross-context state cannot be checked synchronously, `tryAcquire()` always returns `null` for named locks.
   - **When a local lock (`createLock()`) is enough**: omit the name for state confined to one JS heap or written by a single context without a shared index—specifically the in-memory engine singletons in `lib/engines/transformersEngine.js` (`acquireLock`, `acquireTranslatorLock`) and `offscreen/offscreen.js` (`acquireLock`), and single-context standalone-key writes in `persistSuggestedQuestionsIfAllowed` (`lib/storage/pageCache.js`, called only from `background/suggestQuestions.js`).
   - **Named locks in use**:
-    - `apogee-page-cache` (`lib/storage/pageCache.js`): serializes `cacheOrder`, `contentCacheOrder`, and summary/content writes and evictions (`persistSummary`, `persistContent`, `removeCachedSummary`, `clearCachedPages`) across the service worker and popup.
+    - `apogee-page-cache` (`lib/storage/pageCache.js`): serializes `cacheOrder`, `contentCacheOrder`, and summary/content writes and evictions (`persistSummary`, `persistContent`, `sweepExpiredSummaries`, `removeCachedSummary`, `clearCachedPages`) across the service worker and popup.
     - `apogee-view-state` (`lib/storage/viewState.js`): serializes `viewStateOrder` and per-tab `popupViewState:<tabId>` writes, evictions, and cleanup (`saveViewState`, `saveViewStateIfJobMatches`, `clearAllViewStates`, `removeViewState`, `cleanupOrphanedViewStates`) across the service worker and popup.
     - `apogee-settings` (`lib/storage/settings.js`): serializes `settings` writes (`writeSettings`) across contexts using `navigator.locks.request` directly (with an in-heap promise chain) rather than `createLock()`.
 
