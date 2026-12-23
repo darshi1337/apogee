@@ -7,6 +7,7 @@ import {
   matchFeedEpisode,
   parseTranscriptContent,
   resolveFeedEpisodeContent,
+  resolveFeedRequest,
 } from "../../lib/extract/feedExtract.js";
 
 const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
@@ -169,4 +170,102 @@ test("resolveFeedEpisodeContent falls back to media transcription then show note
   });
   assert.strictEqual(showNotesOnly.source, "show-notes");
   assert.match(showNotesOnly.content, /Non-Latin title episode/);
+});
+
+test("parseTranscriptContent strips script blocks with whitespace closing tags", () => {
+  const parsed = parseTranscriptContent(
+    "<p>Hello</p><script>alert(1)</script >",
+    "text/html",
+  );
+  assert.strictEqual(parsed, "Hello");
+});
+
+test("parseTranscriptContent sanitizes nested tag bypass attempts", () => {
+  const parsed = parseTranscriptContent(
+    "<p>Safe</p><<script>script>alert(1)<</script>/script>",
+    "text/html",
+  );
+  assert.ok(!parsed.includes("<"));
+  assert.ok(!parsed.includes("script"));
+  assert.ok(!parsed.includes("alert"));
+  assert.match(parsed, /Safe/);
+});
+
+test("parseTranscriptContent sanitizes plain text and JSON transcripts", () => {
+  const plain = parseTranscriptContent(
+    "Hello <script>alert(1)</script> world",
+    "text/plain",
+  );
+  assert.strictEqual(plain, "Hello world");
+
+  const json = JSON.stringify({
+    segments: [
+      { startTime: 0, body: "Hi <img src=x onerror=alert(1)> there" },
+    ],
+  });
+  const parsedJson = parseTranscriptContent(json, "application/json");
+  assert.ok(!parsedJson.includes("<"));
+  assert.ok(!parsedJson.includes("onerror"));
+  assert.match(parsedJson, /Hi there/);
+});
+
+test("resolveFeedRequest fetches the feed and prefers published transcripts", async () => {
+  const fetched = [];
+  const result = await resolveFeedRequest(
+    {
+      feedUrl: "https://example.test/rss.xml",
+      episodeTitle: "Ep 42 Cafe Resume AI Part 1",
+    },
+    {
+      loadText: async (url) => {
+        fetched.push(url);
+        if (url === "https://example.test/rss.xml") return SAMPLE_RSS;
+        if (url.endsWith(".json")) return "";
+        return "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nPublished line.";
+      },
+    },
+  );
+  assert.strictEqual(result.source, "feed-transcript");
+  assert.match(result.content, /Published line\./);
+  // The feed loads first; JSON is the preferred transcript type and is
+  // tried before the VTT fallback.
+  assert.deepStrictEqual(fetched, [
+    "https://example.test/rss.xml",
+    "https://cdn.example.test/ep42.json",
+    "https://cdn.example.test/ep42.vtt",
+  ]);
+});
+
+test("resolveFeedRequest falls back to show notes without transcript fetches", async () => {
+  const result = await resolveFeedRequest(
+    {
+      feedUrl: "https://example.test/rss.xml",
+      episodeTitle: "नेपाली र हिंदी पॉडकास्ट Episode 41",
+    },
+    {
+      loadText: async (url) =>
+        url === "https://example.test/rss.xml" ? SAMPLE_RSS : "",
+    },
+  );
+  assert.strictEqual(result.source, "show-notes");
+  assert.match(result.content, /Non-Latin title episode/);
+});
+
+test("resolveFeedRequest returns null without a loader or for non-feed XML", async () => {
+  const noLoader = await resolveFeedRequest({
+    feedUrl: "https://example.test/rss.xml",
+  });
+  assert.strictEqual(noLoader, null);
+
+  const noUrl = await resolveFeedRequest(
+    {},
+    { loadText: async () => SAMPLE_RSS },
+  );
+  assert.strictEqual(noUrl, null);
+
+  const notFeed = await resolveFeedRequest(
+    { feedUrl: "https://example.test/page" },
+    { loadText: async () => "<html><body>not a feed</body></html>" },
+  );
+  assert.strictEqual(notFeed, null);
 });

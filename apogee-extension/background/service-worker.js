@@ -21,6 +21,7 @@ import { t } from "../lib/util/i18n.js";
 import {
   hasHostPermissions,
   requestHostPermissions,
+  siteOriginsForUrl,
 } from "../lib/util/permissions.js";
 import { disconnectIfUnknownPort } from "../lib/util/streamBroadcast.js";
 import { ensureLoopbackCorsRule } from "../lib/util/loopbackCors.js";
@@ -36,6 +37,10 @@ import { cleanText } from "../lib/summarize/cleaner.js";
 import { createSummarizeProgressTracker } from "../lib/summarize/progress.js";
 import { mapReduceStream } from "../lib/summarize/mapReduce.js";
 import { extractPdfText } from "../lib/extract/pdfExtract.js";
+import {
+  MAX_FEED_BYTES,
+  resolveFeedRequest,
+} from "../lib/extract/feedExtract.js";
 import {
   MAX_BILIBILI_SUBTITLE_CHARS,
   MAX_BILIBILI_SUBTITLE_SEGMENTS,
@@ -1361,6 +1366,58 @@ export async function fetchBilibiliSubtitlesWithStatus({
   return { segments, status: SKIP_LOOKUP_STATUS.OK };
 }
 
+const FEED_FETCH_TIMEOUT_MS = 15000;
+
+// Text loader for feed resolution. Every fetch (feed XML and transcript
+// files) requires a host grant for that URL's own host; a denied or failed
+// load returns "" so resolution falls through to show notes. Credentials
+// stay out of feed and CDN requests.
+function createFeedTextLoader() {
+  return async (url) => {
+    const parsed = tryParseUrl(url);
+    if (
+      !parsed ||
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+    ) {
+      return "";
+    }
+    const origins = siteOriginsForUrl(url);
+    if (origins.length > 0 && !(await hasHostPermissions(origins))) {
+      return "";
+    }
+    try {
+      const res = await fetch(url, {
+        credentials: "omit",
+        signal: AbortSignal.timeout(FEED_FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) return "";
+      const text = await res.text();
+      return text.length > MAX_FEED_BYTES ? text.slice(0, MAX_FEED_BYTES) : text;
+    } catch {
+      return "";
+    }
+  };
+}
+
+async function resolveFeedTranscriptRequest(payload) {
+  const feedUrl = typeof payload?.feedUrl === "string" ? payload.feedUrl : "";
+  if (!feedUrl) return { status: "invalid" };
+  const result = await resolveFeedRequest(
+    {
+      feedUrl,
+      episodeTitle:
+        typeof payload?.episodeTitle === "string"
+          ? payload.episodeTitle.slice(0, 500)
+          : "",
+      episodeUrl:
+        typeof payload?.episodeUrl === "string" ? payload.episodeUrl : "",
+    },
+    { loadText: createFeedTextLoader() },
+  );
+  if (!result) return { status: "unavailable" };
+  return { status: "ok", result };
+}
+
 if (typeof chrome.notifications !== "undefined") {
   chrome.notifications.onClicked.addListener(async (notificationId) => {
     const target = notificationTargets.get(notificationId);
@@ -1668,6 +1725,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     "sponsorblock-segments",
     "bilibili-subtitles",
     "summarize-selection",
+    "feed-resolve",
   ]);
   if (
     sender.tab &&
@@ -2235,6 +2293,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             message.payload || {},
           );
           sendResponse({ segments, status });
+          break;
+        }
+
+        case "feed-resolve": {
+          sendResponse(await resolveFeedTranscriptRequest(message.payload));
           break;
         }
 

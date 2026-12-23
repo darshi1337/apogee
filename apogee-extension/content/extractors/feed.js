@@ -1,7 +1,10 @@
 // Podcast & RSS/Atom feed extractor (classic-script scope).
 // Activates on direct RSS/Atom XML documents or podcast episode pages that
 // advertise a feed <link> alongside audio/podcast metadata. Returns null on
-// ordinary webpages so Readability handles them unchanged.
+// ordinary webpages so Readability handles them unchanged. Episode content
+// resolution (published transcript, then show notes) runs in the background
+// service worker; this file falls back to DOM extraction when that path is
+// unavailable or a host permission is denied.
 
 function isDirectFeedDocument() {
   const ct = (document.contentType || "").toLowerCase();
@@ -53,7 +56,38 @@ function isPodcastEpisodePage() {
   return hasAudio || hasPodcastMeta;
 }
 
-function extractDirectFeedPage() {
+// Asks the service worker to resolve the episode through the feed parser.
+// The worker fetches the feed and any published transcripts itself, gated on
+// host permissions. Messaging failures and non-ok statuses return null so
+// the DOM fallback below keeps working.
+async function resolveViaBackground(payload) {
+  try {
+    const resp = await chrome.runtime.sendMessage({
+      target: "service-worker",
+      action: "feed-resolve",
+      payload,
+    });
+    if (resp?.status === "ok" && resp.result?.content) return resp.result;
+  } catch {
+    // intent: background unavailable; DOM fallback below keeps working
+  }
+  return null;
+}
+
+async function extractDirectFeedPage() {
+  const resolved = await resolveViaBackground({
+    feedUrl: window.location.href,
+  });
+  if (resolved) {
+    return {
+      title: resolved.title || document.title || "Feed",
+      url: window.location.href,
+      content: resolved.content,
+      isFeed: true,
+    };
+  }
+
+  // DOM fallback: lists the latest items without fetching any transcript.
   const root = document.documentElement;
   const isAtom = (root?.tagName || "").toLowerCase() === "feed";
   const itemSelector = isAtom ? "entry" : "channel > item, item";
@@ -104,16 +138,7 @@ function extractDirectFeedPage() {
   };
 }
 
-async function extractFeed() {
-  if (isDirectFeedDocument()) {
-    return extractDirectFeedPage();
-  }
-
-  const feedUrl = findFeedAlternateUrl();
-  if (!feedUrl || !isPodcastEpisodePage()) {
-    return null;
-  }
-
+async function extractPodcastEpisodePage(feedUrl) {
   const title = (
     document
       .querySelector("meta[property='og:title']")
@@ -123,6 +148,22 @@ async function extractFeed() {
     ""
   ).trim();
 
+  const resolved = await resolveViaBackground({
+    feedUrl,
+    episodeTitle: title,
+    episodeUrl: window.location.href,
+  });
+  if (resolved) {
+    return {
+      title: resolved.title || title || document.title,
+      url: window.location.href,
+      content: resolved.content,
+      feedUrl,
+      isPodcast: true,
+    };
+  }
+
+  // DOM fallback: page text plus the media URL, without a feed fetch.
   const audioSrc =
     document.querySelector("audio")?.getAttribute("src") ||
     document.querySelector("audio source")?.getAttribute("src") ||
@@ -134,8 +175,8 @@ async function extractFeed() {
   const lines = [`# ${title || "Podcast Episode"}`];
   lines.push(`Feed: ${feedUrl}`);
   if (audioSrc) {
-    const resolved = tryParseUrl(audioSrc, window.location.href);
-    if (resolved) lines.push(`Media: ${resolved.toString()}`);
+    const resolvedUrl = tryParseUrl(audioSrc, window.location.href);
+    if (resolvedUrl) lines.push(`Media: ${resolvedUrl.toString()}`);
   }
 
   const bodyText = (
@@ -156,4 +197,17 @@ async function extractFeed() {
     feedUrl,
     isPodcast: true,
   };
+}
+
+async function extractFeed() {
+  if (isDirectFeedDocument()) {
+    return extractDirectFeedPage();
+  }
+
+  const feedUrl = findFeedAlternateUrl();
+  if (!feedUrl || !isPodcastEpisodePage()) {
+    return null;
+  }
+
+  return extractPodcastEpisodePage(feedUrl);
 }

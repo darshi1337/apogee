@@ -28,13 +28,22 @@ function decodeXmlEntities(text) {
     .replace(/&amp;/g, "&");
 }
 
+// Sanitizing runs to a fixpoint: one pass can expose a new tag from nested
+// input like "<<script>script>", and a closing tag may carry whitespace
+// ("</script >"), so a single pass leaves markup behind.
 function stripHtmlTags(html) {
-  return decodeXmlEntities(html)
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6]|blockquote)>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
+  let text = decodeXmlEntities(html);
+  let previous;
+  do {
+    previous = text;
+    text = text
+      .replace(/<script(?:\s[^>]*)?>[\s\S]*?<\/script\s*>/gi, " ")
+      .replace(/<style(?:\s[^>]*)?>[\s\S]*?<\/style\s*>/gi, " ")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(p|div|li|h[1-6]|blockquote)\s*>/gi, "\n")
+      .replace(/<[^>]+>/g, " ");
+  } while (text !== previous);
+  return text
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -361,10 +370,9 @@ function parseVttOrSrt(raw) {
     i++;
     const textLines = [];
     while (i < lines.length && lines[i].trim() !== "") {
-      const cleaned = lines[i]
-        .replace(/<v\s+([^>]+)>/gi, "$1: ")
-        .replace(/<[^>]+>/g, "")
-        .trim();
+      const cleaned = stripHtmlTags(
+        lines[i].replace(/<v\s+([^>]+)>/gi, "$1: "),
+      );
       if (cleaned) textLines.push(cleaned);
       i++;
     }
@@ -390,10 +398,12 @@ function parseJsonTranscript(raw) {
       : [];
   const segments = [];
   for (const item of items) {
-    const text = String(item?.body ?? item?.text ?? "").trim();
+    const text = stripHtmlTags(String(item?.body ?? item?.text ?? ""));
     if (!text) continue;
     const start = Number(item?.startTime ?? item?.start ?? 0);
-    const speaker = item?.speaker ? `${String(item.speaker).trim()}: ` : "";
+    const speaker = item?.speaker
+      ? `${stripHtmlTags(String(item.speaker))}: `
+      : "";
     segments.push({
       start: Number.isFinite(start) ? start : 0,
       text: `${speaker}${text}`,
@@ -438,7 +448,9 @@ export function parseTranscriptContent(raw, contentType = "", url = "") {
     return stripHtmlTags(bounded);
   }
 
-  return bounded.replace(/\s+/g, " ").trim();
+  // Plain text can still carry markup ("<script>" does not match the HTML
+  // probe above), so the same sanitizer runs before the text is returned.
+  return stripHtmlTags(bounded).replace(/\s+/g, " ");
 }
 
 function transcriptPreferenceScore(transcript) {
@@ -545,6 +557,27 @@ export async function resolveFeedEpisodeContent(
   }
 
   return null;
+}
+
+// Production entry point for feed extraction. The content script supplies
+// the feed URL (direct feed documents use their own address, episode pages
+// use the advertised feed link). `loadText` fetches a URL's text and is
+// gated on host permissions by the caller: when it is missing or the feed
+// fetch fails or is not feed XML, resolution returns null so the caller can
+// fall back to DOM extraction.
+export async function resolveFeedRequest(
+  { feedUrl = "", episodeTitle = "", episodeUrl = "" } = {},
+  { loadText } = {},
+) {
+  if (typeof loadText !== "function" || !feedUrl) return null;
+  const xml = await loadText(feedUrl);
+  if (!xml || !isFeedXml(xml)) return null;
+  return resolveFeedEpisodeContent(xml, {
+    episodeTitle,
+    episodeUrl,
+    baseUrl: feedUrl,
+    fetchTextFn: loadText,
+  });
 }
 
 function formatEpisodeMarkdown(feed, episode, bodyText, bodyLabel) {
