@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Add post-save review prompt (#820) ([e9a5d0d](https://github.com/darshi1337/apogee/commit/e9a5d0d43cffaf8a7114cda7c37b5c9d511c9e54))
 - Cache downloaded direct media with TTL and size cap (#868) ([874a4e7](https://github.com/darshi1337/apogee/commit/874a4e75a96ed3a197cdec9bcce0122c30a13bf2))
 - Summaries expire after 30 days and identical content reuses saved summaries (#862) (#872) ([bcb752e](https://github.com/darshi1337/apogee/commit/bcb752e396f300e4e0ebcde8c7f2a30412f7723f))
+- Add podcast and RSS/Atom feed extraction with transcript preference (#439) ([01b30d4](https://github.com/darshi1337/apogee/commit/01b30d4049063bf631f496e1365f7eee307bf49e))
 
 ### Fixed
 
