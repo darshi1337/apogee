@@ -50,6 +50,7 @@ async function extractPageContent() {
 
   // Probing extractors detect their pages by content, not by host.
   const probingExtractors = [
+    extractFeed,
     extractStackOverflow,
     extractMastodon,
     extractLemmy,
