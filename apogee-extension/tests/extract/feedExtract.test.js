@@ -178,6 +178,12 @@ test("parseTranscriptContent strips script blocks with whitespace closing tags",
     "text/html",
   );
   assert.strictEqual(parsed, "Hello");
+
+  const junkEndTag = parseTranscriptContent(
+    "<p>Hello</p><script>alert(1)</script\t\n bar>",
+    "text/html",
+  );
+  assert.strictEqual(junkEndTag, "Hello");
 });
 
 test("parseTranscriptContent sanitizes nested tag bypass attempts", () => {

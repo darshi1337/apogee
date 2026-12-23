@@ -29,16 +29,17 @@ function decodeXmlEntities(text) {
 }
 
 // Sanitizing runs to a fixpoint: one pass can expose a new tag from nested
-// input like "<<script>script>", and a closing tag may carry whitespace
-// ("</script >"), so a single pass leaves markup behind.
+// input like "<<script>script>", and end tags may carry whitespace or junk
+// attributes ("</script >", "</script\t\n bar>"), so a single pass with a
+// strict closing pattern leaves markup behind.
 function stripHtmlTags(html) {
   let text = decodeXmlEntities(html);
   let previous;
   do {
     previous = text;
     text = text
-      .replace(/<script(?:\s[^>]*)?>[\s\S]*?<\/script\s*>/gi, " ")
-      .replace(/<style(?:\s[^>]*)?>[\s\S]*?<\/style\s*>/gi, " ")
+      .replace(/<script(?:\s[^>]*)?>[\s\S]*?<\/script(?:\s[^>]*)?>/gi, " ")
+      .replace(/<style(?:\s[^>]*)?>[\s\S]*?<\/style(?:\s[^>]*)?>/gi, " ")
       .replace(/<br\s*\/?>/gi, "\n")
       .replace(/<\/(p|div|li|h[1-6]|blockquote)\s*>/gi, "\n")
       .replace(/<[^>]+>/g, " ");
