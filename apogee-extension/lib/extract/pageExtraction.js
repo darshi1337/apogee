@@ -3,10 +3,7 @@ import {
   requestSiteAccess,
   permissionBlockedMessage,
 } from "../util/permissions.js";
-import {
-  MAX_UPLOAD_FILE_BYTES,
-  isDirectMediaUrl,
-} from "./fileLimits.js";
+import { MAX_UPLOAD_FILE_BYTES, isDirectMediaUrl } from "./fileLimits.js";
 import { getCachedMedia, putCachedMedia } from "../storage/mediaCache.js";
 import { tryParseUrl } from "../util/url.js";
 

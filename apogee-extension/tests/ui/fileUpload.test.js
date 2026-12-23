@@ -70,7 +70,9 @@ function uploadHarness({ summarize } = {}) {
     MEDIA_MIME_TYPES,
     uploadExtension,
     transcribeMediaInput: async () => {
-      throw new Error("Media transcription is not part of this text-upload harness.");
+      throw new Error(
+        "Media transcription is not part of this text-upload harness.",
+      );
     },
     toUserMessage,
     t,
@@ -115,7 +117,11 @@ test("file picker accept list matches the upload type gate (#472)", () => {
     .map((entry) => entry.trim())
     .filter(Boolean)
     .sort();
-  assert.deepEqual(pickerExtensions, Object.keys(UPLOAD_MIME_TYPES).sort());
+  const uploadGateExtensions = [
+    ...Object.keys(UPLOAD_MIME_TYPES),
+    ...Object.keys(MEDIA_MIME_TYPES),
+  ].sort();
+  assert.deepEqual(pickerExtensions, uploadGateExtensions);
 });
 
 for (const method of ["change", "drop"]) {

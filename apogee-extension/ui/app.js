@@ -3412,7 +3412,8 @@ function setFileUploadError(message = "") {
 }
 
 async function transcribeMediaInput({ file = null, url = "" } = {}) {
-  const { resolveMediaTranscript } = await import("../lib/extract/mediaTranscribe.js");
+  const { resolveMediaTranscript } =
+    await import("../lib/extract/mediaTranscribe.js");
   setLoadingIndicator(summaryText, "Loading local speech models...");
   return resolveMediaTranscript({ file, url });
 }

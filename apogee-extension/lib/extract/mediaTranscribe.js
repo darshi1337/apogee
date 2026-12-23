@@ -19,6 +19,21 @@ const DIARIZATION_WINDOW_SECONDS = 10;
 const DIARIZATION_OVERLAP_SECONDS = 2;
 const TRANSCRIPT_INTERVAL_SECONDS = 30;
 
+// pyannote-segmentation-3.0 class layout: class 0 is NO_SPEAKER and classes
+// 4-6 mark two-speaker overlap. Neither maps to one speaker identity, so both
+// are excluded from speaker tracking; ASR segments without a kept turn are
+// labeled "Speaker unknown" instead of consuming a speaker number.
+const NO_SPEAKER_CLASS_ID = 0;
+const FIRST_OVERLAP_CLASS_ID = 4;
+
+export function isDiarizationSpeakerClass(classId) {
+  return (
+    Number.isInteger(classId) &&
+    classId !== NO_SPEAKER_CLASS_ID &&
+    classId < FIRST_OVERLAP_CLASS_ID
+  );
+}
+
 let asrPipelinePromise = null;
 let diarizationPromise = null;
 let mediaWasmPromise = null;
@@ -47,7 +62,9 @@ export function convertToMono16k(channels, sourceSampleRate) {
   }
   const srcLen = channels[0]?.length || 0;
   if (!srcLen || channels.some((channel) => channel.length !== srcLen)) {
-    throw new UserFacingError("Decoded audio channels are empty or inconsistent.");
+    throw new UserFacingError(
+      "Decoded audio channels are empty or inconsistent.",
+    );
   }
   if (srcLen / sourceSampleRate > MAX_MEDIA_DURATION_SECONDS) {
     throw new UserFacingError(
@@ -55,7 +72,9 @@ export function convertToMono16k(channels, sourceSampleRate) {
     );
   }
 
-  const outLen = Math.floor((srcLen * TARGET_ASR_SAMPLE_RATE) / sourceSampleRate);
+  const outLen = Math.floor(
+    (srcLen * TARGET_ASR_SAMPLE_RATE) / sourceSampleRate,
+  );
   if (!outLen || outLen > MAX_MEDIA_AUDIO_SAMPLES) {
     throw new UserFacingError("Audio exceeds the maximum sample limit.");
   }
@@ -109,16 +128,13 @@ async function loadDiarizationModel() {
           "This Transformers.js build does not support local speaker diarization.",
         );
       }
-      const processor = await AutoProcessor.from_pretrained(
-        DIARIZATION_MODEL_ID,
-      );
+      const processor =
+        await AutoProcessor.from_pretrained(DIARIZATION_MODEL_ID);
       const model = await AutoModelForAudioFrameClassification.from_pretrained(
         DIARIZATION_MODEL_ID,
         { dtype: "q8", device: "wasm" },
       );
-      if (
-        typeof processor.post_process_speaker_diarization !== "function"
-      ) {
+      if (typeof processor.post_process_speaker_diarization !== "function") {
         throw new UserFacingError(
           "The local speaker diarization model is missing its post-processing support.",
         );
@@ -169,10 +185,8 @@ function overlapSeconds(a, b) {
 // slots are local to a window, so overlap is used to carry identities forward.
 async function diarizePcm(pcm16k) {
   const { processor, model } = await loadDiarizationModel();
-  const windowSamples =
-    DIARIZATION_WINDOW_SECONDS * TARGET_ASR_SAMPLE_RATE;
-  const overlapSamples =
-    DIARIZATION_OVERLAP_SECONDS * TARGET_ASR_SAMPLE_RATE;
+  const windowSamples = DIARIZATION_WINDOW_SECONDS * TARGET_ASR_SAMPLE_RATE;
+  const overlapSamples = DIARIZATION_OVERLAP_SECONDS * TARGET_ASR_SAMPLE_RATE;
   const stepSamples = windowSamples - overlapSamples;
   const turns = [];
   let previousWindowTurns = [];
@@ -186,13 +200,14 @@ async function diarizePcm(pcm16k) {
     if (!audio.length) break;
     const inputs = await processor(audio);
     const { logits } = await model(inputs);
-    const detected = processor.post_process_speaker_diarization(
-      logits,
-      audio.length,
-    )?.[0] || [];
+    const detected =
+      processor.post_process_speaker_diarization(logits, audio.length)?.[0] ||
+      [];
     const currentWindowTurns = [];
     const localToGlobal = new Map();
-    const localIds = [...new Set(detected.map((turn) => Number(turn.id)))];
+    const localIds = [
+      ...new Set(detected.map((turn) => Number(turn.id))),
+    ].filter(isDiarizationSpeakerClass);
 
     for (const localId of localIds) {
       const localTurns = detected
@@ -219,9 +234,7 @@ async function diarizePcm(pcm16k) {
       )[0];
       const used = new Set(localToGlobal.values());
       const speakerId =
-        best && best[1] >= 0.15 && !used.has(best[0])
-          ? best[0]
-          : nextSpeaker++;
+        best && best[1] >= 0.15 && !used.has(best[0]) ? best[0] : nextSpeaker++;
       localToGlobal.set(localId, speakerId);
       for (const turn of localTurns) {
         currentWindowTurns.push({
@@ -236,13 +249,16 @@ async function diarizePcm(pcm16k) {
     if (offset + windowSamples >= pcm16k.length) break;
   }
 
-  if (!turns.length) {
-    throw new UserFacingError("The local diarization model found no speakers.");
-  }
+  // Empty when every detected class was filtered out (no-speaker or overlap
+  // only); diarizeTranscriptSegments then labels segments "Speaker unknown".
   return turns;
 }
 
-export async function diarizeTranscriptSegments(pcm16k, segments, options = {}) {
+export async function diarizeTranscriptSegments(
+  pcm16k,
+  segments,
+  options = {},
+) {
   const diarizeFn = options.diarizeFn || diarizePcm;
   const turns = await diarizeFn(pcm16k);
   return segments.map((segment) => {
@@ -257,7 +273,8 @@ export async function diarizeTranscriptSegments(pcm16k, segments, options = {}) 
     }
     return {
       ...segment,
-      speaker: bestSpeaker == null ? "Speaker unknown" : `Speaker ${bestSpeaker}`,
+      speaker:
+        bestSpeaker == null ? "Speaker unknown" : `Speaker ${bestSpeaker}`,
     };
   });
 }
@@ -274,8 +291,7 @@ export function formatDiarizedTranscript(segments) {
     if (!text) continue;
     const start = Math.max(0, Number(segment.start) || 0);
     const speaker = segment.speaker || "Speaker unknown";
-    const needsTimestamp =
-      start - lastMarked >= TRANSCRIPT_INTERVAL_SECONDS;
+    const needsTimestamp = start - lastMarked >= TRANSCRIPT_INTERVAL_SECONDS;
     const speakerChanged = speaker !== lastSpeaker;
     const prefix =
       needsTimestamp || speakerChanged
@@ -331,7 +347,9 @@ async function decodeAudio(rawBytes) {
 
 async function fetchMediaBuffer(url, maxBytes = MAX_MEDIA_FILE_BYTES) {
   if (!isDirectMediaUrl(url)) {
-    throw new UserFacingError("Only direct HTTP(S) media file URLs are supported.");
+    throw new UserFacingError(
+      "Only direct HTTP(S) media file URLs are supported.",
+    );
   }
   let response;
   try {
@@ -348,11 +366,15 @@ async function fetchMediaBuffer(url, maxBytes = MAX_MEDIA_FILE_BYTES) {
     );
   }
   if (!response.ok || !response.body) {
-    throw new UserFacingError(`Media download failed (HTTP ${response.status}).`);
+    throw new UserFacingError(
+      `Media download failed (HTTP ${response.status}).`,
+    );
   }
   const declaredLength = Number(response.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-    throw new UserFacingError("The direct media file exceeds the 100 MB limit.");
+    throw new UserFacingError(
+      "The direct media file exceeds the 100 MB limit.",
+    );
   }
 
   const reader = response.body.getReader();
@@ -365,7 +387,9 @@ async function fetchMediaBuffer(url, maxBytes = MAX_MEDIA_FILE_BYTES) {
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel();
-        throw new UserFacingError("The direct media file exceeds the 100 MB limit.");
+        throw new UserFacingError(
+          "The direct media file exceeds the 100 MB limit.",
+        );
       }
       chunks.push(value);
     }
@@ -385,32 +409,11 @@ async function fetchMediaBuffer(url, maxBytes = MAX_MEDIA_FILE_BYTES) {
 export async function resolveMediaTranscript({
   file = null,
   url = "",
-  existingTranscript = "",
-  fetchTranscriptFn,
   fetchMediaBufferFn = fetchMediaBuffer,
   decodeAudioFn = decodeAudio,
   transcribeFn = transcribePcm,
   diarizeFn = diarizePcm,
 } = {}) {
-  if (typeof existingTranscript === "string" && existingTranscript.trim()) {
-    return {
-      source: "existing-transcript",
-      transcript: existingTranscript.trim().slice(0, MAX_MEDIA_TRANSCRIPT_CHARS),
-      segments: [],
-    };
-  }
-
-  if (url && typeof fetchTranscriptFn === "function") {
-    const remoteTranscript = await fetchTranscriptFn(url);
-    if (typeof remoteTranscript === "string" && remoteTranscript.trim()) {
-      return {
-        source: "remote-transcript",
-        transcript: remoteTranscript.trim().slice(0, MAX_MEDIA_TRANSCRIPT_CHARS),
-        segments: [],
-      };
-    }
-  }
-
   let rawBytes;
   if (file) {
     assertMediaUploadOk(file);
@@ -418,7 +421,9 @@ export async function resolveMediaTranscript({
     assertMediaSizeOk(rawBytes.byteLength);
   } else if (url) {
     if (!isDirectMediaUrl(url)) {
-      throw new UserFacingError("Unsupported or invalid direct media URL for local transcription.");
+      throw new UserFacingError(
+        "Unsupported or invalid direct media URL for local transcription.",
+      );
     }
     rawBytes = await fetchMediaBufferFn(url, MAX_MEDIA_FILE_BYTES);
     assertMediaSizeOk(rawBytes?.byteLength ?? 0);

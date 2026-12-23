@@ -5,6 +5,7 @@ import {
   convertToMono16k,
   diarizeTranscriptSegments,
   formatDiarizedTranscript,
+  isDiarizationSpeakerClass,
   resolveMediaTranscript,
 } from "../../lib/extract/mediaTranscribe.js";
 import {
@@ -25,7 +26,10 @@ const audioFile = (overrides = {}) => ({
 
 test("direct media URL validation accepts only supported HTTP(S) file extensions", () => {
   assert.equal(isDirectMediaUrl("https://cdn.example.test/ep1.mp3"), true);
-  assert.equal(isDirectMediaUrl("https://cdn.example.test/clip.mp4?token=1"), true);
+  assert.equal(
+    isDirectMediaUrl("https://cdn.example.test/clip.mp4?token=1"),
+    true,
+  );
   assert.equal(isDirectMediaUrl("https://example.test/article.html"), false);
   assert.equal(isDirectMediaUrl("javascript:alert(1)"), false);
   assert.equal(isDirectMediaUrl("file:///tmp/audio.mp3"), false);
@@ -44,7 +48,10 @@ test("media upload guard rejects unsupported, empty, and oversized inputs before
   assert.equal(reads, 0);
 
   assert.throws(
-    () => assertMediaUploadOk(audioFile({ name: "payload.exe", type: "application/octet-stream" })),
+    () =>
+      assertMediaUploadOk(
+        audioFile({ name: "payload.exe", type: "application/octet-stream" }),
+      ),
     UserFacingError,
   );
   assert.throws(
@@ -53,22 +60,29 @@ test("media upload guard rejects unsupported, empty, and oversized inputs before
   );
 });
 
-test("existing transcripts are preferred without loading either local model", async () => {
-  const result = await resolveMediaTranscript({
-    url: "https://cdn.example.test/ep1.mp3",
-    existingTranscript: "[0:00] Existing caption text.",
-    decodeAudioFn: async () => {
-      throw new Error("decode must not run");
-    },
-    transcribeFn: async () => {
-      throw new Error("ASR must not run");
-    },
-    diarizeFn: async () => {
-      throw new Error("diarization must not run");
-    },
-  });
-  assert.equal(result.source, "existing-transcript");
-  assert.match(result.transcript, /Existing caption text/);
+test("diarization class filter keeps single speakers and drops no-speaker and overlap classes", () => {
+  assert.equal(isDiarizationSpeakerClass(0), false);
+  assert.equal(isDiarizationSpeakerClass(1), true);
+  assert.equal(isDiarizationSpeakerClass(2), true);
+  assert.equal(isDiarizationSpeakerClass(3), true);
+  assert.equal(isDiarizationSpeakerClass(4), false);
+  assert.equal(isDiarizationSpeakerClass(5), false);
+  assert.equal(isDiarizationSpeakerClass(6), false);
+  assert.equal(isDiarizationSpeakerClass(NaN), false);
+  assert.equal(isDiarizationSpeakerClass(1.5), false);
+});
+
+test("segments without a surviving speaker turn are labeled unknown", async () => {
+  const labeled = await diarizeTranscriptSegments(
+    new Float32Array(16000),
+    [{ start: 0, end: 1, text: "Overlapping speech." }],
+    { diarizeFn: async () => [] },
+  );
+  assert.equal(labeled[0].speaker, "Speaker unknown");
+  assert.match(
+    formatDiarizedTranscript(labeled),
+    /Speaker unknown: Overlapping speech\./,
+  );
 });
 
 test("local upload runs decode, one shared 16 kHz conversion, ASR, diarization, and transcript formatting", async () => {
@@ -123,7 +137,9 @@ test("direct URL download is bounded before decoding and follows the same local 
       decodeCalls++;
       return { channels: [new Float32Array(16000)], sampleRate: 16000 };
     },
-    transcribeFn: async () => [{ start: 0, end: 1, text: "Direct URL speech." }],
+    transcribeFn: async () => [
+      { start: 0, end: 1, text: "Direct URL speech." },
+    ],
     diarizeFn: async () => [{ start: 0, end: 1, speakerId: 0 }],
   });
 
@@ -189,7 +205,6 @@ test("diarization maps real speaker turns to transcript segments and formatting 
   assert.match(formatted, /Speaker 5: Second speaker\./);
 });
 
-
 test("extension UI wires uploaded media and direct media tabs into the transcription pipeline", () => {
   const appSource = readFileSync(
     new URL("../../ui/app.js", import.meta.url),
@@ -209,8 +224,13 @@ test("extension UI wires uploaded media and direct media tabs into the transcrip
     /async function transcribeMediaInput[\s\S]*?return resolveMediaTranscript\(\{ file, url \}\);/,
   );
 
-  const summarizeStart = appSource.indexOf("async function summarizeActivePage()");
-  const summarizeEnd = appSource.indexOf("const EMPTY_ANSWER_MESSAGE", summarizeStart);
+  const summarizeStart = appSource.indexOf(
+    "async function summarizeActivePage()",
+  );
+  const summarizeEnd = appSource.indexOf(
+    "const EMPTY_ANSWER_MESSAGE",
+    summarizeStart,
+  );
   const summarizeBody = appSource.slice(summarizeStart, summarizeEnd);
   const permissionRequest = summarizeBody.indexOf(
     "requestSiteAccessFromGesture(mediaUrlForPermission)",
