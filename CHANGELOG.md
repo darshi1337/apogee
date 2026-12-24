@@ -97,6 +97,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump the github-actions group with 3 updates (#871) ([7933bd7](https://github.com/darshi1337/apogee/commit/7933bd7b46dcb482990034725cc35056db717f00))
 - Bump actions/upload-pages-artifact (#874) ([5cfed29](https://github.com/darshi1337/apogee/commit/5cfed298927379abe4ce75dab3985ba25584fc7c))
 - Strip echoed content fences from stored summaries and previews (#885) ([b7db797](https://github.com/darshi1337/apogee/commit/b7db79790d7e61361eea6c92fd0a3d0cf5c55eac))
+- Wrap chip buttons into grid at narrow side-panel widths (#887) ([410ce45](https://github.com/darshi1337/apogee/commit/410ce453eb9f3e80dd46925bfc32168a94213de8))
 
 ### Changed
 
