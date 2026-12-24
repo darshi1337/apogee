@@ -83,9 +83,13 @@ The table below compares Apogee with common cloud-based AI extensions and the di
 
 - **YouTube and Bilibili Videos**: Interactive timestamped timelines. Click key moments to jump straight to them in the video.
 
+- **Podcast and RSS/Atom Feeds**: Summarize podcast episodes and feed items from RSS or Atom feeds. Apogee prefers a published transcript when the feed provides one and falls back to the show notes.
+
+- **Video Slides and Social Videos**: See keyframe slides paired with transcript windows on supported video pages. Timestamps seek the player. Apogee handles tweet videos, broadcasts, and Loom shares separately.
+
 - **Social Threads**: Apogee parses Bluesky, Reddit, Hacker News, Mastodon, Lemmy, Discourse, and other discussion sites into structured Markdown. It keeps author, score, and reply order.
 
-- **Local documents and text**: Pick or drag PDF, DOCX, TXT, Markdown, JSON, or HTML files into the popup, or paste text directly.
+- **Local documents and text**: Pick or drag files into the popup, or paste text directly. Supported types include PDF, DOCX, TXT, Markdown, JSON, HTML, and audio or video files. Apogee transcribes audio and video files on your device with speaker labels.
 
 - **Ask Q&A with Smart Retrieval**: Apogee matches passages locally. You can ask about long documents without losing context.
 

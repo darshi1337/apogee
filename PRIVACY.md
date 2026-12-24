@@ -26,6 +26,10 @@ Apogee makes only a small set of outbound network requests:
 
 - **Direct Media URL Transcription**: When you explicitly summarize a supported direct audio/video file URL (for example, an MP3 or MP4), Apogee fetches that file from the URL in the extension page. If the current tab grant does not cover the media host, Apogee requests a one-site runtime grant for that hostname before downloading. The request uses `GET`, omits cookies (`credentials: "omit"`), disables cache, rejects redirects, and stops at the 100 MB file limit. Audio decoding, transcription, and speaker diarization run locally in the browser; the original media bytes are not sent to a transcription service. Only the resulting transcript is passed to the selected summarization engine, which follows the existing local/remote generation consent rules. Local transcription is limited to 10 minutes.
 
+- **Podcast and Feed Transcripts**: Apogee fetches the feed XML when you summarize an RSS or Atom feed or a podcast episode page. It also fetches any published transcript files (JSON, WebVTT, SRT, or plain text) from the feed host and the transcript hosts. Requests use `GET` with cookies omitted. If no published transcript exists, Apogee falls back to the show notes or to local media transcription.
+
+- **Social Video Media Download**: On tweet, broadcast, and Loom pages, Apogee downloads the media URL when you choose the media source. It then transcribes the media locally like a direct media file. The same runtime host grant and generation consent rules apply.
+
 - **Bilibili Subtitles**: On a Bilibili page, the extractor fetches video subtitle metadata from the Bilibili API (`api.bilibili.com`). It fetches the subtitle track itself from the `hdslb.com` CDN. Both requests omit session cookies (`credentials: "omit"`).
 
   The metadata request carries only the video's public IDs—not page text or cookies. Subtitle content downloads from `hdslb.com` also leave out session cookies (`credentials: "omit"`). Videos without public subtitles fall back to a description-only summary.

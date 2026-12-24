@@ -45,7 +45,7 @@ Chosen name: **Apogee – Local AI Page Summarizer** (33 characters, under the 4
 
 ### Description
 
-Get the main points from a web page, a YouTube or Bilibili transcript, a PDF or DOCX file, or text you paste. Ask follow-up questions about the source when you need more detail.
+Get the main points from a web page, a podcast or RSS feed, or a YouTube or Bilibili transcript. You can also use a PDF, DOCX, audio, or video file, or paste text. Ask follow-up questions about the source when you need more detail.
 
 By default, Apogee generates summaries and answers on your device. In-browser generation needs no API key. To use an optional remote provider, opt in separately and supply your own API key.
 
@@ -66,6 +66,8 @@ PRIVACY
   - For YouTube videos, Apogee fetches the caption track of the viewed video (youtube.com / googlevideo.com). It also calls the community SponsorBlock API to skip sponsor parts. Only a k-anonymity hash prefix goes out. Opt out under Settings, then Privacy to disable the SponsorBlock lookup.
 
   - For Bilibili videos, Apogee fetches subtitle metadata from api.bilibili.com and the track from hdslb.com. Both requests omit cookies and send only public video IDs.
+  - For podcast and RSS or Atom feeds, the extension fetches the feed URL.
+  - For tweet, broadcast, and Loom pages, it also fetches page metadata and media URLs.
 
   - For Bluesky posts, the public AT Protocol thread endpoint (public.api.bsky.app).
 
@@ -92,6 +94,9 @@ WHAT IT DOES
 - On Chrome and Edge, keep Apogee open in the side panel while reading, scrolling, or taking notes.
 
 - Summarize YouTube and Bilibili videos from their transcript, with a "Key moments" timeline. Each link jumps the video to that moment.
+- Summarize podcast episodes and RSS or Atom feeds with the same transcript-first preference.
+- Transcribe local audio and video files on your device with speaker labels where they are detectable.
+- See keyframe slides with transcript windows for video pages that expose them.
 
 - Ask questions about the page or given content. Apogee reads the whole source with on-device retrieval, not just the first few thousand chars. Answers can come from deep inside a long article, PDF, or transcript.
 
@@ -189,7 +194,7 @@ Apogee ships no broad static fallback rule. The rule changes nothing else. It bl
 
 **Host permission justification** (`http://127.0.0.1/*`, `http://localhost/*`, `https://huggingface.co/*`, `https://*.huggingface.co/*`, `https://*.hf.co/*`, `https://openrouter.ai/*`, `https://opencode.ai/*`) Loopback host permissions link Apogee to the user's own local Ollama and llama.cpp servers. The Hugging Face origins let extension pages download model weight files. The OpenRouter and OpenCode origins are the fixed optional catalog and generation endpoints. These are the same fixed origins as the extension-pages CSP `connect-src`, not broad web access. Catalog consent, generation consent, and Firefox optional data permissions remain separate requirements. Firefox requests `authenticationInfo`, `websiteContent`, `browsingActivity`, and `personalCommunications` from the generation consent gesture. Apogee reads page text when the user requests processing.
 
-**Optional host permission justification** (`*://*/*`, `*://*.bilibili.com/*`, `*://*.hdslb.com/*`, `*://*.youtube.com/*`, `*://*.googlevideo.com/*`, `*://*.bsky.app/*`, `https://sponsor.ajay.app/*`) The manifest states these as `optional_host_permissions` in `manifest.json`; none is granted at install. `*://*/*` only lets Apogee ask at runtime after the temporary `activeTab` grant is gone. That happens when the persistent side panel stays open across a tab change, or when the user summarizes selected tabs, which read tabs other than the active one. The side panel requests only the site's own origin (`*://hostname/*`). A direct audio/video file URL may also need a one-site grant for its media hostname so the extension page can download the file; that request is made only when the user explicitly summarizes that direct media URL and the current tab grant is insufficient. A selected-tab summary cannot scope individual origins before reading the highlighted tabs, and Chrome drops the click gesture once the listener awaits, so it asks once for `*://*/*` first. Both requests run from the user's click and are never preemptive: the popup path keeps using `activeTab` without a prompt.
+**Optional host permission justification** (`*://*/*`, `*://*.bilibili.com/*`, `*://*.hdslb.com/*`, `*://*.youtube.com/*`, `*://*.googlevideo.com/*`, `*://*.bsky.app/*`, `https://sponsor.ajay.app/*`) The manifest states these as `optional_host_permissions` in `manifest.json`; none is granted at install. `*://*/*` only lets Apogee ask at runtime after the temporary `activeTab` grant is gone. That happens when the persistent side panel stays open across a tab change, or when the user summarizes selected tabs, which read tabs other than the active one. The side panel requests only the site's own origin (`*://hostname/*`). Feeds, social video media hosts, and direct media file URLs may need a one-site grant for their hostnames. The extension page downloads files after this grant. We make that request only when the user explicitly summarizes the URL and the current tab grant is insufficient. A selected-tab summary cannot scope individual origins before reading the highlighted tabs, and Chrome drops the click gesture once the listener awaits, so it asks once for `*://*/*` first. Both requests run from the user's click and are never preemptive: the popup path keeps using `activeTab` without a prompt.
 
 When the user summarizes a Bilibili or YouTube video, Apogee checks granted permissions. It asks the user on demand before it fetches subtitles from the Bilibili API (`api.bilibili.com` / `hdslb.com`) or the video caption track from YouTube endpoints through the page content script (`youtube.com` / `googlevideo.com`). It fetches SponsorBlock timestamps (`sponsor.ajay.app`, opt out under Settings, then Privacy to turn the lookup off fully). When the user summarizes a Bluesky post, Apogee fetches the thread from the public AT Protocol endpoint at `https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread`. It carries only the public `at://` URI, with DOM fallback when offline. Apogee reads page text only when the user requests processing.
 
