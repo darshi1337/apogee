@@ -21,6 +21,7 @@ import {
   getModelForSettings,
 } from "../lib/engines/providers.js";
 import { MAX_FINALIZE_TEXT_CHARS } from "../lib/extract/fileLimits.js";
+import { stripEchoedFences } from "../lib/util/markdown.js";
 import { isRemoteProvider } from "../lib/engines/remoteModels.js";
 import { broadcastToStream } from "../lib/util/streamBroadcast.js";
 import { activeStreams, registerStreamJob } from "./streams.js";
@@ -316,6 +317,10 @@ export async function finalizeSummaryJob(
       `${text.slice(0, MAX_FINALIZE_TEXT_CHARS).trim()}\n\n` +
       `[...summary truncated to the first ${MAX_FINALIZE_TEXT_CHARS} characters...]`;
   }
+  // Small models sometimes echo the input fences into their answer. Strip
+  // them here so every downstream consumer (past summaries, export) sees
+  // clean text instead of relying on each display path to clean again.
+  if (typeof text === "string") text = stripEchoedFences(text);
   const {
     cacheKey,
     promptsCacheKey,

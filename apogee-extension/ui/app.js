@@ -136,6 +136,7 @@ import {
   setMarkdownHtml,
   resolveNavigableHttpUrl,
   cleanModelOutput,
+  stripEchoedFences,
 } from "../lib/util/markdown.js";
 import {
   linkifyTimestamps,
@@ -1388,7 +1389,9 @@ function setSuggestedQuestionsLoading() {
 const PAST_SUMMARIES_SHOWN = 8;
 
 function firstLineOf(text) {
-  const lines = (text || "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  const lines = stripEchoedFences(text || "")
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== "");
   const line =
     lines.find((l) => !/^#{1,6}\s+/.test(l.trim())) || lines[0] || "";
   return line
