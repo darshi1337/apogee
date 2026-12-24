@@ -119,6 +119,10 @@ import {
   isDirectMediaUrl,
 } from "../lib/extract/fileLimits.js";
 import {
+  pairKeyframesWithTranscript,
+  resolveSocialVideoDownloadTranscribe,
+} from "../lib/extract/mediaEmbeds.js";
+import {
   activateSelectionCapture,
   MIN_SELECTION_LENGTH,
 } from "../lib/extract/selection.js";
@@ -1609,6 +1613,196 @@ function showSummarizingContext() {
   setSummaryCopyButtonsVisible(false);
   updateTimeSavedBadge(null, null);
   setTokensPerSecBadge(tokensPerSecBadgeSummary, null);
+  renderVideoSlides([]);
+}
+
+let selectedRunSource = "auto";
+
+function ensureRunSourceToggle(pageData) {
+  if (!homeView) return;
+  let container = document.getElementById("runSourceToggle");
+  const hasMedia =
+    Boolean(pageData?.requiresDownloadAndTranscribe) ||
+    (Array.isArray(pageData?.mediaCandidates) &&
+      pageData.mediaCandidates.length > 0);
+  if (!hasMedia) {
+    if (container) container.classList.add("hidden");
+    selectedRunSource = "auto";
+    return;
+  }
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "runSourceToggle";
+    container.setAttribute("data-testid", "run-source-toggle");
+    container.style.cssText =
+      "display:flex;gap:6px;align-items:center;margin:8px 0;font-size:12px;";
+    const label = document.createElement("span");
+    label.textContent = "Source:";
+    const pageBtn = document.createElement("button");
+    pageBtn.type = "button";
+    pageBtn.textContent = "Page";
+    pageBtn.dataset.runSource = "page";
+    const mediaBtn = document.createElement("button");
+    mediaBtn.type = "button";
+    mediaBtn.textContent = "Media";
+    mediaBtn.dataset.runSource = "media";
+    for (const btn of [pageBtn, mediaBtn]) {
+      btn.addEventListener("click", () => {
+        selectedRunSource = btn.dataset.runSource;
+        for (const b of [pageBtn, mediaBtn]) {
+          b.setAttribute(
+            "aria-pressed",
+            String(b.dataset.runSource === selectedRunSource),
+          );
+        }
+      });
+    }
+    container.append(label, pageBtn, mediaBtn);
+    homeView.appendChild(container);
+  }
+  if (selectedRunSource === "auto") {
+    selectedRunSource = pageData?.requiresDownloadAndTranscribe
+      ? "media"
+      : "page";
+  }
+  container.classList.remove("hidden");
+  for (const btn of container.querySelectorAll("button[data-run-source]")) {
+    btn.setAttribute(
+      "aria-pressed",
+      String(btn.dataset.runSource === selectedRunSource),
+    );
+  }
+}
+
+async function seekActiveTabMedia(seconds) {
+  if (typeof chrome === "undefined" || !chrome.scripting?.executeScript) return;
+  try {
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true,
+    });
+    if (!tab?.id) return;
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (t) => {
+        const media = document.querySelector("video, audio");
+        if (media) {
+          media.currentTime = t;
+        }
+      },
+      args: [seconds],
+    });
+  } catch {
+    // Best-effort seek.
+  }
+}
+
+function renderVideoSlides(slides) {
+  if (!summaryCard) return;
+  let strip = document.getElementById("videoSlidesStrip");
+  if (!Array.isArray(slides) || slides.length === 0) {
+    if (strip) {
+      strip.innerHTML = "";
+      strip.classList.add("hidden");
+    }
+    return;
+  }
+  if (!strip) {
+    strip = document.createElement("div");
+    strip.id = "videoSlidesStrip";
+    strip.setAttribute("data-testid", "video-slides");
+    strip.style.cssText =
+      "display:flex;gap:8px;overflow-x:auto;padding:6px 0;margin-bottom:8px;";
+    summaryCard.insertBefore(strip, summaryText);
+  }
+  strip.innerHTML = "";
+  strip.classList.remove("hidden");
+  for (const slide of slides) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("data-seek-seconds", String(slide.seekSeconds));
+    btn.style.cssText =
+      "display:flex;flex-direction:column;align-items:flex-start;min-width:110px;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:11px;";
+    if (slide.imageDataUrl) {
+      const img = document.createElement("img");
+      img.src = slide.imageDataUrl;
+      img.alt = slide.timestampLabel;
+      img.style.cssText =
+        "width:100px;height:56px;object-fit:cover;border-radius:4px;margin-bottom:4px;";
+      btn.appendChild(img);
+    }
+    const tsSpan = document.createElement("span");
+    tsSpan.textContent = slide.timestampLabel;
+    btn.appendChild(tsSpan);
+    btn.addEventListener("click", () => {
+      seekActiveTabMedia(slide.seekSeconds);
+    });
+    strip.appendChild(btn);
+  }
+}
+
+async function extractVideoKeyframes(mediaUrl, maxFrames = 4) {
+  if (typeof document === "undefined" || !mediaUrl) return [];
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.preload = "metadata";
+    video.crossOrigin = "anonymous";
+    const cleanup = () => {
+      video.removeAttribute("src");
+      video.load?.();
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve([]);
+    }, 3000);
+    video.onerror = () => {
+      clearTimeout(timer);
+      cleanup();
+      resolve([]);
+    };
+    video.onloadedmetadata = async () => {
+      clearTimeout(timer);
+      const duration = Number(video.duration);
+      if (!Number.isFinite(duration) || duration <= 0) {
+        cleanup();
+        resolve([]);
+        return;
+      }
+      const frames = [];
+      const canvas = document.createElement("canvas");
+      canvas.width = 160;
+      canvas.height = 90;
+      const ctx = canvas.getContext?.("2d");
+      if (!ctx) {
+        cleanup();
+        resolve([]);
+        return;
+      }
+      const step = duration / (maxFrames + 1);
+      for (let i = 1; i <= maxFrames; i++) {
+        const ts = Math.round(step * i);
+        await new Promise((res) => {
+          video.onseeked = () => {
+            try {
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              frames.push({
+                timestamp: ts,
+                imageDataUrl: canvas.toDataURL("image/jpeg", 0.6),
+              });
+            } catch {
+              // Tainted canvas or unsupported frame draw.
+            }
+            res();
+          };
+          video.currentTime = ts;
+        });
+      }
+      cleanup();
+      resolve(frames);
+    };
+    video.src = mediaUrl;
+  });
 }
 
 function setBadgeLabel(el, label) {
@@ -2311,9 +2505,61 @@ async function summarizeActivePage() {
       renderError(summaryText, COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
       return;
     }
+    ensureRunSourceToggle(pageData);
+    const wantsMediaRun =
+      pageData.type === "media" ||
+      (pageData.requiresDownloadAndTranscribe &&
+        selectedRunSource !== "page") ||
+      (selectedRunSource === "media" &&
+        Array.isArray(pageData.mediaCandidates) &&
+        pageData.mediaCandidates.length > 0);
+
     if (pageData.type === "media") {
       const mediaResult = await transcribeMediaInput({ url: pageData.url });
-      pageData.content = mediaResult.transcript;
+      const keyframes = await extractVideoKeyframes(pageData.url);
+      const paired = pairKeyframesWithTranscript(
+        keyframes,
+        mediaResult.segments || [],
+      );
+      renderVideoSlides(paired.slides);
+      pageData.content = paired.markdown
+        ? `${mediaResult.transcript}\n\n${paired.markdown}`
+        : mediaResult.transcript;
+    } else if (wantsMediaRun && pageData.requiresDownloadAndTranscribe) {
+      const socialResult = await resolveSocialVideoDownloadTranscribe(
+        pageData.socialVideo
+          ? { ...pageData.socialVideo, mediaUrl: pageData.mediaUrl }
+          : pageData.url,
+        {
+          downloadAndTranscribeFn: async (mediaUrl) => {
+            const res = await transcribeMediaInput({ url: mediaUrl });
+            const keyframes = await extractVideoKeyframes(mediaUrl);
+            const paired = pairKeyframesWithTranscript(
+              keyframes,
+              res.segments || [],
+            );
+            renderVideoSlides(paired.slides);
+            return paired.markdown
+              ? `${res.transcript}\n\n${paired.markdown}`
+              : res.transcript;
+          },
+        },
+      );
+      if (socialResult?.transcript) {
+        pageData.content = socialResult.transcript;
+      }
+    } else if (wantsMediaRun && pageData.mediaCandidates?.length > 0) {
+      const targetUrl = pageData.mediaCandidates[0].src;
+      const mediaResult = await transcribeMediaInput({ url: targetUrl });
+      const keyframes = await extractVideoKeyframes(targetUrl);
+      const paired = pairKeyframesWithTranscript(
+        keyframes,
+        mediaResult.segments || [],
+      );
+      renderVideoSlides(paired.slides);
+      pageData.content = paired.markdown
+        ? `${mediaResult.transcript}\n\n${paired.markdown}`
+        : mediaResult.transcript;
     }
     if (!pageData.isPdf && !pageData.content) {
       renderError(summaryText, NOTHING_TO_SUMMARIZE_ERROR_MSG);

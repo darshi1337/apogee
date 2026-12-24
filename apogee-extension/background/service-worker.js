@@ -941,6 +941,9 @@ export async function runBackgroundSummarize(
       if (!pageData) {
         throw new UserFacingError(COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
       }
+      if (pageData.requiresDownloadAndTranscribe) {
+        throw new UserFacingError(MEDIA_TAB_PANEL_GUIDANCE_MSG);
+      }
       if (!pageData.isPdf && !pageData.content) {
         throw new UserFacingError(NOTHING_TO_SUMMARIZE_ERROR_MSG);
       }
@@ -1196,6 +1199,9 @@ export async function runExtractOnly(tab) {
     pageData = await extractFromActiveTab(targetTab);
     if (!pageData) {
       throw new UserFacingError(COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
+    }
+    if (pageData.requiresDownloadAndTranscribe) {
+      throw new UserFacingError(MEDIA_TAB_PANEL_GUIDANCE_MSG);
     }
     if (!pageData.isPdf && !pageData.content) {
       throw new UserFacingError(NOTHING_TO_SUMMARIZE_ERROR_MSG);
@@ -2719,6 +2725,9 @@ export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
         let pageData = remote
           ? await awaitRemoteStep(extractFromActiveTab(tab), signal)
           : await extractFromActiveTab(tab);
+        // Social video pages need the panel's run-source choice and
+        // permission gesture, so they stay out of multi-tab extraction.
+        if (pageData?.requiresDownloadAndTranscribe) continue;
         if (pageData?.isPdf) {
           pageData.content = remote
             ? await awaitRemoteStep(extractPdfContent(tab), signal)
