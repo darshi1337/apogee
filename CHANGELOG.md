@@ -98,6 +98,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump actions/upload-pages-artifact (#874) ([5cfed29](https://github.com/darshi1337/apogee/commit/5cfed298927379abe4ce75dab3985ba25584fc7c))
 - Strip echoed content fences from stored summaries and previews (#885) ([b7db797](https://github.com/darshi1337/apogee/commit/b7db79790d7e61361eea6c92fd0a3d0cf5c55eac))
 - Wrap chip buttons into grid at narrow side-panel widths (#887) ([410ce45](https://github.com/darshi1337/apogee/commit/410ce453eb9f3e80dd46925bfc32168a94213de8))
+- Force 2x2 chip grid in side panel (#889) ([83370f3](https://github.com/darshi1337/apogee/commit/83370f3386bccc614af5130663b6c4fae688a54d))
 
 ### Changed
 
