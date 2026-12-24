@@ -2508,7 +2508,8 @@ async function summarizeActivePage() {
     ensureRunSourceToggle(pageData);
     const wantsMediaRun =
       pageData.type === "media" ||
-      (pageData.requiresDownloadAndTranscribe && selectedRunSource !== "page") ||
+      (pageData.requiresDownloadAndTranscribe &&
+        selectedRunSource !== "page") ||
       (selectedRunSource === "media" &&
         Array.isArray(pageData.mediaCandidates) &&
         pageData.mediaCandidates.length > 0);
