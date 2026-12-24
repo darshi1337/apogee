@@ -45,7 +45,7 @@ Chosen name: **Apogee – Local AI Page Summarizer** (33 characters, under the 4
 
 ### Description
 
-Get the main points from a web page, a podcast or RSS feed, or a YouTube or Bilibili transcript. You can also use a PDF, DOCX, audio, or video file, or paste text. Ask follow-up questions about the source when you need more detail.
+Get the main points from a web page, a podcast or RSS feed, or a YouTube or Bilibili transcript. You can also summarize documents and media files, or paste text. Ask follow-up questions about the source when you need more detail.
 
 By default, Apogee generates summaries and answers on your device. In-browser generation needs no API key. To use an optional remote provider, opt in separately and supply your own API key.
 
@@ -89,7 +89,7 @@ WHAT IT DOES
 
 - Summarize web pages such as articles, blog posts, docs, long threads.
 
-- Summarize local PDF and DOCX files, TXT, Markdown, JSON, or HTML files, or paste text from an offline app.
+- Summarize documents and text files on your device, or paste text from an offline app.
 
 - On Chrome and Edge, keep Apogee open in the side panel while reading, scrolling, or taking notes.
 
