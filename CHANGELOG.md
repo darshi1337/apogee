@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.1](https://github.com/darshi1337/apogee/compare/v0.2.5...v0.3.1) (2026-12-24)
+
+
 ### Added
 
 - Add shared remote client and opt-in setup (stage A) (#606) ([bde073d](https://github.com/darshi1337/apogee/commit/bde073da029f68ff97ea81eb2fef64133b6169f4))
@@ -18,6 +21,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Add post-save review prompt (#820) ([e9a5d0d](https://github.com/darshi1337/apogee/commit/e9a5d0d43cffaf8a7114cda7c37b5c9d511c9e54))
 - Cache downloaded direct media with TTL and size cap (#868) ([874a4e7](https://github.com/darshi1337/apogee/commit/874a4e75a96ed3a197cdec9bcce0122c30a13bf2))
 - Summaries expire after 30 days and identical content reuses saved summaries (#862) (#872) ([bcb752e](https://github.com/darshi1337/apogee/commit/bcb752e396f300e4e0ebcde8c7f2a30412f7723f))
+- Add podcast and RSS/Atom feed extraction with transcript preference (#439) ([01b30d4](https://github.com/darshi1337/apogee/commit/01b30d4049063bf631f496e1365f7eee307bf49e))
+- Add local audio/video transcription with speaker diarization and fail-closed limits (#440) ([de87a61](https://github.com/darshi1337/apogee/commit/de87a61be7c083314fdb06b413623ef37fd3184b))
+- Add video slides, embedded media detection, and social video handling (#441) ([adec23a](https://github.com/darshi1337/apogee/commit/adec23a6665dbf74ffebd1bab63e6d6cbf40a8ee))
 
 ### Fixed
 
@@ -93,6 +99,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump reviewdog/action-actionlint (#867) ([dd0a6a0](https://github.com/darshi1337/apogee/commit/dd0a6a0e7c3e41ddd0305a6677ee9557244ecbfb))
 - Bump the github-actions group with 3 updates (#871) ([7933bd7](https://github.com/darshi1337/apogee/commit/7933bd7b46dcb482990034725cc35056db717f00))
 - Bump actions/upload-pages-artifact (#874) ([5cfed29](https://github.com/darshi1337/apogee/commit/5cfed298927379abe4ce75dab3985ba25584fc7c))
+- Strip echoed content fences from stored summaries and previews (#885) ([b7db797](https://github.com/darshi1337/apogee/commit/b7db79790d7e61361eea6c92fd0a3d0cf5c55eac))
+- Wrap chip buttons into grid at narrow side-panel widths (#887) ([410ce45](https://github.com/darshi1337/apogee/commit/410ce453eb9f3e80dd46925bfc32168a94213de8))
+- Force 2x2 chip grid in side panel (#889) ([83370f3](https://github.com/darshi1337/apogee/commit/83370f3386bccc614af5130663b6c4fae688a54d))
+- UI polish — solid hover background and shorter disclosure text (#891) ([ac92e63](https://github.com/darshi1337/apogee/commit/ac92e631732306f0ee9691e00c3588d4248eb13d))
 
 ### Changed
 

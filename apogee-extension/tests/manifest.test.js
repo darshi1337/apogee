@@ -344,13 +344,16 @@ test("manifest declares no unscoped static declarativeNetRequest fallback rules 
 test("declared network egress matches the documented allow-list (#180)", () => {
   // Every external host below is documented in PRIVACY.md ("Outbound Network
   // Connection Details") and README/STORE-LISTING permission justifications.
-  // This test fails closed: adding a new egress host requires updating the
-  // docs and this list together, so an undisclosed call like the former
-  // api.github.com fetch cannot slip back in.
-  // Bracketed IPv6 literals are not valid CSP host sources and browsers
-  // ignore them with a console warning; loopback stays on IPv4 and localhost.
+  // This test fails closed: adding a new destination requires updating the
+  // docs and this list together. HTTP(S) scheme sources are reserved for
+  // user-selected direct media URLs and remain gated by runtime host grants.
+  // Dynamic direct-media URLs require scheme sources because the hostname is
+  // only known after the user chooses a URL. Cross-origin requests are still
+  // gated by runtime host permissions. Loopback stays on IPv4 and localhost.
   const documentedConnectSrc = new Set([
     "'self'",
+    "http:",
+    "https:",
     "http://127.0.0.1:*",
     "http://localhost:*",
     "https://huggingface.co",
@@ -377,7 +380,7 @@ test("declared network egress matches the documented allow-list (#180)", () => {
   assert.deepStrictEqual(
     new Set(declared),
     documentedConnectSrc,
-    "connect-src must exactly match the documented egress allow-list",
+    "connect-src must match documented destinations and gated HTTP(S) media schemes",
   );
 
   assert.deepStrictEqual(
@@ -574,6 +577,8 @@ test("Firefox CSP and optional data permissions cover separately consented remot
     new Set(connect.replace(/^connect-src\s+/, "").split(/\s+/)),
     new Set([
       "'self'",
+      "http:",
+      "https:",
       "http://127.0.0.1:*",
       "http://localhost:*",
       "https://huggingface.co",
@@ -586,7 +591,7 @@ test("Firefox CSP and optional data permissions cover separately consented remot
       "https://openrouter.ai",
       "https://opencode.ai",
     ]),
-    "Firefox connect-src must exactly match its documented egress allow-list",
+    "Firefox connect-src must include the same gated HTTP(S) media schemes",
   );
   assert.deepStrictEqual(
     manifest.browser_specific_settings.gecko.data_collection_permissions,

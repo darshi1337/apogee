@@ -8,6 +8,8 @@ import {
   assertUploadSizeOk,
   readTextHead,
   UPLOAD_MIME_TYPES,
+  MEDIA_MIME_TYPES,
+  uploadExtension,
 } from "../../lib/extract/fileLimits.js";
 import { toUserMessage } from "../../lib/util/userError.js";
 import { t } from "../../lib/util/i18n.js";
@@ -65,6 +67,13 @@ function uploadHarness({ summarize } = {}) {
     assertUploadOk,
     assertUploadSizeOk,
     readTextHead,
+    MEDIA_MIME_TYPES,
+    uploadExtension,
+    transcribeMediaInput: async () => {
+      throw new Error(
+        "Media transcription is not part of this text-upload harness.",
+      );
+    },
     toUserMessage,
     t,
     renderError: (target, message) => {
@@ -108,7 +117,11 @@ test("file picker accept list matches the upload type gate (#472)", () => {
     .map((entry) => entry.trim())
     .filter(Boolean)
     .sort();
-  assert.deepEqual(pickerExtensions, Object.keys(UPLOAD_MIME_TYPES).sort());
+  const uploadGateExtensions = [
+    ...Object.keys(UPLOAD_MIME_TYPES),
+    ...Object.keys(MEDIA_MIME_TYPES),
+  ].sort();
+  assert.deepEqual(pickerExtensions, uploadGateExtensions);
 });
 
 for (const method of ["change", "drop"]) {
