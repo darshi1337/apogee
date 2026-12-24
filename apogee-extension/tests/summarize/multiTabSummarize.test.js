@@ -131,6 +131,30 @@ test("summarizeMultiTab skips direct media tabs without extracting them", async 
   assert.ok(errorNotes.length >= 1);
 });
 
+test("summarizeMultiTab skips social video tabs", async () => {
+  notifications.length = 0;
+  chrome.scripting = {
+    executeScript: async () => [
+      { result: chrome.runtime.getManifest().version },
+    ],
+  };
+  chrome.tabs.sendMessage = async () => ({
+    title: "Tweet",
+    url: "https://x.com/alice/status/99999",
+    content: "Tweet text",
+    type: "social-video",
+    requiresDownloadAndTranscribe: true,
+  });
+  const result = await summarizeMultiTab([
+    { id: 75, url: "https://x.com/alice/status/99999", title: "Tweet" },
+  ]);
+  assert.strictEqual(result, null);
+  const errorNotes = notifications.filter((n) =>
+    String(n.id).includes("multitab-error"),
+  );
+  assert.ok(errorNotes.length >= 1);
+});
+
 test("summarizeMultiTab short-circuits when tabs yield no usable content (#468)", async () => {
   notifications.length = 0;
   chrome.scripting = {

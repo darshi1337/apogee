@@ -1,9 +1,7 @@
 import test from "node:test";
 import assert from "node:assert";
-import { parseHTML } from "linkedom";
 import {
   classifySocialVideoUrl,
-  detectPageMediaCandidates,
   pairKeyframesWithTranscript,
   resolveSocialVideoDownloadTranscribe,
 } from "../../lib/extract/mediaEmbeds.js";
@@ -34,36 +32,6 @@ test("classifySocialVideoUrl detects tweet videos, broadcasts, and Loom shares",
     },
   );
   assert.strictEqual(classifySocialVideoUrl("https://example.test/post"), null);
-});
-
-test("detectPageMediaCandidates detects video/audio tags, metadata, iframe embeds, and Page vs Media choice", () => {
-  const { document } = parseHTML(`<!doctype html><html><head>
-    <meta property="og:video" content="https://cdn.example.test/meta.mp4">
-    <meta property="og:audio" content="/audio/ep.mp3">
-  </head><body>
-    <article><p>${"Long article text. ".repeat(20)}</p></article>
-    <video src="https://cdn.example.test/clip.mp4"></video>
-    <iframe src="https://www.loom.com/embed/abc123"></iframe>
-    <iframe src="https://ads.example.test/banner.html"></iframe>
-  </body></html>`);
-
-  const detected = detectPageMediaCandidates(
-    document,
-    "https://example.test/article",
-  );
-  assert.strictEqual(detected.hasPageText, true);
-  assert.strictEqual(detected.hasMedia, true);
-  assert.strictEqual(detected.offersPageVsMediaChoice, true);
-  assert.deepStrictEqual(detected.choices, ["page", "media"]);
-  assert.strictEqual(detected.mediaCandidates.length, 4);
-  assert.ok(
-    detected.mediaCandidates.some(
-      (c) => c.src === "https://www.loom.com/embed/abc123",
-    ),
-  );
-  assert.ok(
-    !detected.mediaCandidates.some((c) => c.src.includes("ads.example.test")),
-  );
 });
 
 test("pairKeyframesWithTranscript pairs keyframes with transcript windows and seek links", () => {

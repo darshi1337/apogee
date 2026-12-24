@@ -91,6 +91,26 @@ test("runExtractOnly guides direct media tabs to the panel", async () => {
   );
 });
 
+test("runExtractOnly guides social video tabs to the panel", async () => {
+  const original = chrome.tabs.sendMessage;
+  chrome.tabs.sendMessage = async () => ({
+    title: "Loom",
+    url: TAB.url,
+    content: "Loom text",
+    type: "social-video",
+    requiresDownloadAndTranscribe: true,
+  });
+  try {
+    await rejectsUserFacing(
+      () => runExtractOnly(TAB),
+      MEDIA_TAB_PANEL_GUIDANCE_MSG,
+      "social video tab",
+    );
+  } finally {
+    chrome.tabs.sendMessage = original;
+  }
+});
+
 test("runExtractOnly throws UserFacingError when active tab yields no page data (#414)", async () => {
   const original = chrome.tabs.sendMessage;
   chrome.tabs.sendMessage = async () => null;
