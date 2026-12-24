@@ -35,6 +35,7 @@ import {
   isFocusKeywordSupportedType,
   createKeywordPageTracker,
 } from "./focusKeyword.js";
+import { pageKey, isRouteChange } from "./routeChange.js";
 import {
   syncCappedInputMaxLengths,
   updateCappedInputCount,
@@ -236,6 +237,11 @@ if (typeof chrome.tabs?.onUpdated === "function") {
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     if (tabId !== activeTabId || !changeInfo.url) return;
     clearKeywordOnPageChange(tabId, changeInfo.url);
+    if (isSidePanelSurface && isRouteChange(activePageUrl, changeInfo.url)) {
+      activePageUrl = changeInfo.url;
+      currentPageData = null;
+      refreshSidePanelForActiveTab();
+    }
   });
 }
 
@@ -523,6 +529,7 @@ const askStartGate = createJobStartGate();
 let settingsEntryView = "homeView";
 
 let activeTabId = null;
+let activePageUrl = null;
 
 // Bumps on every side-panel tab restore so an in-flight restore for a
 // previous tab stands down instead of painting stale content.
@@ -2231,7 +2238,10 @@ async function summarizeActivePage() {
   // "Current" means the panel is showing this job's tab. The restore epoch
   // cannot be used here: leaving and returning to the same tab bumps it, and
   // the job must be allowed to finish on the tab it belongs to.
-  const isCurrent = () => tab?.id != null && tab.id === activeTabId;
+  const isCurrent = () =>
+    tab?.id != null &&
+    tab.id === activeTabId &&
+    pageKey(tab.url) === pageKey(activePageUrl);
   try {
     if (activeSummarizeStreamId) {
       cancelStream(activeSummarizeStreamId);
@@ -2813,6 +2823,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       const stale = () => epoch !== tabViewEpoch;
       activeTabId = tab?.id;
       await ensureTabUrl(tab);
+      if (stale()) return;
+      activePageUrl = tab?.url;
       // Same reasoning as the tab-switch and navigation resets above, for
       // a fresh open on another page: the panel document survives, the
       // input still holds the old keyword, and neither listener runs.
@@ -3171,7 +3183,10 @@ async function summarizeCustomContent(title, content, url = "") {
   let tab = null;
   // Same rule as summarizeActivePage: the job belongs to its tab, not to a
   // one-shot restore epoch.
-  const isCurrent = () => tab?.id != null && tab.id === activeTabId;
+  const isCurrent = () =>
+    tab?.id != null &&
+    tab.id === activeTabId &&
+    pageKey(tab.url) === pageKey(activePageUrl);
   try {
     if (activeSummarizeStreamId) {
       cancelStream(activeSummarizeStreamId);
