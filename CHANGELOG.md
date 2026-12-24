@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Summaries expire after 30 days and identical content reuses saved summaries (#862) (#872) ([bcb752e](https://github.com/darshi1337/apogee/commit/bcb752e396f300e4e0ebcde8c7f2a30412f7723f))
 - Add podcast and RSS/Atom feed extraction with transcript preference (#439) ([01b30d4](https://github.com/darshi1337/apogee/commit/01b30d4049063bf631f496e1365f7eee307bf49e))
 - Add local audio/video transcription with speaker diarization and fail-closed limits (#440) ([de87a61](https://github.com/darshi1337/apogee/commit/de87a61be7c083314fdb06b413623ef37fd3184b))
+- Add video slides, embedded media detection, and social video handling (#441) ([adec23a](https://github.com/darshi1337/apogee/commit/adec23a6665dbf74ffebd1bab63e6d6cbf40a8ee))
 
 ### Fixed
 
