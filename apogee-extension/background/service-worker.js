@@ -1,3 +1,9 @@
+import { attachTranscriptionPort } from "./transcriptionWorker.js";
+
+import {
+  getTranscriptionSettings,
+  saveTranscriptionSettings,
+} from "./transcriptionSettings.js";
 import { summarizeText } from "../lib/summarize/ollamaSummarize.js";
 import { resolveEffectiveLanguage } from "../lib/language/detectLanguage.js";
 import { streamInTargetLanguage } from "../lib/language/languageOutput.js";
@@ -1710,6 +1716,16 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onConnect?.addListener) {
       return;
     }
 
+    if (port.name === "cloud-transcription") {
+      if (!extensionPage) {
+        safeDisconnect(port);
+        return;
+      }
+
+      attachTranscriptionPort(port);
+      return;
+    }
+
     if (disconnectIfUnknownPort(port)) return;
     const popupPort = port;
 
@@ -1796,6 +1812,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender?.id !== chrome.runtime.id) return false;
 
   const remoteSetupAction = new Set([
+    "transcription-settings-get",
+    "transcription-settings-save",
     "remote-settings-get",
     "remote-settings-save",
     "remote-models-refresh",
@@ -2008,6 +2026,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = async () => {
     try {
       switch (message.action) {
+        case "transcription-settings-get": {
+          sendResponse(await getTranscriptionSettings());
+          break;
+        }
+        case "transcription-settings-save": {
+          sendResponse(await saveTranscriptionSettings(message.payload));
+          break;
+        }
         case "remote-settings-get": {
           sendResponse(await getRemoteSettings());
           break;

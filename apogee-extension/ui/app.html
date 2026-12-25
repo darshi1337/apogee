@@ -439,6 +439,13 @@
               </div>
             </div>
 
+            <div
+              id="transcriptionNotice"
+              class="transcription-notice hidden"
+              role="status"
+              aria-live="polite"
+            ></div>
+
             <div id="summaryText" data-i18n="summaryPlaceholder">
               Summary will appear here.
             </div>
@@ -1113,6 +1120,196 @@
             </div>
           </div>
 
+          <div id="transcriptionSettingsCard" class="settings-card">
+            <div class="card-title">
+              <span data-i18n="transcriptionSettingsTitle">
+                Media transcription
+              </span>
+            </div>
+
+            <p class="settings-hint" data-i18n="transcriptionDisclosure">
+              Transcription runs locally by default. Cloud transcription
+              requires explicit consent.
+            </p>
+
+            <div class="remote-settings">
+              <label for="transcriptionPreferredProvider">
+                Preferred transcription provider
+              </label>
+
+              <select id="transcriptionPreferredProvider">
+                <option value="local" selected>
+                  Local first (recommended)
+                </option>
+                <option value="openai">OpenAI</option>
+                <option value="groq">Groq</option>
+              </select>
+
+              <p id="transcriptionProviderNote">
+                Cloud transcription requires explicit permission before
+                uploading your media.
+              </p>
+
+              <details
+                class="remote-provider"
+                data-transcription-provider="openai"
+              >
+                <summary class="remote-provider-summary">
+                  <span class="remote-provider-name">OpenAI</span>
+                </summary>
+
+                <div class="remote-provider-body">
+                  <label class="settings-field">
+                    <span data-i18n="transcriptionApiKey">
+                      Transcription API key
+                    </span>
+                    <input
+                      type="password"
+                      autocomplete="off"
+                      data-transcription="key"
+                      disabled
+                    />
+                  </label>
+
+                  <p class="remote-meta" data-transcription="key-status"></p>
+
+                  <div class="remote-actions">
+                    <button
+                      type="button"
+                      class="remote-btn"
+                      data-transcription="save-key"
+                      data-i18n="transcriptionSaveKey"
+                      disabled
+                    >
+                      Save API key
+                    </button>
+
+                    <button
+                      type="button"
+                      class="remote-btn remote-danger"
+                      data-transcription="clear-key"
+                      data-i18n="transcriptionClearKey"
+                      disabled
+                    >
+                      Clear API key
+                    </button>
+                  </div>
+
+                  <div class="remote-actions">
+                    <button
+                      type="button"
+                      class="remote-btn"
+                      data-transcription="grant"
+                      data-i18n="transcriptionGrantConsent"
+                      disabled
+                    >
+                      Allow cloud transcription
+                    </button>
+
+                    <button
+                      type="button"
+                      class="remote-btn remote-danger"
+                      data-transcription="revoke"
+                      data-i18n="transcriptionRevokeConsent"
+                      disabled
+                    >
+                      Revoke consent
+                    </button>
+                  </div>
+
+                  <p
+                    class="remote-meta"
+                    data-transcription="status"
+                    role="status"
+                    aria-live="polite"
+                    data-i18n="transcriptionSettingsLoading"
+                  >
+                    Loading transcription settings...
+                  </p>
+                </div>
+              </details>
+
+              <details
+                class="remote-provider"
+                data-transcription-provider="groq"
+              >
+                <summary class="remote-provider-summary">
+                  <span class="remote-provider-name">Groq</span>
+                </summary>
+
+                <div class="remote-provider-body">
+                  <label class="settings-field">
+                    <span data-i18n="transcriptionApiKey">
+                      Transcription API key
+                    </span>
+                    <input
+                      type="password"
+                      autocomplete="off"
+                      data-transcription="key"
+                      disabled
+                    />
+                  </label>
+
+                  <p class="remote-meta" data-transcription="key-status"></p>
+
+                  <div class="remote-actions">
+                    <button
+                      type="button"
+                      class="remote-btn"
+                      data-transcription="save-key"
+                      data-i18n="transcriptionSaveKey"
+                      disabled
+                    >
+                      Save API key
+                    </button>
+
+                    <button
+                      type="button"
+                      class="remote-btn remote-danger"
+                      data-transcription="clear-key"
+                      data-i18n="transcriptionClearKey"
+                      disabled
+                    >
+                      Clear API key
+                    </button>
+                  </div>
+
+                  <div class="remote-actions">
+                    <button
+                      type="button"
+                      class="remote-btn"
+                      data-transcription="grant"
+                      data-i18n="transcriptionGrantConsent"
+                      disabled
+                    >
+                      Allow cloud transcription
+                    </button>
+
+                    <button
+                      type="button"
+                      class="remote-btn remote-danger"
+                      data-transcription="revoke"
+                      data-i18n="transcriptionRevokeConsent"
+                      disabled
+                    >
+                      Revoke consent
+                    </button>
+                  </div>
+
+                  <p
+                    class="remote-meta"
+                    data-transcription="status"
+                    role="status"
+                    aria-live="polite"
+                    data-i18n="transcriptionSettingsLoading"
+                  >
+                    Loading transcription settings...
+                  </p>
+                </div>
+              </details>
+            </div>
+          </div>
+
           <div id="webllmModelsCard" class="settings-card">
             <div class="card-title">
               <span class="ico" data-ico="chip" aria-hidden="true"></span>
@@ -1621,6 +1818,40 @@
           </button>
         </div>
       </form>
+    </div>
+
+    <div
+      id="transcriptionConsentDialog"
+      class="dialog-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="transcriptionConsentTitle"
+      aria-describedby="transcriptionConsentDescription"
+    >
+      <div class="input-dialog">
+        <h2 id="transcriptionConsentTitle">Cloud transcription</h2>
+
+        <p id="transcriptionConsentDescription"></p>
+
+        <div class="input-dialog-actions">
+          <button
+            id="transcriptionConsentCancel"
+            class="dialog-cancel-btn"
+            type="button"
+            data-i18n="cancel"
+          >
+            Cancel
+          </button>
+
+          <button
+            id="transcriptionConsentAllow"
+            class="dialog-submit-btn"
+            type="button"
+          >
+            Allow upload
+          </button>
+        </div>
+      </div>
     </div>
 
     <p id="a11yAnnouncer" class="sr-only" role="status" aria-live="polite"></p>

@@ -385,6 +385,7 @@ const EXPECTED_FETCH_FILES = [
   "content/extractors/bluesky.js",
   "content/extractors/reddit.js",
   "content/extractors/youtube.js",
+  "lib/engines/cloudTranscription.js",
   "lib/engines/httpChatStream.js",
   "lib/engines/llamaCppClient.js",
   "lib/engines/ollamaClient.js",

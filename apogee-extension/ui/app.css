@@ -2936,3 +2936,80 @@ html[data-surface="side-panel"] .open-side-panel-btn {
   height: 38px;
   flex-shrink: 0;
 }
+
+/* Media transcription status */
+.transcription-notice {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.transcription-notice.hidden {
+  display: none;
+}
+
+/* Media transcription status */
+.transcription-notice {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.transcription-notice.hidden {
+  display: none;
+}
+
+/* Media transcription status */
+.transcription-notice {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.transcription-notice.hidden {
+  display: none;
+}
+
+#transcriptionPreferredProvider {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0;
+  padding: 10px 12px;
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+  font: inherit;
+  color-scheme: inherit;
+}
+
+#transcriptionProviderNote {
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+#transcriptionSettingsCard .remote-provider-summary {
+  cursor: pointer;
+}
+
+#transcriptionSettingsCard .remote-provider-summary::after {
+  content: "+";
+  margin-left: auto;
+}
+
+#transcriptionSettingsCard details[open] > .remote-provider-summary::after {
+  content: "−";
+}
