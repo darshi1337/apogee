@@ -56,5 +56,28 @@ test("extractGeneric falls back to body text when Readability can't parse a page
   assert.strictEqual(result.type, "generic");
   assert.strictEqual(result.title, "Empty Page");
   assert.strictEqual(result.url, URL);
-  assert.strictEqual(result.content, "");
+  assert.match(result.content, /STRUCTURED DOM SNAPSHOT:/);
+});
+
+
+test("extractGeneric cleans whitespace in DOM snapshot text", () => {
+  const html = `<!doctype html>
+<html>
+  <head><title>Whitespace Test</title></head>
+  <body>
+    <h1>  Hello
+       World  </h1>
+    <p>  First
+       paragraph  </p>
+    <a href="/test">  Example
+       Link  </a>
+  </body>
+</html>`;
+
+  const { extractGeneric } = loadGeneric(html);
+  const result = extractGeneric();
+
+  assert.strictEqual(result.domSnapshot.h1[0], "Hello World");
+  assert.strictEqual(result.domSnapshot.paragraphs[0], "First paragraph");
+  assert.strictEqual(result.domSnapshot.links[0].text, "Example Link");
 });
