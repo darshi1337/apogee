@@ -957,7 +957,7 @@ async function applySettingsToUI(settings) {
         opt.value = runtime;
         opt.textContent =
           runtime === "auto"
-            ? "Auto (WebGPU with WASM fallback)"
+            ? t("transcriptionRuntimeAuto")
             : runtime.toUpperCase();
         transcriptionRuntimeSelect.appendChild(opt);
       }
@@ -3721,7 +3721,7 @@ async function transcribeMediaInput({ file = null, url = "" } = {}) {
   const runtimePreference = settings.transcriptionRuntime;
   setLoadingIndicator(
     summaryText,
-    `Loading local speech models (${runtimePreference})...`,
+    t("transcriptionLoading", [runtimePreference]),
   );
   const result = await resolveMediaTranscript({
     file,
@@ -3733,8 +3733,8 @@ async function transcribeMediaInput({ file = null, url = "" } = {}) {
     ? result.runtime.toUpperCase()
     : runtimePreference.toUpperCase();
   const statusText = result?.fallbackReason
-    ? `Transcribed via ${runtimeLabel} (${result.fallbackReason})`
-    : `Transcribed via ${runtimeLabel}`;
+    ? t("transcriptionDoneFallback", [runtimeLabel, result.fallbackReason])
+    : t("transcriptionDone", [runtimeLabel]);
   if (transcriptionRuntimeStatus) {
     transcriptionRuntimeStatus.textContent = statusText;
   }
@@ -3959,14 +3959,14 @@ transcriptionModelSelect?.addEventListener("change", async () => {
   const settings = await saveSettings({
     transcriptionModel: transcriptionModelSelect.value,
   });
-  announce(`Transcription model set to ${settings.transcriptionModel}`);
+  announce(t("transcriptionModelSet", [settings.transcriptionModel]));
 });
 
 transcriptionRuntimeSelect?.addEventListener("change", async () => {
   const settings = await saveSettings({
     transcriptionRuntime: transcriptionRuntimeSelect.value,
   });
-  announce(`Transcription runtime set to ${settings.transcriptionRuntime}`);
+  announce(t("transcriptionRuntimeSet", [settings.transcriptionRuntime]));
 });
 
 translationEngineRadios.forEach((radio) => {
