@@ -27,6 +27,15 @@ const supportedUploads = [
     "report.docx",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ],
+  [
+    "slides.pptx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ],
+  [
+    "workbook.xlsx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ],
+  ["book.epub", "application/epub+zip"],
   ["notes.txt", "text/plain"],
   ["notes.md", "text/markdown"],
   ["notes.md", "text/x-markdown"],
