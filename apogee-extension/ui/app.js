@@ -44,6 +44,8 @@ import {
   PROVIDERS,
   WEBLLM_MODELS,
   TRANSFORMERS_MODELS,
+  TRANSCRIPTION_MODELS,
+  TRANSCRIPTION_RUNTIMES,
   LOCAL_MODELS,
   DEFAULT_OLLAMA_HOST,
   DEFAULT_LLAMACPP_HOST,
@@ -369,6 +371,15 @@ const llamaModelSelect = document.getElementById("llamaModelSelect");
 const llamaModelStatus = document.getElementById("llamaModelStatus");
 const webllmModelList = document.getElementById("webllmModelList");
 const transformersModelList = document.getElementById("transformersModelList");
+const transcriptionModelSelect = document.getElementById(
+  "transcriptionModelSelect",
+);
+const transcriptionRuntimeSelect = document.getElementById(
+  "transcriptionRuntimeSelect",
+);
+const transcriptionRuntimeStatus = document.getElementById(
+  "transcriptionRuntimeStatus",
+);
 const localModelList = document.getElementById("localModelList");
 const localModelStatus = document.getElementById("localModelStatus");
 const autoEngineCheckbox = document.getElementById("autoEngineCheckbox");
@@ -918,6 +929,33 @@ async function applySettingsToUI(settings) {
       }
     }
     summaryLanguageSelect.value = settings.summaryLanguage;
+  }
+
+  if (transcriptionModelSelect) {
+    if (transcriptionModelSelect.options.length === 0) {
+      for (const modelId of TRANSCRIPTION_MODELS) {
+        const opt = document.createElement("option");
+        opt.value = modelId;
+        opt.textContent = modelId.replace("onnx-community/", "");
+        transcriptionModelSelect.appendChild(opt);
+      }
+    }
+    transcriptionModelSelect.value = settings.transcriptionModel;
+  }
+
+  if (transcriptionRuntimeSelect) {
+    if (transcriptionRuntimeSelect.options.length === 0) {
+      for (const runtime of TRANSCRIPTION_RUNTIMES) {
+        const opt = document.createElement("option");
+        opt.value = runtime;
+        opt.textContent =
+          runtime === "auto"
+            ? "Auto (WebGPU with WASM fallback)"
+            : runtime.toUpperCase();
+        transcriptionRuntimeSelect.appendChild(opt);
+      }
+    }
+    transcriptionRuntimeSelect.value = settings.transcriptionRuntime;
   }
 
   const translationRadio = document.querySelector(
@@ -3663,8 +3701,30 @@ function setFileUploadError(message = "") {
 async function transcribeMediaInput({ file = null, url = "" } = {}) {
   const { resolveMediaTranscript } =
     await import("../lib/extract/mediaTranscribe.js");
-  setLoadingIndicator(summaryText, "Loading local speech models...");
-  return resolveMediaTranscript({ file, url });
+  const settings = await getSettings();
+  const modelId = settings.transcriptionModel;
+  const runtimePreference = settings.transcriptionRuntime;
+  setLoadingIndicator(
+    summaryText,
+    `Loading local speech models (${runtimePreference})...`,
+  );
+  const result = await resolveMediaTranscript({
+    file,
+    url,
+    modelId,
+    runtimePreference,
+  });
+  const runtimeLabel = result?.runtime
+    ? result.runtime.toUpperCase()
+    : runtimePreference.toUpperCase();
+  const statusText = result?.fallbackReason
+    ? `Transcribed via ${runtimeLabel} (${result.fallbackReason})`
+    : `Transcribed via ${runtimeLabel}`;
+  if (transcriptionRuntimeStatus) {
+    transcriptionRuntimeStatus.textContent = statusText;
+  }
+  setLoadingIndicator(summaryText, statusText);
+  return result;
 }
 
 async function summarizeFile(file) {
@@ -3878,6 +3938,20 @@ summaryLanguageSelect?.addEventListener("change", async () => {
     summaryLanguage: summaryLanguageSelect.value,
   });
   await updateResummarizeHint(settings);
+});
+
+transcriptionModelSelect?.addEventListener("change", async () => {
+  const settings = await saveSettings({
+    transcriptionModel: transcriptionModelSelect.value,
+  });
+  announce(`Transcription model set to ${settings.transcriptionModel}`);
+});
+
+transcriptionRuntimeSelect?.addEventListener("change", async () => {
+  const settings = await saveSettings({
+    transcriptionRuntime: transcriptionRuntimeSelect.value,
+  });
+  announce(`Transcription runtime set to ${settings.transcriptionRuntime}`);
 });
 
 translationEngineRadios.forEach((radio) => {
