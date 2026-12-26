@@ -154,6 +154,7 @@ import {
   PDF_TOO_LARGE_ERROR_MSG,
 } from "../lib/util/messages.js";
 import { initRemoteSettings } from "./remoteSettings.js";
+import { initTranscriptionSettings } from "./transcriptionSettings.js";
 import { createLlamaModelPicker } from "./llamaModelPicker.js";
 import { t, applyI18nToDom } from "../lib/util/i18n.js";
 import { safeDisconnect } from "../lib/util/streamBroadcast.js";
@@ -250,6 +251,7 @@ if (isSidePanelSurface) {
 if (typeof chrome.tabs?.onUpdated === "function") {
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     if (tabId !== activeTabId || !changeInfo.url) return;
+    activeTranscriptionController?.abort();
     activeTabUrl = changeInfo.url;
     clearKeywordOnPageChange(tabId, changeInfo.url);
     if (isSidePanelSurface && isRouteChange(activePageUrl, changeInfo.url)) {
@@ -2025,6 +2027,12 @@ resummarizeBtn?.addEventListener("click", () => summarizeActivePage());
 
 // One controller per stream slot keeps the cancel button, active stream id,
 // and the hide race in one place. A stale job cannot hide a newer job's button.
+let activeTranscriptionController = null;
+
+window.addEventListener("pagehide", () => {
+  activeTranscriptionController?.abort();
+});
+
 function createCancelControl(btn, getActiveId, setActiveId) {
   const show = (streamId) => {
     setActiveId(streamId);
@@ -2039,6 +2047,13 @@ function createCancelControl(btn, getActiveId, setActiveId) {
     modelProgress?.classList.add("hidden");
   };
   btn?.addEventListener("click", () => {
+    if (btn === cancelSummarizeBtn && activeTranscriptionController) {
+      btn.disabled = true;
+      btn.textContent = t("cancelling");
+      activeTranscriptionController.abort();
+      return;
+    }
+
     const streamId = getActiveId();
     if (!streamId) return;
     btn.disabled = true;
@@ -3045,6 +3060,16 @@ function updateConnectionUI(connected) {
 }
 
 function showOnlyView(view) {
+  if (view !== "summaryView") {
+    activeTranscriptionController?.abort();
+
+    const notice = document.getElementById("transcriptionNotice");
+    if (notice) {
+      notice.textContent = "";
+      notice.classList.add("hidden");
+    }
+  }
+
   resetRemoteQuestionsAction();
   homeView.classList.toggle("hidden", view !== "homeView");
   summaryView.classList.toggle("hidden", view !== "summaryView");
@@ -3087,6 +3112,7 @@ async function updateSummarizeShortcutHint() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  void initTranscriptionSettings();
   void initRemoteSettings({
     onChange: async (provider) => {
       const settings = await getSettings();
@@ -3151,6 +3177,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Unsummarized tabs fall through to home; summarized tabs re-render
     // their saved summary plus suggested prompts.
     async function restoreTabView(tab, settings) {
+      if (tab?.id !== activeTabId || (tab?.url && tab.url !== activePageUrl)) {
+        activeTranscriptionController?.abort();
+
+        const notice = document.getElementById("transcriptionNotice");
+        if (notice) {
+          notice.textContent = "";
+          notice.classList.add("hidden");
+        }
+      }
+
       const epoch = ++tabViewEpoch;
       const stale = () => epoch !== tabViewEpoch;
       activeTabId = tab?.id;
@@ -3509,7 +3545,12 @@ document.getElementById("askBtn")?.addEventListener("click", async () => {
   });
 });
 
-async function summarizeCustomContent(title, content, url = "") {
+async function summarizeCustomContent(
+  title,
+  content,
+  url = "",
+  transcriptionNotice = "",
+) {
   const startToken = summaryStartGate.tryStart();
   if (!startToken) return;
   let startedStreamId = null;
@@ -3535,6 +3576,13 @@ async function summarizeCustomContent(title, content, url = "") {
     content = capped.text;
     currentPageData = { type: "article", content };
     showOnlyView("summaryView");
+
+    const notice = document.getElementById("transcriptionNotice");
+
+    if (notice) {
+      notice.textContent = transcriptionNotice;
+      notice.classList.toggle("hidden", !transcriptionNotice);
+    }
     showSummarizingContext();
     setLoadingIndicator(summaryText, randomSummarizeVerb());
 
@@ -3723,32 +3771,81 @@ function setFileUploadError(message = "") {
   fileUploadError.classList.toggle("hidden", !message);
 }
 
-async function transcribeMediaInput({ file = null, url = "" } = {}) {
-  const { resolveMediaTranscript } =
-    await import("../lib/extract/mediaTranscribe.js");
+async function transcribeMediaInput({ file = null, url = "", signal } = {}) {
   const settings = await getSettings();
   const modelId = settings.transcriptionModel;
   const runtimePreference = settings.transcriptionRuntime;
-  setLoadingIndicator(
-    summaryText,
-    t("transcriptionLoading", [runtimePreference]),
-  );
-  const result = await resolveMediaTranscript({
-    file,
-    url,
-    modelId,
-    runtimePreference,
-  });
-  const runtimeLabel = result?.runtime
-    ? result.runtime.toUpperCase()
-    : runtimePreference.toUpperCase();
-  const statusText = result?.fallbackReason
-    ? t("transcriptionDoneFallback", [runtimeLabel, result.fallbackReason])
-    : t("transcriptionDone", [runtimeLabel]);
-  if (transcriptionRuntimeStatus) {
-    transcriptionRuntimeStatus.textContent = statusText;
+
+  let result;
+
+  signal?.throwIfAborted();
+
+  if (!file) {
+    const { resolveMediaTranscript } =
+      await import("../lib/extract/mediaTranscribe.js");
+
+    setLoadingIndicator(
+      summaryText,
+      t("transcriptionLoading", [runtimePreference]),
+    );
+
+    result = await resolveMediaTranscript({
+      file,
+      url,
+      modelId,
+      runtimePreference,
+    });
+  } else {
+    const { transcribeWithUserConsent } =
+      await import("./transcriptionWorkflow.js");
+
+    const selectedProvider = document.getElementById(
+      "transcriptionPreferredProvider",
+    )?.value;
+
+    const preferredProvider = ["local", "openai", "groq"].includes(
+      selectedProvider,
+    )
+      ? selectedProvider
+      : "local";
+
+    result = await transcribeWithUserConsent({
+      file,
+      url,
+      preferredProvider,
+      modelId,
+      runtimePreference,
+      signal,
+
+      onStatus(message) {
+        setLoadingIndicator(summaryText, message);
+        announce(message);
+      },
+    });
   }
-  setLoadingIndicator(summaryText, statusText);
+
+  signal?.throwIfAborted();
+
+  if (result.fallbackNotes?.length) {
+    announce(result.fallbackNotes.join(" "));
+  }
+
+  if (result?.runtime) {
+    const runtimeLabel = result.runtime.toUpperCase();
+
+    const statusText = result.fallbackReason
+      ? t("transcriptionDoneFallback", [runtimeLabel, result.fallbackReason])
+      : t("transcriptionDone", [runtimeLabel]);
+
+    if (transcriptionRuntimeStatus) {
+      transcriptionRuntimeStatus.textContent = statusText;
+    }
+
+    setLoadingIndicator(summaryText, statusText);
+  } else if (transcriptionRuntimeStatus) {
+    transcriptionRuntimeStatus.textContent = "";
+  }
+
   return result;
 }
 
@@ -3759,8 +3856,45 @@ async function extractUploadedFile(file) {
   // base64 -> decode round-trip held ~3x the file concurrently.
   const extension = uploadExtension(file.name);
   if (MEDIA_MIME_TYPES[extension]) {
-    const mediaResult = await transcribeMediaInput({ file });
-    await summarizeCustomContent(file.name, mediaResult.transcript);
+    if (activeTranscriptionController) return;
+
+    const controller = new AbortController();
+    activeTranscriptionController = controller;
+
+    showOnlyView("summaryView");
+    cancelSummarizeBtn.textContent = t("cancel");
+    cancelSummarizeBtn.disabled = false;
+    cancelSummarizeBtn.classList.remove("hidden");
+
+    let mediaResult;
+
+    try {
+      mediaResult = await transcribeMediaInput({
+        file,
+        signal: controller.signal,
+      });
+
+      controller.signal.throwIfAborted();
+    } finally {
+      if (activeTranscriptionController === controller) {
+        activeTranscriptionController = null;
+        cancelSummarizeBtn.classList.add("hidden");
+      }
+    }
+    const sourceLabels = {
+      "on-device-transcription": "Transcribed locally on your device.",
+      "cloud-transcription:openai": "Transcribed using OpenAI.",
+      "cloud-transcription:groq": "Transcribed using Groq.",
+    };
+
+    const notice = [
+      ...(mediaResult.fallbackNotes || []),
+      sourceLabels[mediaResult.source],
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    await summarizeCustomContent(file.name, mediaResult.transcript, "", notice);
     return;
   }
   assertUploadOk(file);
@@ -3922,6 +4056,11 @@ async function handleFile(file) {
       await summarizeFile(file);
     }
   } catch (err) {
+    if (err?.name === "AbortError") {
+      showOnlyView("homeView");
+      return;
+    }
+
     console.error("File read failed:", err);
     showOnlyView("homeView");
     // User-facing messages already name the problem; a raw browser or

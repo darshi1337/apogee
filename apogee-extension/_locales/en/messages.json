@@ -1084,5 +1084,50 @@
   "dismissReviewAsk": {
     "message": "Dismiss review request",
     "description": "Accessible label for the dismiss review request button"
+  },
+  "transcriptionSettingsTitle": {
+    "message": "Media transcription"
+  },
+  "transcriptionDisclosure": {
+    "message": "Transcription runs locally by default. Cloud transcription sends your media to the selected provider only with your explicit consent."
+  },
+  "transcriptionLocalFirst": {
+    "message": "Local first"
+  },
+  "transcriptionApiKey": {
+    "message": "Transcription API key"
+  },
+  "transcriptionSaveKey": {
+    "message": "Save API key"
+  },
+  "transcriptionClearKey": {
+    "message": "Clear API key"
+  },
+  "transcriptionGrantConsent": {
+    "message": "Allow cloud transcription"
+  },
+  "transcriptionRevokeConsent": {
+    "message": "Revoke consent"
+  },
+  "transcriptionKeySaved": {
+    "message": "API key saved"
+  },
+  "transcriptionKeyMissing": {
+    "message": "No API key saved"
+  },
+  "transcriptionConsentGranted": {
+    "message": "Cloud transcription allowed"
+  },
+  "transcriptionConsentMissing": {
+    "message": "Cloud transcription disabled"
+  },
+  "transcriptionPermissionDenied": {
+    "message": "Browser permission was denied."
+  },
+  "transcriptionSettingsError": {
+    "message": "Unable to update transcription settings."
+  },
+  "transcriptionSettingsLoading": {
+    "message": "Loading transcription settings..."
   }
 }

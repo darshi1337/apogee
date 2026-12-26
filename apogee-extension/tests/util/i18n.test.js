@@ -203,7 +203,12 @@ test("cancel control uses locale text when shown and clicked (#641)", () => {
   try {
     const createControl = runInNewContext(
       "(function (btn, getActiveId, setActiveId) {" + body + "\n})",
-      { t, cancelStream: (streamId) => cancelled.push(streamId) },
+      {
+        t,
+        cancelSummarizeBtn: button,
+        activeTranscriptionController: null,
+        cancelStream: (streamId) => cancelled.push(streamId),
+      },
     );
     const control = createControl(
       button,
