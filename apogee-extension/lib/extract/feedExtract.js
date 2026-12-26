@@ -38,11 +38,11 @@ function stripHtmlTags(html) {
   do {
     previous = text;
     text = text
-      .replace(/<script(?:\s[^>]*)?>[\s\S]*?<\/script(?:\s[^>]*)?>/gi, " ")
-      .replace(/<style(?:\s[^>]*)?>[\s\S]*?<\/style(?:\s[^>]*)?>/gi, " ")
+      .replace(/<script(?:\s[^<>]*)?>[\s\S]*?<\/script(?:\s[^<>]*)?>/gi, " ")
+      .replace(/<style(?:\s[^<>]*)?>[\s\S]*?<\/style(?:\s[^<>]*)?>/gi, " ")
       .replace(/<br\s*\/?>/gi, "\n")
       .replace(/<\/(p|div|li|h[1-6]|blockquote)\s*>/gi, "\n")
-      .replace(/<[^>]+>/g, " ");
+      .replace(/<[^<>]+>/g, " ");
   } while (text !== previous);
   return text
     .replace(/[ \t]+/g, " ")
@@ -65,7 +65,7 @@ function extractTagText(block, tagNames) {
   for (const name of tagNames) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp(
-      `<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`,
+      `<${escaped}(?:\\s[^<>]*)?>([\\s\\S]*?)<\\/${escaped}>`,
       "i",
     );
     const match = block.match(re);
@@ -77,7 +77,7 @@ function extractTagText(block, tagNames) {
 }
 
 function extractAllSelfOrOpenTags(block, tagPattern) {
-  const re = new RegExp(`<(${tagPattern})([^>]*?)(?:\\/?>)`, "gi");
+  const re = new RegExp(`<(${tagPattern})([^<>]*?)(?:\\/?>)`, "gi");
   const results = [];
   for (const match of block.matchAll(re)) {
     results.push({
@@ -168,7 +168,7 @@ export function parseFeedXml(xmlText, baseUrl = "https://example.invalid/") {
 
   const itemTag = isAtom ? "entry" : "item";
   const itemRe = new RegExp(
-    `<${itemTag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${itemTag}>`,
+    `<${itemTag}(?:\\s[^<>]*)?>([\\s\\S]*?)<\\/${itemTag}>`,
     "gi",
   );
 
@@ -372,7 +372,7 @@ function parseVttOrSrt(raw) {
     const textLines = [];
     while (i < lines.length && lines[i].trim() !== "") {
       const cleaned = stripHtmlTags(
-        lines[i].replace(/<v\s+([^>]+)>/gi, "$1: "),
+        lines[i].replace(/<v\s([^<>]+)>/gi, "$1: "),
       );
       if (cleaned) textLines.push(cleaned);
       i++;

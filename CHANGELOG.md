@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump the npm-minor-patch group in /apogee-extension with 2 updates (#900) ([a73258f](https://github.com/darshi1337/apogee/commit/a73258ffef2d70adb9bb5cde50d1ea5a995f2b30))
 - Side panel refreshes on SPA route changes (#861) (#899) ([f815fd4](https://github.com/darshi1337/apogee/commit/f815fd4a7fb19f1087183d03a23e1137357ae2c1))
 - Bump reviewdog/action-actionlint (#901) ([3228189](https://github.com/darshi1337/apogee/commit/32281898836bd7a52d0a37508ffdbb2cbcb0d4cd))
+- Prevent ReDoS in feedExtract.js regexes (#931) ([e3f9d8c](https://github.com/darshi1337/apogee/commit/e3f9d8cd1888355b214189d29c945b9a11208f85))
 
 ## [0.3.1](https://github.com/darshi1337/apogee/compare/v0.2.5...v0.3.1) (2026-12-24)
 
