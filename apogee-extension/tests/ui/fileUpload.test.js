@@ -127,11 +127,15 @@ test("file picker accept list matches the upload type gate (#472)", () => {
 for (const method of ["change", "drop"]) {
   test(`${method} rejects unsupported uploads before reading any bytes (#472)`, async () => {
     for (const [name, type] of [
-      ["image.png", "image/png"],
+      ["image.gif", "image/gif"],
+      ["image.svg", "image/svg+xml"],
       ["archive.zip", ""],
       ["fake.txt", "image/png"],
       ["fake.pdf", "image/png"],
       ["fake.docx", "image/png"],
+      ["fake.png", "application/pdf"],
+      ["fake.jpg", "text/plain"],
+      ["fake.webp", "application/zip"],
     ]) {
       const harness = uploadHarness();
       let reads = 0;

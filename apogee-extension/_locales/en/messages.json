@@ -68,6 +68,10 @@
     "message": "Upload file",
     "description": "Upload file chip button"
   },
+  "copyFileText": {
+    "message": "Copy text from file",
+    "description": "Extract and copy uploaded file text without AI summarization"
+  },
   "selectText": {
     "message": "Select text",
     "description": "Select text chip button"
@@ -260,6 +264,58 @@
   "localLlm": {
     "message": "Local LLM",
     "description": "Local model list title"
+  },
+  "transcriptionCard": {
+    "message": "Media Transcription",
+    "description": "Media transcription settings card title"
+  },
+  "transcriptionModelLabel": {
+    "message": "Speech Model",
+    "description": "Transcription model select label"
+  },
+  "transcriptionRuntimeLabel": {
+    "message": "Transcription Runtime",
+    "description": "Transcription runtime select label"
+  },
+  "transcriptionRuntimeAuto": {
+    "message": "Auto (WebGPU with WASM fallback)",
+    "description": "Auto transcription runtime option"
+  },
+  "transcriptionLoading": {
+    "message": "Loading local speech models ($RUNTIME$)...",
+    "description": "Loading indicator during transcription",
+    "placeholders": {
+      "runtime": { "content": "$1" }
+    }
+  },
+  "transcriptionDone": {
+    "message": "Transcribed via $RUNTIME$",
+    "description": "Transcription completion status",
+    "placeholders": {
+      "runtime": { "content": "$1" }
+    }
+  },
+  "transcriptionDoneFallback": {
+    "message": "Transcribed via $RUNTIME$ ($REASON$)",
+    "description": "Transcription completion status with fallback reason",
+    "placeholders": {
+      "runtime": { "content": "$1" },
+      "reason": { "content": "$2" }
+    }
+  },
+  "transcriptionModelSet": {
+    "message": "Transcription model set to $MODEL$",
+    "description": "Announcement when transcription model changes",
+    "placeholders": {
+      "model": { "content": "$1" }
+    }
+  },
+  "transcriptionRuntimeSet": {
+    "message": "Transcription runtime set to $RUNTIME$",
+    "description": "Announcement when transcription runtime changes",
+    "placeholders": {
+      "runtime": { "content": "$1" }
+    }
   },
   "llamacppCard": {
     "message": "Local LLaMA.cpp",

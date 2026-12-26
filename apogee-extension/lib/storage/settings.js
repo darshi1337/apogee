@@ -1,6 +1,8 @@
 import {
   DEFAULT_SETTINGS,
   PROVIDERS,
+  TRANSCRIPTION_MODELS,
+  TRANSCRIPTION_RUNTIMES,
   isKnownWebLLMModelId,
 } from "../constants.js";
 import { validateLlamaHost, validateOllamaHost } from "../util/ollamaHost.js";
@@ -46,6 +48,12 @@ function sanitizeSettings(settings) {
   // to the default instead of passing them through.
   if (!isKnownWebLLMModelId(clean.webllmModel)) {
     clean.webllmModel = DEFAULT_SETTINGS.webllmModel;
+  }
+  if (!TRANSCRIPTION_MODELS.includes(clean.transcriptionModel)) {
+    clean.transcriptionModel = DEFAULT_SETTINGS.transcriptionModel;
+  }
+  if (!TRANSCRIPTION_RUNTIMES.includes(clean.transcriptionRuntime)) {
+    clean.transcriptionRuntime = DEFAULT_SETTINGS.transcriptionRuntime;
   }
   try {
     clean.ollamaHost = validateOllamaHost(clean.ollamaHost);

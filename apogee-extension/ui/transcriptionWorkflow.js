@@ -8,6 +8,8 @@ export async function transcribeWithUserConsent({
   file = null,
   url = "",
   preferredProvider = "local",
+  modelId,
+  runtimePreference,
   onStatus = () => {},
   signal,
 } = {}) {
@@ -15,6 +17,8 @@ export async function transcribeWithUserConsent({
     file,
     url,
     preferredProvider,
+    modelId,
+    runtimePreference,
     signal,
     onStatus,
 

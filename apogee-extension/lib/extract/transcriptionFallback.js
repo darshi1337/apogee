@@ -10,6 +10,8 @@ export async function resolveTranscriptionWithFallback({
   file = null,
   url = "",
   preferredProvider = "local",
+  modelId,
+  runtimePreference,
   requestConsent,
   workerTranscribe,
   onStatus = () => {},
@@ -29,7 +31,12 @@ export async function resolveTranscriptionWithFallback({
     onStatus("Attempting local transcription...");
 
     try {
-      const result = await localTranscribe({ file, url });
+      const result = await localTranscribe({
+        file,
+        url,
+        modelId,
+        runtimePreference,
+      });
 
       signal?.throwIfAborted();
 

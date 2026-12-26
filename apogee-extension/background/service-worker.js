@@ -870,10 +870,46 @@ function buildSelectionPageData(tab, selection) {
 
 // Shared by runBackgroundSummarize and runExtractOnly (#414): pull text from
 // a PDF tab, mapping oversized/unreadable PDFs to user-facing errors.
+async function extractPdfWithFallback(pdfBase64) {
+  const maxLength = Math.ceil((MAX_UPLOAD_FILE_BYTES * 4) / 3);
+
+  if (typeof pdfBase64 !== "string" || pdfBase64.length > maxLength) {
+    throw new UserFacingError(
+      "PDF input missing or exceeds maximum allowed size.",
+    );
+  }
+
+  if (hasOffscreenAPI) {
+    await ensureOffscreenDocument();
+
+    const response = await sendToOffscreen(
+      {
+        target: "offscreen",
+        action: "extract-pdf-ocr",
+        payload: { pdfBase64 },
+      },
+      OFFSCREEN_WORK_TIMEOUT_MS,
+    );
+
+    if (response?.error) {
+      throw new UserFacingError(response.error);
+    }
+
+    return response?.text || "";
+  }
+
+  if (typeof document !== "undefined") {
+    const { extractPdfWithOcr } = await import("../lib/extract/ocrExtract.js");
+
+    return await extractPdfWithOcr(pdfBase64);
+  }
+
+  return await extractPdfText(pdfBase64);
+}
 async function extractPdfTextOrThrow(tab) {
   let content;
   try {
-    content = await extractPdfContent(tab);
+    content = await extractPdfContent(tab, extractPdfWithFallback);
   } catch (err) {
     const msg = err?.message || String(err);
     if (msg.startsWith("PDF_TOO_LARGE:")) {
@@ -881,7 +917,7 @@ async function extractPdfTextOrThrow(tab) {
     }
     throw err;
   }
-  if (!content) {
+  if (!content?.trim()) {
     throw new UserFacingError(COULD_NOT_EXTRACT_TEXT_FROM_PDF_ERROR_MSG);
   }
   return content;
@@ -2406,19 +2442,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         case "extract-pdf": {
-          const pdfBase64 = message.payload?.pdfBase64;
-          const MAX_PDF_BASE64_LENGTH = Math.ceil(
-            (MAX_UPLOAD_FILE_BYTES * 4) / 3,
-          );
-          if (
-            typeof pdfBase64 !== "string" ||
-            pdfBase64.length > MAX_PDF_BASE64_LENGTH
-          ) {
-            throw new Error(
-              "PDF input missing or exceeds maximum allowed size.",
-            );
-          }
-          const text = await extractPdfText(pdfBase64);
+          const text = await extractPdfWithFallback(message.payload?.pdfBase64);
           sendResponse({ text });
           break;
         }
@@ -2756,8 +2780,11 @@ export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
         if (pageData?.requiresDownloadAndTranscribe) continue;
         if (pageData?.isPdf) {
           pageData.content = remote
-            ? await awaitRemoteStep(extractPdfContent(tab), signal)
-            : await extractPdfContent(tab);
+            ? await awaitRemoteStep(
+                extractPdfContent(tab, extractPdfWithFallback),
+                signal,
+              )
+            : await extractPdfContent(tab, extractPdfWithFallback);
         }
         const raw = (pageData?.content || "").trim();
         if (pageData && raw) {

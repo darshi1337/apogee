@@ -312,3 +312,40 @@ test("unconfigured provider is skipped safely", async () => {
   assert.equal(result.source, "cloud-transcription:groq");
   assert.match(result.fallbackNotes.join(" "), /OpenAI is not configured/);
 });
+
+test("local transcription receives selected model and runtime preferences", async () => {
+  const modelId = "onnx-community/whisper-tiny";
+  const runtimePreference = "webgpu";
+
+  const result = await resolveTranscriptionWithFallback({
+    file,
+    modelId,
+    runtimePreference,
+
+    localTranscribe: async (options) => {
+      assert.equal(options.file, file);
+      assert.equal(options.modelId, modelId);
+      assert.equal(options.runtimePreference, runtimePreference);
+
+      return {
+        source: "on-device-transcription",
+        transcript: "Local transcript",
+        segments: [],
+        runtime: "webgpu",
+        modelId,
+      };
+    },
+
+    requestConsent: async () => {
+      assert.fail("Cloud consent should not be requested");
+    },
+
+    workerTranscribe: async () => {
+      assert.fail("Cloud transcription should not be called");
+    },
+  });
+
+  assert.equal(result.source, "on-device-transcription");
+  assert.equal(result.runtime, "webgpu");
+  assert.equal(result.modelId, modelId);
+});

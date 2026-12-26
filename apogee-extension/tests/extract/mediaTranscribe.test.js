@@ -221,7 +221,7 @@ test("extension UI wires uploaded media and direct media tabs into the transcrip
   );
   assert.match(
     appSource,
-    /async function transcribeMediaInput[\s\S]*?return resolveMediaTranscript\(\{ file, url \}\);/,
+    /async function transcribeMediaInput[\s\S]*?resolveMediaTranscript\(/,
   );
 
   const summarizeStart = appSource.indexOf(

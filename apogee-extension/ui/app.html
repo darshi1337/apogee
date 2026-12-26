@@ -140,6 +140,10 @@
                 <span class="ico" data-ico="upload" aria-hidden="true"></span>
                 <span data-i18n="uploadFile">Upload file</span>
               </button>
+              <button id="copyFileTextBtn" class="chip-btn" type="button">
+                <span class="ico" data-ico="copy" aria-hidden="true"></span>
+                <span data-i18n="copyFileText">Copy text from file</span>
+              </button>
 
               <button
                 id="summarizeSelectionBtn"
@@ -171,7 +175,7 @@
             <input
               type="file"
               id="fileUploadInput"
-              accept=".pdf,.txt,.md,.json,.docx,.html,.mp3,.wav,.m4a,.ogg,.flac,.webm,.mp4,.mov,.mkv"
+              accept=".pdf,.txt,.md,.json,.docx,.html,.mp3,.wav,.m4a,.ogg,.flac,.webm,.mp4,.mov,.mkv,.png,.jpg,.jpeg,.webp"
               class="hidden"
             />
             <div id="fileUploadError" class="hidden"></div>
@@ -1326,6 +1330,35 @@
             </div>
 
             <div id="transformersModelList"></div>
+          </div>
+
+          <div id="transcriptionSettingsCard" class="settings-card">
+            <div class="card-title">
+              <span class="ico" data-ico="chip" aria-hidden="true"></span>
+              <span data-i18n="transcriptionCard">Media Transcription</span>
+            </div>
+
+            <label class="settings-field">
+              <span data-i18n="transcriptionModelLabel">Speech Model</span>
+              <select
+                id="transcriptionModelSelect"
+                class="settings-select"
+              ></select>
+            </label>
+
+            <label class="settings-field">
+              <span data-i18n="transcriptionRuntimeLabel"
+                >Transcription Runtime</span
+              >
+              <select
+                id="transcriptionRuntimeSelect"
+                class="settings-select"
+              ></select>
+            </label>
+            <div
+              id="transcriptionRuntimeStatus"
+              class="clear-data-status"
+            ></div>
           </div>
 
           <div id="localSettingsCard" class="settings-card hidden">

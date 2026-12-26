@@ -16,6 +16,10 @@ export const UPLOAD_MIME_TYPES = {
   ".md": ["text/markdown", "text/x-markdown", "text/plain"],
   ".json": ["application/json", "text/json", "text/plain"],
   ".html": ["text/html", "text/plain"],
+  ".png": ["image/png"],
+  ".jpg": ["image/jpeg"],
+  ".jpeg": ["image/jpeg"],
+  ".webp": ["image/webp"],
 };
 
 // Single source for the extension the kind gate and the reader branch on.
@@ -53,7 +57,7 @@ export function assertUploadTypeOk({ name = "", type = "" }) {
     return;
   }
   throw new UserFacingError(
-    "Unsupported file type. Please choose a PDF, DOCX, TXT, Markdown (.md), JSON, or HTML file.",
+    "Unsupported file type. Please choose a PDF, DOCX, TXT, Markdown (.md), JSON, HTML, PNG, JPEG, or WebP file.",
   );
 }
 
@@ -238,11 +242,13 @@ export async function readTextHead(file, maxChars = MAX_PASTED_CHARS) {
   return truncateWithNote(text, maxChars, "file");
 }
 
-export const MAX_MEDIA_FILE_BYTES = 100 * 1024 * 1024;
-export const MAX_MEDIA_FILE_MB = 100;
-// Full AudioBuffer decoding multiplies compressed file size in memory.
-// Keep the decoded PCM working set bounded for popup/side-panel contexts.
-export const MAX_MEDIA_DURATION_SECONDS = 10 * 60;
+// Chunked decoding immediately downsamples each decoded segment to 16 kHz mono
+// (~3.84 MB/min) instead of retaining a full-file multi-channel AudioBuffer,
+// allowing higher file-size and duration caps within bounded memory.
+export const MAX_MEDIA_FILE_MB = 250;
+export const MAX_MEDIA_FILE_BYTES = MAX_MEDIA_FILE_MB * 1024 * 1024;
+export const MAX_MEDIA_DURATION_SECONDS = 30 * 60;
+export const MEDIA_DECODE_CHUNK_BYTES = 4 * 1024 * 1024;
 export const TARGET_ASR_SAMPLE_RATE = 16000;
 export const MAX_MEDIA_AUDIO_SAMPLES =
   TARGET_ASR_SAMPLE_RATE * MAX_MEDIA_DURATION_SECONDS;

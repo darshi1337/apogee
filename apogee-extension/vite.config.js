@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 import { resolve } from "path";
-import { cpSync, readFileSync, writeFileSync } from "fs";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { ensureModelLibs } from "./scripts/model-libs.mjs";
 
 function copyStaticPlugin(targetBrowser) {
@@ -63,7 +63,65 @@ function copyStaticPlugin(targetBrowser) {
     },
   };
 }
+function bundleOcrAssetsPlugin(targetBrowser) {
+  return {
+    name: "bundle-ocr-assets",
+    closeBundle() {
+      const dist = resolve(__dirname, `dist/${targetBrowser}/assets/ocr`);
 
+      mkdirSync(dist, { recursive: true });
+
+      cpSync(
+        resolve(__dirname, "node_modules/tesseract.js/dist/worker.min.js"),
+        resolve(dist, "worker.min.js"),
+      );
+
+      const coreSource = resolve(__dirname, "node_modules/tesseract.js-core");
+
+      const coreDest = resolve(dist, "core");
+
+      mkdirSync(coreDest, { recursive: true });
+
+      // Bundle only the LSTM variants required by local OCR.
+      for (const variant of [
+        "tesseract-core-lstm",
+        "tesseract-core-simd-lstm",
+        "tesseract-core-relaxedsimd-lstm",
+      ]) {
+        for (const extension of [".js", ".wasm", ".wasm.js"]) {
+          cpSync(
+            resolve(coreSource, variant + extension),
+            resolve(coreDest, variant + extension),
+          );
+        }
+      }
+
+      cpSync(resolve(coreSource, "LICENSE"), resolve(coreDest, "LICENSE"));
+
+      cpSync(
+        resolve(__dirname, "node_modules/tesseract.js/LICENSE.md"),
+        resolve(dist, "TESSERACT-LICENSE.md"),
+      );
+
+      cpSync(
+        resolve(
+          __dirname,
+          "node_modules/tesseract.js/dist/worker.min.js.LICENSE.txt",
+        ),
+        resolve(dist, "worker.min.js.LICENSE.txt"),
+      );
+
+      cpSync(
+        resolve(
+          __dirname,
+          "node_modules/@tesseract.js-data/eng/4.0.0_best_int",
+        ),
+        resolve(dist, "lang"),
+        { recursive: true },
+      );
+    },
+  };
+}
 function bundleModelLibsPlugin(targetBrowser) {
   let libs = [];
   return {
@@ -147,7 +205,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       copyStaticPlugin(targetBrowser),
       bundleModelLibsPlugin(targetBrowser),
-
+      bundleOcrAssetsPlugin(targetBrowser),
       {
         name: "strip-dev-mock",
         enforce: "pre",
