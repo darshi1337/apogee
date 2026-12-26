@@ -97,7 +97,7 @@ The table below compares Apogee with common cloud-based AI extensions and the di
 
 - **Persistent Chrome Side Panel**: Keep the summary or Ask view open next to the page while you browse.
 
-- **Light and dark themes**: Change themes from the home and summary headers.
+- **System, light, and dark themes**: Follow your operating system by default, or choose a theme in Settings.
 
 - **Custom Standing Instructions**: Set your own prompt guidance such as simple explanations or technical summaries.
 
