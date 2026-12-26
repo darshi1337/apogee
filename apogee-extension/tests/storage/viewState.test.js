@@ -4,6 +4,7 @@ import assert from "node:assert";
 import {
   saveViewState,
   saveViewStateIfJobMatches,
+  saveViewStateIfSubviewMatches,
   loadViewState,
   clearAllViewStates,
   isViewStateKey,
@@ -407,6 +408,61 @@ test("saveViewStateIfJobMatches respects subview mismatch with same jobId", asyn
   );
   assert.strictEqual(mismatch, null);
   assert.strictEqual((await loadViewState(7)).summaryText, undefined);
+});
+
+test("saveViewStateIfSubviewMatches writes only when subview matches (#839)", async () => {
+  installFakeStorage({ settings: { saveHistory: true } });
+  const url = "https://example.com/article";
+
+  assert.strictEqual(
+    await saveViewStateIfSubviewMatches(7, null, { streamId: null }),
+    null,
+  );
+  assert.strictEqual(
+    await saveViewStateIfSubviewMatches(7, "", { streamId: null }),
+    null,
+  );
+
+  await saveViewState(7, {
+    view: "summaryView",
+    subview: "summarizing",
+    url,
+    jobId: "job-1",
+    streamId: "sum-stream",
+  });
+  assert.strictEqual(
+    await saveViewStateIfSubviewMatches(7, "answer", {
+      subview: "answer",
+      url,
+      streamId: null,
+      answerText: "Stale answer",
+    }),
+    null,
+  );
+  const stillSummarizing = await loadViewState(7);
+  assert.strictEqual(stillSummarizing.subview, "summarizing");
+  assert.strictEqual(stillSummarizing.streamId, "sum-stream");
+  assert.strictEqual(stillSummarizing.answerText, undefined);
+
+  await saveViewState(7, {
+    view: "summaryView",
+    subview: "answer",
+    url,
+    streamId: "ans-stream",
+    question: "What happened?",
+    answerText: "",
+  });
+  const updated = await saveViewStateIfSubviewMatches(7, "answer", {
+    subview: "answer",
+    url,
+    streamId: null,
+    question: "What happened?",
+    answerText: "Final answer",
+  });
+  assert.strictEqual(updated.view, "summaryView");
+  assert.strictEqual(updated.subview, "answer");
+  assert.strictEqual(updated.streamId, null);
+  assert.strictEqual(updated.answerText, "Final answer");
 });
 
 test("removeViewState deletes state and order entry, tolerates null", async () => {

@@ -83,6 +83,7 @@ import { formatRunMetrics } from "../lib/util/throughput.js";
 import {
   saveViewState,
   saveViewStateIfJobMatches,
+  saveViewStateIfSubviewMatches,
   loadViewState,
   clearAllViewStates,
 } from "../lib/storage/viewState.js";
@@ -2222,8 +2223,8 @@ async function clearFailedStreamState(tabId, jobId = null, subview = null) {
     }
     // Without a job id, do not clear a stream that a different subview owns.
     if (subview) {
-      const state = await loadViewState(tabId);
-      if (state?.subview !== subview) return;
+      await saveViewStateIfSubviewMatches(tabId, subview, { streamId: null });
+      return;
     }
     await saveViewState(tabId, { streamId: null });
   } catch (error) {
@@ -2798,8 +2799,7 @@ async function consumeAnswerStream(stream, { tab, question }) {
   copyAnswerBtn.classList.toggle("hidden", !started);
   announce(started ? t("answerReady") : EMPTY_ANSWER_MESSAGE);
 
-  await saveViewState(tab.id, {
-    view: "summaryView",
+  await saveViewStateIfSubviewMatches(tab.id, "answer", {
     subview: "answer",
     url: tab.url,
     streamId: null,
@@ -3295,7 +3295,9 @@ document.addEventListener("DOMContentLoaded", async () => {
               } else {
                 console.error(error);
                 if (!stale()) renderError(answerBox, toUserMessage(error));
-                await saveViewState(tab.id, { streamId: null });
+                // Only clear the answer view. A summary may have started in the
+                // same tab while this restore was failing.
+                await clearFailedStreamState(tab.id, null, "answer");
               }
             } finally {
               if (!stale()) askCancel.hide(restoringStreamId);
