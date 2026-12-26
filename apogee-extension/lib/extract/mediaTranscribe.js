@@ -749,10 +749,6 @@ async function fetchMediaBuffer(
 export async function decodeAudioChunks({
   file = null,
   url = "",
-  modelId = ASR_MODEL_ID,
-  runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
-  idleTimeoutMs = TRANSCRIPTION_IDLE_TIMEOUT_MS,
-  gpu = typeof navigator !== "undefined" ? navigator.gpu : undefined,
   maxBytes = MAX_MEDIA_FILE_BYTES,
   chunkBytes = MEDIA_DECODE_CHUNK_BYTES,
   fetchMediaBufferFn = fetchMediaBuffer,
@@ -859,10 +855,6 @@ export async function resolveMediaTranscript({
     const pcm16k = await decodeAudioChunks({
       file,
       url,
-      modelId,
-      runtimePreference,
-      idleTimeoutMs,
-      gpu,
       maxBytes,
       chunkBytes,
       fetchMediaBufferFn,
