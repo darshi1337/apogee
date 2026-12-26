@@ -34,7 +34,7 @@
   --text-secondary: #9a9aa6;
   --btn-bg: #17171d;
   --btn-border: rgba(255, 255, 255, 0.14);
-  --btn-hover-bg: rgba(255, 255, 255, 0.06);
+  --btn-hover-bg: #1f1f27;
   --btn-hover-border: rgba(255, 255, 255, 0.32);
   --btn-text: #f0f0f2;
   --input-bg: #17171d;
@@ -410,8 +410,8 @@ body {
 }
 
 .chip-btn {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: 96px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -473,6 +473,17 @@ body {
    event instead of crashing the transient popup. */
 html:not([data-surface="side-panel"]) #uploadFileBtn {
   display: none;
+}
+
+/* Side panel: four chips always in a 2x2 grid regardless of panel width.
+   flex-basis 45% forces two per row (3 x 45% > 100%). The third chip
+   starts a new row, so it drops the shared-border negative margin. */
+html[data-surface="side-panel"] .chip-btn {
+  flex: 1 1 45%;
+  min-width: 0;
+}
+html[data-surface="side-panel"] #summarizeSelectionBtn {
+  margin-left: 0;
 }
 
 .dialog-backdrop {

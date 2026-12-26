@@ -35,6 +35,7 @@ import {
   isFocusKeywordSupportedType,
   createKeywordPageTracker,
 } from "./focusKeyword.js";
+import { pageKey, isRouteChange } from "./routeChange.js";
 import {
   syncCappedInputMaxLengths,
   updateCappedInputCount,
@@ -44,6 +45,8 @@ import {
   PROVIDERS,
   WEBLLM_MODELS,
   TRANSFORMERS_MODELS,
+  TRANSCRIPTION_MODELS,
+  TRANSCRIPTION_RUNTIMES,
   LOCAL_MODELS,
   DEFAULT_OLLAMA_HOST,
   DEFAULT_LLAMACPP_HOST,
@@ -114,17 +117,29 @@ import {
   MAX_PASTED_CHARS,
   readTextHead,
   truncateWithNote,
+  uploadExtension,
+  MEDIA_MIME_TYPES,
+  isDirectMediaUrl,
 } from "../lib/extract/fileLimits.js";
+import {
+  pairKeyframesWithTranscript,
+  resolveSocialVideoDownloadTranscribe,
+} from "../lib/extract/mediaEmbeds.js";
 import {
   activateSelectionCapture,
   MIN_SELECTION_LENGTH,
 } from "../lib/extract/selection.js";
-import { ensurePermissionsOrThrow } from "../lib/util/permissions.js";
+import {
+  ensurePermissionsOrThrow,
+  requestSiteAccessFromGesture,
+  permissionBlockedMessage,
+} from "../lib/util/permissions.js";
 import {
   setLinkifyOriginFromUrl,
   setMarkdownHtml,
   resolveNavigableHttpUrl,
   cleanModelOutput,
+  stripEchoedFences,
 } from "../lib/util/markdown.js";
 import {
   linkifyTimestamps,
@@ -235,7 +250,13 @@ if (isSidePanelSurface) {
 if (typeof chrome.tabs?.onUpdated === "function") {
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     if (tabId !== activeTabId || !changeInfo.url) return;
+    activeTabUrl = changeInfo.url;
     clearKeywordOnPageChange(tabId, changeInfo.url);
+    if (isSidePanelSurface && isRouteChange(activePageUrl, changeInfo.url)) {
+      activePageUrl = changeInfo.url;
+      currentPageData = null;
+      refreshSidePanelForActiveTab();
+    }
   });
 }
 
@@ -356,6 +377,15 @@ const llamaModelSelect = document.getElementById("llamaModelSelect");
 const llamaModelStatus = document.getElementById("llamaModelStatus");
 const webllmModelList = document.getElementById("webllmModelList");
 const transformersModelList = document.getElementById("transformersModelList");
+const transcriptionModelSelect = document.getElementById(
+  "transcriptionModelSelect",
+);
+const transcriptionRuntimeSelect = document.getElementById(
+  "transcriptionRuntimeSelect",
+);
+const transcriptionRuntimeStatus = document.getElementById(
+  "transcriptionRuntimeStatus",
+);
 const localModelList = document.getElementById("localModelList");
 const localModelStatus = document.getElementById("localModelStatus");
 const autoEngineCheckbox = document.getElementById("autoEngineCheckbox");
@@ -523,6 +553,8 @@ const askStartGate = createJobStartGate();
 let settingsEntryView = "homeView";
 
 let activeTabId = null;
+let activePageUrl = null;
+let activeTabUrl = "";
 
 // Bumps on every side-panel tab restore so an in-flight restore for a
 // previous tab stands down instead of painting stale content.
@@ -904,6 +936,33 @@ async function applySettingsToUI(settings) {
       }
     }
     summaryLanguageSelect.value = settings.summaryLanguage;
+  }
+
+  if (transcriptionModelSelect) {
+    if (transcriptionModelSelect.options.length === 0) {
+      for (const modelId of TRANSCRIPTION_MODELS) {
+        const opt = document.createElement("option");
+        opt.value = modelId;
+        opt.textContent = modelId.replace("onnx-community/", "");
+        transcriptionModelSelect.appendChild(opt);
+      }
+    }
+    transcriptionModelSelect.value = settings.transcriptionModel;
+  }
+
+  if (transcriptionRuntimeSelect) {
+    if (transcriptionRuntimeSelect.options.length === 0) {
+      for (const runtime of TRANSCRIPTION_RUNTIMES) {
+        const opt = document.createElement("option");
+        opt.value = runtime;
+        opt.textContent =
+          runtime === "auto"
+            ? t("transcriptionRuntimeAuto")
+            : runtime.toUpperCase();
+        transcriptionRuntimeSelect.appendChild(opt);
+      }
+    }
+    transcriptionRuntimeSelect.value = settings.transcriptionRuntime;
   }
 
   const translationRadio = document.querySelector(
@@ -1375,7 +1434,9 @@ function setSuggestedQuestionsLoading() {
 const PAST_SUMMARIES_SHOWN = 8;
 
 function firstLineOf(text) {
-  const lines = (text || "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  const lines = stripEchoedFences(text || "")
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== "");
   const line =
     lines.find((l) => !/^#{1,6}\s+/.test(l.trim())) || lines[0] || "";
   return line
@@ -1586,6 +1647,12 @@ if (pastSummariesFilter) {
 }
 
 function showSummarizingContext() {
+  const heading = document.querySelector(
+    '[data-i18n="summarizeThisPageHeading"]',
+  );
+  if (heading) {
+    heading.textContent = t("summarizeThisPageHeading");
+  }
   // Hide the review request while a new summary is being generated.
   reviewAsk?.classList.add("hidden");
   resetRemoteQuestionsAction();
@@ -1600,6 +1667,196 @@ function showSummarizingContext() {
   setSummaryCopyButtonsVisible(false);
   updateTimeSavedBadge(null, null);
   setTokensPerSecBadge(tokensPerSecBadgeSummary, null);
+  renderVideoSlides([]);
+}
+
+let selectedRunSource = "auto";
+
+function ensureRunSourceToggle(pageData) {
+  if (!homeView) return;
+  let container = document.getElementById("runSourceToggle");
+  const hasMedia =
+    Boolean(pageData?.requiresDownloadAndTranscribe) ||
+    (Array.isArray(pageData?.mediaCandidates) &&
+      pageData.mediaCandidates.length > 0);
+  if (!hasMedia) {
+    if (container) container.classList.add("hidden");
+    selectedRunSource = "auto";
+    return;
+  }
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "runSourceToggle";
+    container.setAttribute("data-testid", "run-source-toggle");
+    container.style.cssText =
+      "display:flex;gap:6px;align-items:center;margin:8px 0;font-size:12px;";
+    const label = document.createElement("span");
+    label.textContent = "Source:";
+    const pageBtn = document.createElement("button");
+    pageBtn.type = "button";
+    pageBtn.textContent = "Page";
+    pageBtn.dataset.runSource = "page";
+    const mediaBtn = document.createElement("button");
+    mediaBtn.type = "button";
+    mediaBtn.textContent = "Media";
+    mediaBtn.dataset.runSource = "media";
+    for (const btn of [pageBtn, mediaBtn]) {
+      btn.addEventListener("click", () => {
+        selectedRunSource = btn.dataset.runSource;
+        for (const b of [pageBtn, mediaBtn]) {
+          b.setAttribute(
+            "aria-pressed",
+            String(b.dataset.runSource === selectedRunSource),
+          );
+        }
+      });
+    }
+    container.append(label, pageBtn, mediaBtn);
+    homeView.appendChild(container);
+  }
+  if (selectedRunSource === "auto") {
+    selectedRunSource = pageData?.requiresDownloadAndTranscribe
+      ? "media"
+      : "page";
+  }
+  container.classList.remove("hidden");
+  for (const btn of container.querySelectorAll("button[data-run-source]")) {
+    btn.setAttribute(
+      "aria-pressed",
+      String(btn.dataset.runSource === selectedRunSource),
+    );
+  }
+}
+
+async function seekActiveTabMedia(seconds) {
+  if (typeof chrome === "undefined" || !chrome.scripting?.executeScript) return;
+  try {
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true,
+    });
+    if (!tab?.id) return;
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (t) => {
+        const media = document.querySelector("video, audio");
+        if (media) {
+          media.currentTime = t;
+        }
+      },
+      args: [seconds],
+    });
+  } catch {
+    // Best-effort seek.
+  }
+}
+
+function renderVideoSlides(slides) {
+  if (!summaryCard) return;
+  let strip = document.getElementById("videoSlidesStrip");
+  if (!Array.isArray(slides) || slides.length === 0) {
+    if (strip) {
+      strip.innerHTML = "";
+      strip.classList.add("hidden");
+    }
+    return;
+  }
+  if (!strip) {
+    strip = document.createElement("div");
+    strip.id = "videoSlidesStrip";
+    strip.setAttribute("data-testid", "video-slides");
+    strip.style.cssText =
+      "display:flex;gap:8px;overflow-x:auto;padding:6px 0;margin-bottom:8px;";
+    summaryCard.insertBefore(strip, summaryText);
+  }
+  strip.innerHTML = "";
+  strip.classList.remove("hidden");
+  for (const slide of slides) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("data-seek-seconds", String(slide.seekSeconds));
+    btn.style.cssText =
+      "display:flex;flex-direction:column;align-items:flex-start;min-width:110px;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:11px;";
+    if (slide.imageDataUrl) {
+      const img = document.createElement("img");
+      img.src = slide.imageDataUrl;
+      img.alt = slide.timestampLabel;
+      img.style.cssText =
+        "width:100px;height:56px;object-fit:cover;border-radius:4px;margin-bottom:4px;";
+      btn.appendChild(img);
+    }
+    const tsSpan = document.createElement("span");
+    tsSpan.textContent = slide.timestampLabel;
+    btn.appendChild(tsSpan);
+    btn.addEventListener("click", () => {
+      seekActiveTabMedia(slide.seekSeconds);
+    });
+    strip.appendChild(btn);
+  }
+}
+
+async function extractVideoKeyframes(mediaUrl, maxFrames = 4) {
+  if (typeof document === "undefined" || !mediaUrl) return [];
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.preload = "metadata";
+    video.crossOrigin = "anonymous";
+    const cleanup = () => {
+      video.removeAttribute("src");
+      video.load?.();
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve([]);
+    }, 3000);
+    video.onerror = () => {
+      clearTimeout(timer);
+      cleanup();
+      resolve([]);
+    };
+    video.onloadedmetadata = async () => {
+      clearTimeout(timer);
+      const duration = Number(video.duration);
+      if (!Number.isFinite(duration) || duration <= 0) {
+        cleanup();
+        resolve([]);
+        return;
+      }
+      const frames = [];
+      const canvas = document.createElement("canvas");
+      canvas.width = 160;
+      canvas.height = 90;
+      const ctx = canvas.getContext?.("2d");
+      if (!ctx) {
+        cleanup();
+        resolve([]);
+        return;
+      }
+      const step = duration / (maxFrames + 1);
+      for (let i = 1; i <= maxFrames; i++) {
+        const ts = Math.round(step * i);
+        await new Promise((res) => {
+          video.onseeked = () => {
+            try {
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              frames.push({
+                timestamp: ts,
+                imageDataUrl: canvas.toDataURL("image/jpeg", 0.6),
+              });
+            } catch {
+              // Tainted canvas or unsupported frame draw.
+            }
+            res();
+          };
+          video.currentTime = ts;
+        });
+      }
+      cleanup();
+      resolve(frames);
+    };
+    video.src = mediaUrl;
+  });
 }
 
 function setBadgeLabel(el, label) {
@@ -1742,6 +1999,10 @@ exportJsonBtn?.addEventListener("click", async () => {
 });
 
 copyMarkdownBtn?.addEventListener("click", async () => {
+  if (currentPageData?.isExtractedFile) {
+    await copyToClipboard(currentSummaryText, copyMarkdownBtn);
+    return;
+  }
   const [tab] = await chrome.tabs.query({
     active: true,
     currentWindow: true,
@@ -2231,8 +2492,19 @@ async function summarizeActivePage() {
   // "Current" means the panel is showing this job's tab. The restore epoch
   // cannot be used here: leaving and returning to the same tab bumps it, and
   // the job must be allowed to finish on the tab it belongs to.
-  const isCurrent = () => tab?.id != null && tab.id === activeTabId;
+  const isCurrent = () =>
+    tab?.id != null &&
+    tab.id === activeTabId &&
+    pageKey(tab.url) === pageKey(activePageUrl);
   try {
+    // Optional host permissions must be requested while the Summarize click
+    // still carries user activation. Do this before the first await instead
+    // of waiting for tab/cache/settings extraction to finish.
+    const mediaUrlForPermission = activeTabUrl || currentPageData?.url || "";
+    const mediaPermissionPromise = isDirectMediaUrl(mediaUrlForPermission)
+      ? requestSiteAccessFromGesture(mediaUrlForPermission)
+      : null;
+
     if (activeSummarizeStreamId) {
       cancelStream(activeSummarizeStreamId);
     }
@@ -2247,6 +2519,20 @@ async function summarizeActivePage() {
       currentWindow: true,
     });
     await ensureTabUrl(tab);
+    if (mediaPermissionPromise) {
+      const granted = await mediaPermissionPromise;
+      if (!granted) {
+        throw new UserFacingError(
+          permissionBlockedMessage(mediaUrlForPermission),
+        );
+      }
+      if (tab.url !== mediaUrlForPermission) {
+        throw new UserFacingError(
+          "The active tab changed during the media permission request. Click Summarize again.",
+        );
+      }
+    }
+    activeTabUrl = tab.url || activeTabUrl;
     activeSummaryJob = { tabId: tab?.id, jobId };
     await saveViewState(tab.id, {
       view: "summaryView",
@@ -2279,6 +2565,62 @@ async function summarizeActivePage() {
     if (!pageData) {
       renderError(summaryText, COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
       return;
+    }
+    ensureRunSourceToggle(pageData);
+    const wantsMediaRun =
+      pageData.type === "media" ||
+      (pageData.requiresDownloadAndTranscribe &&
+        selectedRunSource !== "page") ||
+      (selectedRunSource === "media" &&
+        Array.isArray(pageData.mediaCandidates) &&
+        pageData.mediaCandidates.length > 0);
+
+    if (pageData.type === "media") {
+      const mediaResult = await transcribeMediaInput({ url: pageData.url });
+      const keyframes = await extractVideoKeyframes(pageData.url);
+      const paired = pairKeyframesWithTranscript(
+        keyframes,
+        mediaResult.segments || [],
+      );
+      renderVideoSlides(paired.slides);
+      pageData.content = paired.markdown
+        ? `${mediaResult.transcript}\n\n${paired.markdown}`
+        : mediaResult.transcript;
+    } else if (wantsMediaRun && pageData.requiresDownloadAndTranscribe) {
+      const socialResult = await resolveSocialVideoDownloadTranscribe(
+        pageData.socialVideo
+          ? { ...pageData.socialVideo, mediaUrl: pageData.mediaUrl }
+          : pageData.url,
+        {
+          downloadAndTranscribeFn: async (mediaUrl) => {
+            const res = await transcribeMediaInput({ url: mediaUrl });
+            const keyframes = await extractVideoKeyframes(mediaUrl);
+            const paired = pairKeyframesWithTranscript(
+              keyframes,
+              res.segments || [],
+            );
+            renderVideoSlides(paired.slides);
+            return paired.markdown
+              ? `${res.transcript}\n\n${paired.markdown}`
+              : res.transcript;
+          },
+        },
+      );
+      if (socialResult?.transcript) {
+        pageData.content = socialResult.transcript;
+      }
+    } else if (wantsMediaRun && pageData.mediaCandidates?.length > 0) {
+      const targetUrl = pageData.mediaCandidates[0].src;
+      const mediaResult = await transcribeMediaInput({ url: targetUrl });
+      const keyframes = await extractVideoKeyframes(targetUrl);
+      const paired = pairKeyframesWithTranscript(
+        keyframes,
+        mediaResult.segments || [],
+      );
+      renderVideoSlides(paired.slides);
+      pageData.content = paired.markdown
+        ? `${mediaResult.transcript}\n\n${paired.markdown}`
+        : mediaResult.transcript;
     }
     if (!pageData.isPdf && !pageData.content) {
       renderError(summaryText, NOTHING_TO_SUMMARIZE_ERROR_MSG);
@@ -2812,7 +3154,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       const epoch = ++tabViewEpoch;
       const stale = () => epoch !== tabViewEpoch;
       activeTabId = tab?.id;
+      activeTabUrl = tab?.url || "";
       await ensureTabUrl(tab);
+      if (stale()) return;
+      activePageUrl = tab?.url;
+      activeTabUrl = tab?.url || activeTabUrl;
       // Same reasoning as the tab-switch and navigation resets above, for
       // a fresh open on another page: the panel document survives, the
       // input still holds the old keyword, and neither listener runs.
@@ -3171,7 +3517,10 @@ async function summarizeCustomContent(title, content, url = "") {
   let tab = null;
   // Same rule as summarizeActivePage: the job belongs to its tab, not to a
   // one-shot restore epoch.
-  const isCurrent = () => tab?.id != null && tab.id === activeTabId;
+  const isCurrent = () =>
+    tab?.id != null &&
+    tab.id === activeTabId &&
+    pageKey(tab.url) === pageKey(activePageUrl);
   try {
     if (activeSummarizeStreamId) {
       cancelStream(activeSummarizeStreamId);
@@ -3374,15 +3723,51 @@ function setFileUploadError(message = "") {
   fileUploadError.classList.toggle("hidden", !message);
 }
 
-async function summarizeFile(file) {
+async function transcribeMediaInput({ file = null, url = "" } = {}) {
+  const { resolveMediaTranscript } =
+    await import("../lib/extract/mediaTranscribe.js");
+  const settings = await getSettings();
+  const modelId = settings.transcriptionModel;
+  const runtimePreference = settings.transcriptionRuntime;
+  setLoadingIndicator(
+    summaryText,
+    t("transcriptionLoading", [runtimePreference]),
+  );
+  const result = await resolveMediaTranscript({
+    file,
+    url,
+    modelId,
+    runtimePreference,
+  });
+  const runtimeLabel = result?.runtime
+    ? result.runtime.toUpperCase()
+    : runtimePreference.toUpperCase();
+  const statusText = result?.fallbackReason
+    ? t("transcriptionDoneFallback", [runtimeLabel, result.fallbackReason])
+    : t("transcriptionDone", [runtimeLabel]);
+  if (transcriptionRuntimeStatus) {
+    transcriptionRuntimeStatus.textContent = statusText;
+  }
+  setLoadingIndicator(summaryText, statusText);
+  return result;
+}
+
+async function extractUploadedFile(file) {
   // Kind and size both gate before any read, so an unsupported or oversized
   // file never enters memory (#472, #184). The PDF branch below parses
   // straight from bytes (#267): the old arrayBuffer -> binary string ->
   // base64 -> decode round-trip held ~3x the file concurrently.
-  const extension = assertUploadOk(file);
+  const extension = uploadExtension(file.name);
+  if (MEDIA_MIME_TYPES[extension]) {
+    const mediaResult = await transcribeMediaInput({ file });
+    await summarizeCustomContent(file.name, mediaResult.transcript);
+    return;
+  }
+  assertUploadOk(file);
+  const checkedExtension = extension;
   let text;
   let truncationNotice = "";
-  if (extension === ".pdf") {
+  if (checkedExtension === ".pdf") {
     let arrayBuffer = await file.arrayBuffer();
     try {
       // file.size can be missing or wrong; re-check the actual bytes.
@@ -3396,6 +3781,12 @@ async function summarizeFile(file) {
         const result = await extractPdfTextFromBytes(bytes, {
           maxChars: MAX_EXTRACTED_TEXT_CHARS,
           label: "PDF",
+          ocrPage: async (page) => {
+            const { extractScannedPdfPage } =
+              await import("../lib/extract/ocrExtract.js");
+
+            return extractScannedPdfPage(page);
+          },
         });
         text = result.text;
         if (result.truncated) {
@@ -3411,7 +3802,7 @@ async function summarizeFile(file) {
       // eslint-disable-next-line no-useless-assignment
       arrayBuffer = null;
     }
-  } else if (extension === ".docx") {
+  } else if (checkedExtension === ".docx") {
     let arrayBuffer = await file.arrayBuffer();
     try {
       assertUploadSizeOk(arrayBuffer.byteLength, "DOCX file");
@@ -3517,10 +3908,59 @@ async function summarizeFile(file) {
     throw new UserFacingError(t("fileHasNoText"));
   }
   if (truncationNotice) announce(truncationNotice);
-  await summarizeCustomContent(file.name, text.trim());
+  return text.trim();
+}
+async function summarizeFile(file) {
+  const text = await extractUploadedFile(file);
+  await summarizeCustomContent(file.name, text);
+}
+async function extractAndCopyFile(file) {
+  const content = await extractUploadedFile(file);
+
+  showOnlyView("summaryView");
+  showSummarizingContext();
+
+  summaryText.textContent = content;
+  currentSummaryText = content;
+  currentPageData = {
+    type: "article",
+    title: file.name,
+    content,
+    isExtractedFile: true,
+  };
+
+  setSummaryCopyButtonsVisible(true);
+
+  const heading = document.querySelector(
+    '[data-i18n="summarizeThisPageHeading"]',
+  );
+
+  if (heading) {
+    heading.textContent = t("textExtracted");
+  }
+
+  resummarizeBtn?.classList.add("hidden");
+  exportJsonBtn?.classList.add("hidden");
+
+  announce(t("textExtracted"));
+
+  const copied = await copyToClipboard(content, copyMarkdownBtn);
+
+  if (!copied) {
+    setTimeSavedBadgeLabel(t("pressCopyHint"));
+    announce(t("textExtractedPressCopy"));
+  }
 }
 
+let copyFileMode = false;
+
 document.getElementById("uploadFileBtn")?.addEventListener("click", () => {
+  copyFileMode = false;
+  fileUploadInput?.click();
+});
+
+document.getElementById("copyFileTextBtn")?.addEventListener("click", () => {
+  copyFileMode = true;
   fileUploadInput?.click();
 });
 
@@ -3529,7 +3969,11 @@ async function handleFile(file) {
   setFileUploadError();
 
   try {
-    await summarizeFile(file);
+    if (copyFileMode) {
+      await extractAndCopyFile(file);
+    } else {
+      await summarizeFile(file);
+    }
   } catch (err) {
     console.error("File read failed:", err);
     showOnlyView("homeView");
@@ -3537,6 +3981,7 @@ async function handleFile(file) {
     // library string never reaches the page, it gets a plain fallback.
     setFileUploadError(toUserMessage(err, t("fileReadFailed")));
   } finally {
+    copyFileMode = false;
     if (fileUploadInput) fileUploadInput.value = "";
   }
 }
@@ -3552,6 +3997,7 @@ document.getElementById("homeView")?.addEventListener("dragover", (e) => {
 document.getElementById("homeView")?.addEventListener("drop", async (e) => {
   if (!e.dataTransfer?.files?.length) return;
   e.preventDefault();
+  copyFileMode = false;
   await handleFile(e.dataTransfer.files[0]);
 });
 
@@ -3646,6 +4092,20 @@ summaryLanguageSelect?.addEventListener("change", async () => {
     summaryLanguage: summaryLanguageSelect.value,
   });
   await updateResummarizeHint(settings);
+});
+
+transcriptionModelSelect?.addEventListener("change", async () => {
+  const settings = await saveSettings({
+    transcriptionModel: transcriptionModelSelect.value,
+  });
+  announce(t("transcriptionModelSet", [settings.transcriptionModel]));
+});
+
+transcriptionRuntimeSelect?.addEventListener("change", async () => {
+  const settings = await saveSettings({
+    transcriptionRuntime: transcriptionRuntimeSelect.value,
+  });
+  announce(t("transcriptionRuntimeSet", [settings.transcriptionRuntime]));
 });
 
 translationEngineRadios.forEach((radio) => {

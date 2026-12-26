@@ -213,11 +213,22 @@ export const TRANSFORMERS_LOAD_RETRY_BASE_DELAY_MS = 1000;
 
 export const WEBLLM_DOWNLOAD_RETRY_BASE_DELAY_MS = 2000;
 
+export const DEFAULT_TRANSCRIPTION_MODEL = "onnx-community/whisper-tiny";
+export const TRANSCRIPTION_MODELS = [
+  DEFAULT_TRANSCRIPTION_MODEL,
+  "onnx-community/whisper-base",
+];
+export const DEFAULT_TRANSCRIPTION_RUNTIME = "auto";
+export const TRANSCRIPTION_RUNTIMES = ["auto", "webgpu", "wasm"];
+export const TRANSCRIPTION_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+
 export const DEFAULT_SETTINGS = {
   provider: DEFAULT_PROVIDER,
   autoEngine: false,
   webllmModel: DEFAULT_WEBLLM_MODEL,
   transformersModel: DEFAULT_TRANSFORMERS_MODEL,
+  transcriptionModel: DEFAULT_TRANSCRIPTION_MODEL,
+  transcriptionRuntime: DEFAULT_TRANSCRIPTION_RUNTIME,
   localModel: DEFAULT_LOCAL_MODEL,
   ollamaHost: DEFAULT_OLLAMA_HOST,
   // No list to pick from: the name fills in once the server answers, and

@@ -21,6 +21,7 @@ import { t } from "../lib/util/i18n.js";
 import {
   hasHostPermissions,
   requestHostPermissions,
+  siteOriginsForUrl,
 } from "../lib/util/permissions.js";
 import { disconnectIfUnknownPort } from "../lib/util/streamBroadcast.js";
 import { ensureLoopbackCorsRule } from "../lib/util/loopbackCors.js";
@@ -37,10 +38,15 @@ import { createSummarizeProgressTracker } from "../lib/summarize/progress.js";
 import { mapReduceStream } from "../lib/summarize/mapReduce.js";
 import { extractPdfText } from "../lib/extract/pdfExtract.js";
 import {
+  MAX_FEED_BYTES,
+  resolveFeedRequest,
+} from "../lib/extract/feedExtract.js";
+import {
   MAX_BILIBILI_SUBTITLE_CHARS,
   MAX_BILIBILI_SUBTITLE_SEGMENTS,
   MAX_PASTED_CHARS,
   MAX_UPLOAD_FILE_BYTES,
+  isDirectMediaUrl,
   truncateWithNote,
 } from "../lib/extract/fileLimits.js";
 import {
@@ -119,6 +125,7 @@ import {
   NOTHING_TO_SUMMARIZE_ERROR_MSG,
   COULD_NOT_EXTRACT_TEXT_FROM_PDF_ERROR_MSG,
   PDF_TOO_LARGE_ERROR_MSG,
+  MEDIA_TAB_PANEL_GUIDANCE_MSG,
 } from "../lib/util/messages.js";
 import {
   hasOffscreenAPI,
@@ -857,10 +864,46 @@ function buildSelectionPageData(tab, selection) {
 
 // Shared by runBackgroundSummarize and runExtractOnly (#414): pull text from
 // a PDF tab, mapping oversized/unreadable PDFs to user-facing errors.
+async function extractPdfWithFallback(pdfBase64) {
+  const maxLength = Math.ceil((MAX_UPLOAD_FILE_BYTES * 4) / 3);
+
+  if (typeof pdfBase64 !== "string" || pdfBase64.length > maxLength) {
+    throw new UserFacingError(
+      "PDF input missing or exceeds maximum allowed size.",
+    );
+  }
+
+  if (hasOffscreenAPI) {
+    await ensureOffscreenDocument();
+
+    const response = await sendToOffscreen(
+      {
+        target: "offscreen",
+        action: "extract-pdf-ocr",
+        payload: { pdfBase64 },
+      },
+      OFFSCREEN_WORK_TIMEOUT_MS,
+    );
+
+    if (response?.error) {
+      throw new UserFacingError(response.error);
+    }
+
+    return response?.text || "";
+  }
+
+  if (typeof document !== "undefined") {
+    const { extractPdfWithOcr } = await import("../lib/extract/ocrExtract.js");
+
+    return await extractPdfWithOcr(pdfBase64);
+  }
+
+  return await extractPdfText(pdfBase64);
+}
 async function extractPdfTextOrThrow(tab) {
   let content;
   try {
-    content = await extractPdfContent(tab);
+    content = await extractPdfContent(tab, extractPdfWithFallback);
   } catch (err) {
     const msg = err?.message || String(err);
     if (msg.startsWith("PDF_TOO_LARGE:")) {
@@ -868,7 +911,7 @@ async function extractPdfTextOrThrow(tab) {
     }
     throw err;
   }
-  if (!content) {
+  if (!content?.trim()) {
     throw new UserFacingError(COULD_NOT_EXTRACT_TEXT_FROM_PDF_ERROR_MSG);
   }
   return content;
@@ -913,6 +956,12 @@ export async function runBackgroundSummarize(
     if (isSelection) {
       pageData = buildSelectionPageData(tab, selection);
     } else {
+      // Direct media tabs carry no page text; the panel transcribes them
+      // after a click-time host grant, which background entry points cannot
+      // reproduce (no user gesture, no AudioContext in the worker).
+      if (isDirectMediaUrl(tab.url)) {
+        throw new UserFacingError(MEDIA_TAB_PANEL_GUIDANCE_MSG);
+      }
       // Reuse already-extracted content when available, so a re-summarize in
       // another format only re-runs the model (#177).
       const cached = remote
@@ -927,6 +976,9 @@ export async function runBackgroundSummarize(
       }
       if (!pageData) {
         throw new UserFacingError(COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
+      }
+      if (pageData.requiresDownloadAndTranscribe) {
+        throw new UserFacingError(MEDIA_TAB_PANEL_GUIDANCE_MSG);
       }
       if (!pageData.isPdf && !pageData.content) {
         throw new UserFacingError(NOTHING_TO_SUMMARIZE_ERROR_MSG);
@@ -1177,9 +1229,15 @@ export async function runExtractOnly(tab) {
   if (isSelection) {
     pageData = buildSelectionPageData(targetTab, selection);
   } else {
+    if (isDirectMediaUrl(targetTab.url)) {
+      throw new UserFacingError(MEDIA_TAB_PANEL_GUIDANCE_MSG);
+    }
     pageData = await extractFromActiveTab(targetTab);
     if (!pageData) {
       throw new UserFacingError(COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
+    }
+    if (pageData.requiresDownloadAndTranscribe) {
+      throw new UserFacingError(MEDIA_TAB_PANEL_GUIDANCE_MSG);
     }
     if (!pageData.isPdf && !pageData.content) {
       throw new UserFacingError(NOTHING_TO_SUMMARIZE_ERROR_MSG);
@@ -1435,6 +1493,60 @@ export async function fetchBilibiliSubtitlesWithStatus({
     return { segments, status: SKIP_LOOKUP_STATUS.EMPTY };
   }
   return { segments, status: SKIP_LOOKUP_STATUS.OK };
+}
+
+const FEED_FETCH_TIMEOUT_MS = 15000;
+
+// Text loader for feed resolution. Every fetch (feed XML and transcript
+// files) requires a host grant for that URL's own host; a denied or failed
+// load returns "" so resolution falls through to show notes. Credentials
+// stay out of feed and CDN requests.
+function createFeedTextLoader() {
+  return async (url) => {
+    const parsed = tryParseUrl(url);
+    if (
+      !parsed ||
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+    ) {
+      return "";
+    }
+    const origins = siteOriginsForUrl(url);
+    if (origins.length > 0 && !(await hasHostPermissions(origins))) {
+      return "";
+    }
+    try {
+      const res = await fetch(url, {
+        credentials: "omit",
+        signal: AbortSignal.timeout(FEED_FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) return "";
+      const text = await res.text();
+      return text.length > MAX_FEED_BYTES
+        ? text.slice(0, MAX_FEED_BYTES)
+        : text;
+    } catch {
+      return "";
+    }
+  };
+}
+
+async function resolveFeedTranscriptRequest(payload) {
+  const feedUrl = typeof payload?.feedUrl === "string" ? payload.feedUrl : "";
+  if (!feedUrl) return { status: "invalid" };
+  const result = await resolveFeedRequest(
+    {
+      feedUrl,
+      episodeTitle:
+        typeof payload?.episodeTitle === "string"
+          ? payload.episodeTitle.slice(0, 500)
+          : "",
+      episodeUrl:
+        typeof payload?.episodeUrl === "string" ? payload.episodeUrl : "",
+    },
+    { loadText: createFeedTextLoader() },
+  );
+  if (!result) return { status: "unavailable" };
+  return { status: "ok", result };
 }
 
 if (typeof chrome.notifications !== "undefined") {
@@ -1744,6 +1856,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     "sponsorblock-segments",
     "bilibili-subtitles",
     "summarize-selection",
+    "feed-resolve",
   ]);
   if (
     sender.tab &&
@@ -2303,19 +2416,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         case "extract-pdf": {
-          const pdfBase64 = message.payload?.pdfBase64;
-          const MAX_PDF_BASE64_LENGTH = Math.ceil(
-            (MAX_UPLOAD_FILE_BYTES * 4) / 3,
-          );
-          if (
-            typeof pdfBase64 !== "string" ||
-            pdfBase64.length > MAX_PDF_BASE64_LENGTH
-          ) {
-            throw new Error(
-              "PDF input missing or exceeds maximum allowed size.",
-            );
-          }
-          const text = await extractPdfText(pdfBase64);
+          const text = await extractPdfWithFallback(message.payload?.pdfBase64);
           sendResponse({ text });
           break;
         }
@@ -2333,6 +2434,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             message.payload || {},
           );
           sendResponse({ segments, status });
+          break;
+        }
+
+        case "feed-resolve": {
+          sendResponse(await resolveFeedTranscriptRequest(message.payload));
           break;
         }
 
@@ -2638,13 +2744,21 @@ export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
       if (signal?.aborted) return null;
       try {
         if (!tab?.url) continue;
+        // Media tabs have no page text to extract; the panel transcribes them.
+        if (isDirectMediaUrl(tab.url)) continue;
         let pageData = remote
           ? await awaitRemoteStep(extractFromActiveTab(tab), signal)
           : await extractFromActiveTab(tab);
+        // Social video pages need the panel's run-source choice and
+        // permission gesture, so they stay out of multi-tab extraction.
+        if (pageData?.requiresDownloadAndTranscribe) continue;
         if (pageData?.isPdf) {
           pageData.content = remote
-            ? await awaitRemoteStep(extractPdfContent(tab), signal)
-            : await extractPdfContent(tab);
+            ? await awaitRemoteStep(
+                extractPdfContent(tab, extractPdfWithFallback),
+                signal,
+              )
+            : await extractPdfContent(tab, extractPdfWithFallback);
         }
         const raw = (pageData?.content || "").trim();
         if (pageData && raw) {

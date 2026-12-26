@@ -8,6 +8,8 @@ import {
   assertUploadSizeOk,
   readTextHead,
   UPLOAD_MIME_TYPES,
+  MEDIA_MIME_TYPES,
+  uploadExtension,
 } from "../../lib/extract/fileLimits.js";
 import { toUserMessage } from "../../lib/util/userError.js";
 import { t } from "../../lib/util/i18n.js";
@@ -65,6 +67,13 @@ function uploadHarness({ summarize } = {}) {
     assertUploadOk,
     assertUploadSizeOk,
     readTextHead,
+    MEDIA_MIME_TYPES,
+    uploadExtension,
+    transcribeMediaInput: async () => {
+      throw new Error(
+        "Media transcription is not part of this text-upload harness.",
+      );
+    },
     toUserMessage,
     t,
     renderError: (target, message) => {
@@ -108,17 +117,25 @@ test("file picker accept list matches the upload type gate (#472)", () => {
     .map((entry) => entry.trim())
     .filter(Boolean)
     .sort();
-  assert.deepEqual(pickerExtensions, Object.keys(UPLOAD_MIME_TYPES).sort());
+  const uploadGateExtensions = [
+    ...Object.keys(UPLOAD_MIME_TYPES),
+    ...Object.keys(MEDIA_MIME_TYPES),
+  ].sort();
+  assert.deepEqual(pickerExtensions, uploadGateExtensions);
 });
 
 for (const method of ["change", "drop"]) {
   test(`${method} rejects unsupported uploads before reading any bytes (#472)`, async () => {
     for (const [name, type] of [
-      ["image.png", "image/png"],
+      ["image.gif", "image/gif"],
+      ["image.svg", "image/svg+xml"],
       ["archive.zip", ""],
       ["fake.txt", "image/png"],
       ["fake.pdf", "image/png"],
       ["fake.docx", "image/png"],
+      ["fake.png", "application/pdf"],
+      ["fake.jpg", "text/plain"],
+      ["fake.webp", "application/zip"],
     ]) {
       const harness = uploadHarness();
       let reads = 0;

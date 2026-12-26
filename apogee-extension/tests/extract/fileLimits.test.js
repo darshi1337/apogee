@@ -45,6 +45,10 @@ const supportedUploads = [
   ["data.json", "text/plain"],
   ["page.html", "text/html"],
   ["page.html", "text/plain"],
+  ["image.png", "image/png"],
+  ["photo.jpg", "image/jpeg"],
+  ["photo.jpeg", "image/jpeg"],
+  ["image.webp", "image/webp"],
 ];
 
 test("upload type gate accepts supported extensions and MIME types (#472)", () => {
@@ -65,8 +69,8 @@ test("upload type gate falls back to supported extensions for missing or generic
 
 test("upload type gate rejects small unsupported binaries with a friendly message (#472)", () => {
   for (const [name, type] of [
-    ["image.png", "image/png"],
-    ["photo.jpg", "image/jpeg"],
+    ["image.gif", "image/gif"],
+    ["image.svg", "image/svg+xml"],
     ["archive.zip", "application/zip"],
     ["program.exe", "application/octet-stream"],
     ["module.wasm", "application/wasm"],
@@ -88,7 +92,7 @@ test("upload type gate rejects small unsupported binaries with a friendly messag
         assert.match(err.message, /Unsupported file type/);
         assert.match(
           err.message,
-          /PDF, DOCX, TXT, Markdown \(\.md\), JSON, or HTML/,
+          /PDF, DOCX, TXT, Markdown \(\.md\), JSON, HTML, PNG, JPEG, or WebP/,
         );
         return true;
       },
@@ -99,7 +103,7 @@ test("upload type gate rejects small unsupported binaries with a friendly messag
 
 test("upload type gate rejects incompatible MIME types despite a supported extension (#472)", () => {
   for (const [name] of supportedUploads) {
-    assert.throws(() => assertUploadTypeOk({ name, type: "image/png" }));
+    assert.throws(() => assertUploadTypeOk({ name, type: "application/zip" }));
   }
   assert.throws(() =>
     assertUploadTypeOk({ name: "report.txt", type: "application/pdf" }),
@@ -116,9 +120,24 @@ test("upload gate runs kind then size and returns the extension (#472)", () => {
     assertUploadOk({ name: "notes.txt", type: "text/plain", size: 4 }),
     ".txt",
   );
+  assert.equal(
+    assertUploadOk({ name: "image.png", type: "image/png", size: 4 }),
+    ".png",
+  );
+
   assert.throws(
-    () => assertUploadOk({ name: "image.png", type: "image/png", size: 4 }),
+    () => assertUploadOk({ name: "image.gif", type: "image/gif", size: 4 }),
     /Unsupported file type/,
+  );
+
+  assert.throws(
+    () =>
+      assertUploadOk({
+        name: "image.png",
+        type: "image/png",
+        size: MAX_UPLOAD_FILE_BYTES + 1,
+      }),
+    /exceeds the 50 MB limit/,
   );
   assert.throws(
     () =>

@@ -24,6 +24,8 @@ const INJECTED_FILES = [
   "extractors/discourse.js",
   "extractors/devto.js",
   "extractors/bluesky.js",
+  "extractors/feed.js",
+  "extractors/embeddedMedia.js",
   "content.js",
 ];
 
