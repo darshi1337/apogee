@@ -27,12 +27,32 @@ function decodeXml(text) {
     .replace(/&amp;/g, "&");
 }
 
+function extractParagraphBodies(xml) {
+  const bodies = [];
+  const tagPattern = /<(\/?)w:p(?=\s|>|\/)([^>]*)>/g;
+  let depth = 0;
+  let bodyStart = 0;
+  let tag;
+  while ((tag = tagPattern.exec(xml))) {
+    const isClose = tag[1] === "/";
+    const isSelfClosing = !isClose && tag[2].trimEnd().endsWith("/");
+    if (isSelfClosing) continue;
+    if (!isClose) {
+      if (depth === 0) bodyStart = tag.index + tag[0].length;
+      depth++;
+    } else if (depth > 0) {
+      depth--;
+      if (depth === 0) {
+        bodies.push(xml.slice(bodyStart, tag.index));
+      }
+    }
+  }
+  return bodies;
+}
+
 function extractDocumentXml(xml) {
   const paragraphs = [];
-  const paragraphPattern = /<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>/g;
-  let paragraph;
-  while ((paragraph = paragraphPattern.exec(xml))) {
-    const body = paragraph[1];
+  for (const body of extractParagraphBodies(xml)) {
     const style = body.match(/<w:pStyle[^>]+w:val="([^"]+)"/i)?.[1] || "";
     let text = "";
     const tokenPattern =

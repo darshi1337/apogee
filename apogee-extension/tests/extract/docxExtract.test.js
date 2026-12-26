@@ -137,3 +137,21 @@ test("extractDocxText rejects an archive claiming too many entries (#184)", asyn
   }
   await assert.rejects(extractDocxText(bytes.buffer), /corrupt/i);
 });
+
+test("extractDocxText keeps paragraph text after a nested text box (#934)", async () => {
+  const xml = `<?xml version="1.0"?><w:document><w:body>
+    <w:p>
+      <w:r><w:t>Before. </w:t></w:r>
+      <w:r><w:pict><v:textbox><w:txbxContent>
+        <w:p><w:r><w:t>In the box.</w:t></w:r></w:p>
+      </w:txbxContent></v:textbox></w:pict></w:r>
+      <w:r><w:t> After the box.</w:t></w:r>
+    </w:p>
+    <w:p><w:r><w:t>Next paragraph.</w:t></w:r></w:p>
+  </w:body></w:document>`;
+
+  assert.equal(
+    await extractDocxText(storedDocx(xml)),
+    "Before. In the box. After the box.\n\nNext paragraph.",
+  );
+});
