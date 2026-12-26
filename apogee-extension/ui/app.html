@@ -1131,6 +1131,35 @@
             <div id="transformersModelList"></div>
           </div>
 
+          <div id="transcriptionSettingsCard" class="settings-card">
+            <div class="card-title">
+              <span class="ico" data-ico="chip" aria-hidden="true"></span>
+              <span data-i18n="transcriptionCard">Media Transcription</span>
+            </div>
+
+            <label class="settings-field">
+              <span data-i18n="transcriptionModelLabel">Speech Model</span>
+              <select
+                id="transcriptionModelSelect"
+                class="settings-select"
+              ></select>
+            </label>
+
+            <label class="settings-field">
+              <span data-i18n="transcriptionRuntimeLabel"
+                >Transcription Runtime</span
+              >
+              <select
+                id="transcriptionRuntimeSelect"
+                class="settings-select"
+              ></select>
+            </label>
+            <div
+              id="transcriptionRuntimeStatus"
+              class="clear-data-status"
+            ></div>
+          </div>
+
           <div id="localSettingsCard" class="settings-card hidden">
             <div class="card-title">
               <span class="ico" data-ico="server" aria-hidden="true"></span>

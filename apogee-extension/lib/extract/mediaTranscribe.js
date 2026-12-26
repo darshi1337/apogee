@@ -1,3 +1,9 @@
+import {
+  DEFAULT_TRANSCRIPTION_MODEL,
+  DEFAULT_TRANSCRIPTION_RUNTIME,
+  TRANSCRIPTION_IDLE_TIMEOUT_MS,
+  TRANSCRIPTION_MODELS,
+} from "../constants.js";
 import { UserFacingError } from "../util/userError.js";
 import { formatSecondsAsTimestamp } from "../summarize/timestamps.js";
 import { getTransformers } from "../engines/transformersLib.js";
@@ -13,7 +19,7 @@ import {
 } from "./fileLimits.js";
 
 export const MAX_MEDIA_TRANSCRIPT_CHARS = 500 * 1024;
-const ASR_MODEL_ID = "onnx-community/whisper-tiny";
+const ASR_MODEL_ID = DEFAULT_TRANSCRIPTION_MODEL;
 const DIARIZATION_MODEL_ID = "onnx-community/pyannote-segmentation-3.0";
 const DIARIZATION_WINDOW_SECONDS = 10;
 const DIARIZATION_OVERLAP_SECONDS = 2;
@@ -37,20 +43,142 @@ export function isDiarizationSpeakerClass(classId) {
 let asrPipelinePromise = null;
 let diarizationPromise = null;
 let mediaWasmPromise = null;
+let activeAsrRuntime = null;
+let activeAsrModelId = ASR_MODEL_ID;
+let activeRuntimePreference = DEFAULT_TRANSCRIPTION_RUNTIME;
+let lastFallbackReason = null;
+let browserCacheEnabled = false;
+let idleEvictionTimer = null;
+let idleEvictedCount = 0;
 
-async function configureMediaWasm() {
-  if (!mediaWasmPromise) {
-    mediaWasmPromise = (async () => {
-      const { env } = await getTransformers();
+export async function detectTranscriptionRuntime({
+  runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
+  gpu = typeof navigator !== "undefined" ? navigator.gpu : undefined,
+} = {}) {
+  if (runtimePreference === "wasm") {
+    return { device: "wasm", preferred: "wasm", fallbackReason: null };
+  }
+  if (typeof gpu?.requestAdapter === "function") {
+    try {
+      const adapter = await gpu.requestAdapter();
+      if (adapter) {
+        return { device: "webgpu", preferred: "webgpu", fallbackReason: null };
+      }
+      return {
+        device: "wasm",
+        preferred: "webgpu",
+        fallbackReason: "WebGPU adapter unavailable; fell back to WASM.",
+      };
+    } catch {
+      return {
+        device: "wasm",
+        preferred: "webgpu",
+        fallbackReason: "WebGPU probe failed; fell back to WASM.",
+      };
+    }
+  }
+  return {
+    device: "wasm",
+    preferred: "webgpu",
+    fallbackReason: "WebGPU unavailable; using WASM.",
+  };
+}
+
+export async function configureMediaWasm({
+  envOverride = null,
+  wasmUrlFn = ortWasmUrl,
+  wasmBinaryFn = ortWasmBinary,
+} = {}) {
+  if (envOverride || !mediaWasmPromise) {
+    const loader = (async () => {
+      const env = envOverride || (await getTransformers()).env;
+      env.useBrowserCache = true;
+      env.allowRemoteModels = true;
+      browserCacheEnabled = Boolean(env.useBrowserCache);
+      env.backends = env.backends || {};
+      env.backends.onnx = env.backends.onnx || {};
+      env.backends.onnx.wasm = env.backends.onnx.wasm || {};
       env.backends.onnx.wasm.numThreads = 1;
-      env.backends.onnx.wasm.wasmPaths = { wasm: ortWasmUrl() };
-      env.backends.onnx.wasm.wasmBinary = await ortWasmBinary();
+      env.backends.onnx.wasm.wasmPaths = { wasm: wasmUrlFn() };
+      env.backends.onnx.wasm.wasmBinary = await wasmBinaryFn();
+      return env;
     })().catch((error) => {
-      mediaWasmPromise = null;
+      if (!envOverride) {
+        mediaWasmPromise = null;
+      }
       throw error;
     });
+    if (envOverride) {
+      return loader;
+    }
+    mediaWasmPromise = loader;
   }
-  await mediaWasmPromise;
+  return mediaWasmPromise;
+}
+
+export function clearTranscriptionIdleTimer() {
+  if (idleEvictionTimer !== null) {
+    clearTimeout(idleEvictionTimer);
+    idleEvictionTimer = null;
+  }
+}
+
+export async function disposeTranscriptionPipelines({
+  reason = "manual",
+} = {}) {
+  clearTranscriptionIdleTimer();
+  const pendingAsr = asrPipelinePromise;
+  const pendingDiar = diarizationPromise;
+  asrPipelinePromise = null;
+  diarizationPromise = null;
+  activeAsrRuntime = null;
+  if (reason === "idle") {
+    idleEvictedCount += 1;
+  }
+
+  if (pendingAsr) {
+    try {
+      const asr = await pendingAsr;
+      await asr?.dispose?.();
+    } catch {
+      // Ignore disposal errors on already-failed pipelines.
+    }
+  }
+  if (pendingDiar) {
+    try {
+      const diar = await pendingDiar;
+      await diar?.model?.dispose?.();
+      await diar?.processor?.dispose?.();
+    } catch {
+      // Ignore disposal errors on already-failed models.
+    }
+  }
+}
+
+export function scheduleTranscriptionIdleEviction(
+  idleTimeoutMs = TRANSCRIPTION_IDLE_TIMEOUT_MS,
+) {
+  clearTranscriptionIdleTimer();
+  if (!Number.isFinite(idleTimeoutMs) || idleTimeoutMs <= 0) {
+    return;
+  }
+  idleEvictionTimer = setTimeout(() => {
+    idleEvictionTimer = null;
+    void disposeTranscriptionPipelines({ reason: "idle" });
+  }, idleTimeoutMs);
+  idleEvictionTimer.unref?.();
+}
+
+export function getTranscriptionDiagnostics() {
+  return {
+    activeRuntime: activeAsrRuntime,
+    modelId: activeAsrModelId,
+    runtimePreference: activeRuntimePreference,
+    fallbackReason: lastFallbackReason,
+    browserCacheEnabled,
+    idleEvictedCount,
+    loaded: Boolean(asrPipelinePromise || diarizationPromise),
+  };
 }
 
 export function convertToMono16k(channels, sourceSampleRate) {
@@ -96,17 +224,65 @@ export function convertToMono16k(channels, sourceSampleRate) {
   return mono;
 }
 
-async function loadAsrPipeline() {
+export async function loadAsrPipeline({
+  modelId = ASR_MODEL_ID,
+  runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
+  gpu = typeof navigator !== "undefined" ? navigator.gpu : undefined,
+  pipelineFactory = null,
+  configureWasmFn = configureMediaWasm,
+} = {}) {
+  clearTranscriptionIdleTimer();
+  const resolvedModelId = TRANSCRIPTION_MODELS.includes(modelId)
+    ? modelId
+    : ASR_MODEL_ID;
+  if (
+    asrPipelinePromise &&
+    (activeAsrModelId !== resolvedModelId ||
+      activeRuntimePreference !== runtimePreference)
+  ) {
+    await disposeTranscriptionPipelines({ reason: "reconfigure" });
+  }
   if (!asrPipelinePromise) {
+    activeAsrModelId = resolvedModelId;
+    activeRuntimePreference = runtimePreference;
     asrPipelinePromise = (async () => {
-      const { pipeline } = await getTransformers();
-      await configureMediaWasm();
-      return pipeline("automatic-speech-recognition", ASR_MODEL_ID, {
-        dtype: "q8",
-        device: "wasm",
+      const createPipeline =
+        pipelineFactory || (await getTransformers()).pipeline;
+      await configureWasmFn();
+      const detected = await detectTranscriptionRuntime({
+        runtimePreference,
+        gpu,
       });
+      lastFallbackReason = detected.fallbackReason;
+      if (detected.device === "webgpu") {
+        try {
+          const pipe = await createPipeline(
+            "automatic-speech-recognition",
+            resolvedModelId,
+            {
+              dtype: "q8",
+              device: "webgpu",
+            },
+          );
+          activeAsrRuntime = "webgpu";
+          return pipe;
+        } catch (err) {
+          lastFallbackReason = `WebGPU pipeline failed (${err?.message || "unknown error"}); fell back to WASM.`;
+        }
+      }
+      const wasmPipe = await createPipeline(
+        "automatic-speech-recognition",
+        resolvedModelId,
+        {
+          dtype: "q8",
+          device: "wasm",
+        },
+      );
+      activeAsrRuntime = "wasm";
+      return wasmPipe;
     })().catch((error) => {
       asrPipelinePromise = null;
+      activeAsrRuntime = null;
       throw error;
     });
   }
@@ -148,8 +324,23 @@ async function loadDiarizationModel() {
   return diarizationPromise;
 }
 
-async function transcribePcm(pcm16k) {
-  const transcriber = await loadAsrPipeline();
+export async function transcribePcm(
+  pcm16k,
+  {
+    modelId = ASR_MODEL_ID,
+    runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
+    gpu,
+    pipelineFactory = null,
+    configureWasmFn = null,
+  } = {},
+) {
+  const transcriber = await loadAsrPipeline({
+    modelId,
+    runtimePreference,
+    gpu,
+    pipelineFactory,
+    configureWasmFn,
+  });
   const result = await transcriber(pcm16k, {
     sampling_rate: TARGET_ASR_SAMPLE_RATE,
     return_timestamps: true,
@@ -409,11 +600,16 @@ async function fetchMediaBuffer(url, maxBytes = MAX_MEDIA_FILE_BYTES) {
 export async function resolveMediaTranscript({
   file = null,
   url = "",
+  modelId = ASR_MODEL_ID,
+  runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
+  idleTimeoutMs = TRANSCRIPTION_IDLE_TIMEOUT_MS,
+  gpu = typeof navigator !== "undefined" ? navigator.gpu : undefined,
   fetchMediaBufferFn = fetchMediaBuffer,
   decodeAudioFn = decodeAudio,
   transcribeFn = transcribePcm,
   diarizeFn = diarizePcm,
 } = {}) {
+  clearTranscriptionIdleTimer();
   let rawBytes;
   if (file) {
     assertMediaUploadOk(file);
@@ -431,26 +627,36 @@ export async function resolveMediaTranscript({
     throw new UserFacingError("No media file or direct media URL provided.");
   }
 
-  const decoded = await decodeAudioFn(rawBytes);
-  const pcm16k = convertToMono16k(decoded?.channels, decoded?.sampleRate);
-  const asrSegments = await transcribeFn(pcm16k, {
-    sampleRate: TARGET_ASR_SAMPLE_RATE,
-  });
-  if (!Array.isArray(asrSegments) || !asrSegments.length) {
-    throw new UserFacingError("No speech was detected in this media.");
+  try {
+    const decoded = await decodeAudioFn(rawBytes);
+    const pcm16k = convertToMono16k(decoded?.channels, decoded?.sampleRate);
+    const asrSegments = await transcribeFn(pcm16k, {
+      sampleRate: TARGET_ASR_SAMPLE_RATE,
+      modelId,
+      runtimePreference,
+      gpu,
+    });
+    if (!Array.isArray(asrSegments) || !asrSegments.length) {
+      throw new UserFacingError("No speech was detected in this media.");
+    }
+    const diarized = await diarizeTranscriptSegments(pcm16k, asrSegments, {
+      diarizeFn,
+    });
+    const transcript = formatDiarizedTranscript(diarized);
+    if (!transcript) {
+      throw new UserFacingError("No speech was detected in this media.");
+    }
+    return {
+      source: "on-device-transcription",
+      transcript,
+      segments: diarized,
+      runtime: activeAsrRuntime || "wasm",
+      modelId: activeAsrModelId,
+      fallbackReason: lastFallbackReason,
+    };
+  } finally {
+    scheduleTranscriptionIdleEviction(idleTimeoutMs);
   }
-  const diarized = await diarizeTranscriptSegments(pcm16k, asrSegments, {
-    diarizeFn,
-  });
-  const transcript = formatDiarizedTranscript(diarized);
-  if (!transcript) {
-    throw new UserFacingError("No speech was detected in this media.");
-  }
-  return {
-    source: "on-device-transcription",
-    transcript,
-    segments: diarized,
-  };
 }
 
 export function isMediaUpload(file) {
