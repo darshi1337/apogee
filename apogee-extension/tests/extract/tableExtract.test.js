@@ -231,3 +231,118 @@ test("a two-name line above a three-column table is not the header", () => {
     assert.match(text, /\n\| Date \| Desc \| Amount \|\n\| ---/, amount);
   }
 });
+
+const comma = (lines) =>
+  tableToText(lines.join("\n"), { delimiter: ",", maxChars: 5000 }).text;
+
+test("a file without a header row keeps every row as data (#916)", () => {
+  for (const lines of [
+    [
+      "2026-01-01 10:00:00,INFO,started",
+      "2026-01-01 10:00:01,WARN,slow disk",
+      "2026-01-01T10:00:02Z,INFO,retry",
+      "01/01/2026 10:00,INFO,done",
+    ],
+    ["1,Ann,30", "2,Bob,41", "3,Cy,29", "4,Di,50"],
+    ["5.1,3.5,setosa", "4.9,3,setosa", "4.7,3.2,setosa", "4.6,3.1,setosa"],
+    ["1", "2", "3", "4"],
+  ]) {
+    const text = comma(lines);
+    const columns = lines[0].split(",").length;
+    const names = Array.from({ length: columns }, (_, i) => `Column ${i + 1}`);
+    assert.deepEqual(
+      text.split("\n"),
+      [
+        `Table: 4 rows, ${columns} columns, no header row.`,
+        `| ${names.join(" | ")} |`,
+        `| ${names.map(() => "---").join(" | ")} |`,
+        ...lines.map((line) => `| ${line.split(",").join(" | ")} |`),
+      ],
+      lines[0],
+    );
+  }
+  assert.match(
+    comma(["Account,12345", "1,Ann,30", "2,Bob,41", "3,Cy,29", "4,Di,50"]),
+    /^Table: 4 rows, 3 columns, no header row\.\nAccount 12345\n\| Column 1 /,
+  );
+});
+
+test("a header that only might be data stays the header (#916)", () => {
+  for (const [header, ...rows] of [
+    ["region,2021,2022", "North,1,2", "South,3,4", "East,5,6"],
+    ["store,101,205", "a,1,2", "b,3,4", "c,5,6"],
+    ["sample,400.5,401.0", "a,1,2", "b,3,4", "c,5,6"],
+    ["metric,0.25,0.5", "a,1,2", "b,3,4", "c,5,6"],
+    ["name,city", "Ann,Pune", "Bob,Pune", "Cy,Pune"],
+    ["0,1,2", "1,5,6", "2,7,8", "3,9,9"],
+    ["name,qty", "nut,1", "bolt,2", "name,qty", "cog,3", "name,qty"],
+    [",a,b", "0,1,2", "1,3,4", "2,5,6"],
+    ["id,name", "1,Ann", "NA,Bob", "3,N/A", "4,Di"],
+    ["5,x", "6,x", "7,x"],
+  ]) {
+    const text = comma([header, ...rows]);
+    assert.doesNotMatch(text, /no header row/, header);
+    assert.equal(
+      text.split("\n")[1],
+      `| ${header
+        .split(",")
+        .map((name, i) => name || `Column ${i + 1}`)
+        .join(" | ")} |`,
+      header,
+    );
+  }
+});
+
+test("the rows below tell a preamble line from R's header (#916)", () => {
+  const typed = [
+    "Date,Desc,Amount",
+    "1/1/2026,Rent,5",
+    "2/1/2026,Food,6",
+    "3/1/2026,Gas,7",
+  ];
+  for (const preamble of ["Name,Acme", "Date,2026-01-01"]) {
+    assert.match(
+      comma([preamble, ...typed]),
+      /\n\| Date \| Desc \| Amount \|\n\| ---/,
+      preamble,
+    );
+  }
+  assert.match(
+    comma(['"2020","2021"', "r1,1,2", "r2,3,4", "r3,5,6", "r4,7,8"]),
+    /^Table: 4 rows, 3 columns\.\n\| Column 1 \| 2020 \| 2021 \|\n/,
+  );
+  assert.match(
+    comma(['"group","val"', "1,a,5", "2,a,6", "3,b,7", "4,b,8"]),
+    /^Table: 4 rows, 3 columns\.\n\| Column 1 \| group \| val \|\n/,
+  );
+});
+
+test("every chunk of a headerless table carries the names and whole rows (#916)", () => {
+  const ids = Array.from({ length: 400 }, (_, i) => String(10000 + i));
+  const { text, truncated } = convert(
+    ids
+      .map((id) => `${id},2026-01-02,North,"ok. Ship, fast ${id}-end"`)
+      .join("\n"),
+  );
+  assert.equal(truncated, false);
+  const names = "| Column 1 | Column 2 | Column 3 | Column 4 |";
+  const chunkers = [
+    ...[4000, 6000].map((n) => [n, chunkBySections]),
+    [1000, chunkText],
+  ];
+  for (const [size, chunker] of chunkers) {
+    const chunks = chunker(cleanText(text), size);
+    assert.ok(chunks.length > 1, `${size}`);
+    const seen = [];
+    for (const chunk of chunks) {
+      assert.ok(chunk.includes(names), `names at ${size}`);
+      for (const line of chunk.split("\n")) {
+        if (!/^\| \d{5}/.test(line)) continue;
+        const id = line.slice(2, 7);
+        assert.ok(line.endsWith(`${id}-end |`), `split row at ${size}`);
+        seen.push(id);
+      }
+    }
+    assert.deepEqual(seen, ids, `rows at ${size}`);
+  }
+});

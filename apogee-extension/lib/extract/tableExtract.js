@@ -8,6 +8,12 @@ const MAX_COLUMNS = 256;
 const DELIMITERS = [",", ";", "\t", "|"];
 // An amount or a count: 12, -3.5%, $1,234.50, (40).
 const NUMBER = /^[-+(]?[$€£¥₹]?\d[\d.,]*%?\)?$/;
+// A full date, ISO or day/month/year, with an optional time.
+const DATE =
+  /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}\/(?:\d{4}|\d{2})|\d{1,2}[.-]\d{1,2}[.-]\d{4})(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?: ?(?:Z|[AP]M|[+-]\d{2}:?\d{2}))?)?$/i;
+const MISSING = /^(?:na|n\/a|null|nan|-)?$/i;
+// Rows below a candidate header that are compared with it.
+const EVIDENCE_ROWS = 100;
 
 // The delimiter most frequent outside quotes on the first line that has one.
 // An export may put a title line, with no delimiter at all, above the header.
@@ -122,6 +128,61 @@ function usedWidth(row) {
   return width;
 }
 
+function kind(cell = "") {
+  const value = cell.trim();
+  if (MISSING.test(value)) return null;
+  if (DATE.test(value)) return "date";
+  return NUMBER.test(value) ? "number" : "text";
+}
+
+const wholeNumber = (cell = "") =>
+  /^\d{1,15}$/.test(cell.trim()) ? Number(cell) : null;
+
+// What the rows below say about `row`. In the columns they hold only numbers
+// or only dates, it either names them (a cell of another kind, so a header) or
+// holds one more of the same.
+function compare(row, below) {
+  let names = 0;
+  const same = new Set();
+  row.slice(0, MAX_COLUMNS).forEach((cell, column) => {
+    const mine = kind(cell);
+    if (!mine) return;
+    const kinds = below.map((other) => kind(other[column])).filter(Boolean);
+    if (kinds.length < 3 || kinds[0] === "text") return;
+    if (kinds.some((other) => other !== kinds[0])) return;
+    if (mine === kinds[0]) same.add(mine);
+    else names++;
+  });
+  return { names, same };
+}
+
+// Whether the first full row is data, in a file that has no header row.
+// Numbers over numbers alone prove nothing: years and store numbers are names.
+function looksLikeData(row, below, { names, same }) {
+  if (names || below.length < 3) return false;
+  if (same.has("date")) return true;
+  // Row numbers in the first column, but not the 0, 1, 2 that stands in for
+  // column names.
+  const first = wholeNumber(row[0]);
+  if (
+    first !== null &&
+    [1, 2, 3].every((i) => wholeNumber(below[i - 1][0]) === first + i) &&
+    wholeNumber(row[1]) !== first + 1
+  ) {
+    return true;
+  }
+  if (!same.has("number")) return false;
+  // A category that keeps coming back. Joined files repeat their header, so
+  // copies of the row do not count.
+  const key = row.join("\0");
+  const others = below.filter((other) => other.join("\0") !== key);
+  return row.slice(0, MAX_COLUMNS).some((cell, column) => {
+    if (kind(cell) !== "text") return false;
+    const value = cell.trim();
+    return others.filter((o) => o[column]?.trim() === value).length >= 2;
+  });
+}
+
 const tableRow = (cells) => `| ${cells.join(" | ")} |`;
 
 // Delimited text as Markdown tables in small blocks that each repeat the
@@ -157,32 +218,36 @@ export function tableToText(
     }
     columns = Math.max(columns, width);
   }
-  // shortcut: a file with no header row has its first row shown as the header,
-  // and a two-name line such as `Name,Acme` or `Date,2024-01-01` above a
-  // three-column table cannot be told from R's header without its row labels.
-  // R column names that are numbers, such as years, are taken for preamble.
-  // Compare cell types if that matters.
-  const headerIndex = rows.findIndex((row) => {
-    const width = usedWidth(row);
-    if (width >= mode) return true;
-    // One short is R's header, or a preamble line if it holds a number.
-    return (
-      width >= 2 &&
-      width === mode - 1 &&
-      !row.some((cell) => NUMBER.test(cell.trim()))
-    );
-  });
+  const full = rows.findIndex((row) => usedWidth(row) >= mode);
   const plain = () => truncateWithNote(source, maxChars, "file", { cut: true });
   // Title lines alone fill the whole budget.
-  if (headerIndex < 0 || headerIndex >= count) return plain();
-  // One name short of the usual width means unnamed row labels come first,
-  // as R writes them.
-  const header =
-    rows[headerIndex].length === mode - 1
-      ? ["", ...rows[headerIndex]]
-      : rows[headerIndex];
-  const data = rows.slice(headerIndex + 1, count);
-  const dataCount = count - headerIndex - 1;
+  if (full < 0 || full >= count) return plain();
+
+  const below = rows.slice(full + 1, Math.min(count, full + 1 + EVIDENCE_ROWS));
+  const evidence = compare(rows[full], below);
+  const isData = looksLikeData(rows[full], below, evidence);
+  // R writes its header one name short, above the row labels. A preamble line
+  // can have that shape too.
+  const above = rows[full - 1];
+  let rHeader = false;
+  if (above && mode > 2 && usedWidth(above) === mode - 1 && !evidence.names) {
+    const numeric = above.some((cell) => NUMBER.test(cell.trim()));
+    rHeader = evidence.same.size ? !(numeric && isData) : !numeric;
+  }
+
+  // shortcut: a headerless file of only text, or only numbers, shows its first
+  // row as the header. So does a two-name line such as `Name,Acme` above a
+  // table too short or too plain to tell it from R's header.
+  let header = isData ? [] : rows[full];
+  let preamble = full;
+  let first = isData ? full : full + 1;
+  if (rHeader) {
+    header = above.length === mode - 1 ? ["", ...above] : above;
+    preamble = full - 1;
+    first = full;
+  }
+  const data = rows.slice(first, count);
+  const dataCount = count - first;
   const shownColumns = Math.min(columns, MAX_COLUMNS);
   const cells = (row) =>
     Array.from({ length: shownColumns }, (_, i) => cellText(row[i] ?? ""));
@@ -193,8 +258,9 @@ export function tableToText(
 
   const total = `${sourceTruncated ? "at least " : ""}${dataCount}`;
   let intro = `${sourceTruncated ? "Table: at least" : "Table:"} ${dataCount} rows, ${columns} columns`;
-  intro += columns > shownColumns ? ` (first ${shownColumns} shown).\n` : ".\n";
-  for (let i = 0; i < headerIndex && intro.length <= maxChars; i++) {
+  if (columns > shownColumns) intro += ` (first ${shownColumns} shown)`;
+  intro += isData && !rHeader ? ", no header row.\n" : ".\n";
+  for (let i = 0; i < preamble && intro.length <= maxChars; i++) {
     intro += `${rows[i].map(cellText).filter(Boolean).join(" ")}\n`;
   }
 
