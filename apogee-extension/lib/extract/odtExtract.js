@@ -52,18 +52,90 @@ function objectName(tag) {
   return `${path.replace(/^\.\//, "").replace(/\/$/, "")}/content.xml`;
 }
 
+// The signs MathML leaves to the layout, by the position of the child.
+const SIGNS = {
+  mfrac: { 1: "/" },
+  msup: { 1: "^" },
+  msub: { 1: "_" },
+  msubsup: { 1: "_", 2: "^" },
+  munder: { 1: "_" },
+  mover: { 1: "^" },
+  munderover: { 1: "_", 2: "^" },
+  mroot: { 1: "^(1/" },
+  accent: { 1: "" },
+};
+const SEPARATORS = { mtable: "; ", mfenced: ", " };
+const TOKENS = new Set(["mi", "mn", "mo", "mtext", "ms"]);
+// Function application and the other operators that are never drawn.
+const INVISIBLE = /[\u2061-\u2064]/g;
+
+// Writes MathML as one line. Each element adds what goes before it when it opens
+// and brackets itself when it closes, so no text is ever copied per level.
+function mathWriter() {
+  const out = [];
+  let length = 0;
+  const stack = [{ name: "", from: 0, children: 0 }];
+  const write = (text) => {
+    out.push(text);
+    length += text.length;
+  };
+  return {
+    text: (value) => write(value.replace(INVISIBLE, "")),
+    open(name, tag) {
+      const parent = stack.at(-1);
+      const index = parent.children++;
+      const follows = length > parent.from;
+      const sign = SIGNS[parent.name]?.[index];
+      const at = out.length;
+      const separator = Object.hasOwn(SEPARATORS, parent.name)
+        ? SEPARATORS[parent.name]
+        : " ";
+      write(sign ?? (follows ? separator : ""));
+      if (name === "mover" && /\saccent="true"/.test(tag)) name = "accent";
+      stack.push({ name, tag, at, from: length, children: 0, sign, parent });
+    },
+    close() {
+      if (stack.length < 2) return;
+      const { name, tag, at, from, sign, parent } = stack.pop();
+      if (length === from && name !== "mtd") {
+        length -= out.slice(at).join("").length;
+        out.length = at;
+        return;
+      }
+      let before = "";
+      let after = "";
+      const long = length - from > 1 && !TOKENS.has(name);
+      if (name === "mfenced") {
+        before = tag.match(/\sopen="([^"]*)"/)?.[1] ?? "(";
+        after = tag.match(/\sclose="([^"]*)"/)?.[1] ?? ")";
+      } else if (long && Object.hasOwn(SIGNS, parent.name)) {
+        [before, after] = ["(", ")"];
+      }
+      if (name === "msqrt") {
+        before += long ? "\u221a(" : "\u221a";
+        if (long) after = `)${after}`;
+      }
+      // "^(1/" opened a bracket of its own.
+      if (sign === "^(1/") after += ")";
+      out[at] += before;
+      write(after);
+    },
+    toString: () => out.join(""),
+  };
+}
+
 // A MathML object's source: the TeX pandoc notes, else what was typed into the
-// formula editor, else the symbols in order. "" for any other kind of object.
+// formula editor, else the MathML itself. "" for any other kind of object.
 function formulaText(xml) {
   let root = "";
   let annotating = false;
   let annotation = "";
-  const symbols = [];
+  const math = mathWriter();
   for (let i = 0; i < xml.length;) {
     const open = xml.indexOf("<", i);
     const text = xml.slice(i, open < 0 ? xml.length : open);
     if (annotating) annotation += text;
-    else if (root && text.trim()) symbols.push(text.trim());
+    else if (root && text.trim()) math.text(decodeXml(text.trim()));
     if (open < 0) break;
     const end = tagEnd(xml, open);
     if (end < 0) break;
@@ -74,10 +146,16 @@ function formulaText(xml) {
     root ||= name;
     if (root !== "math") return "";
     if (name === "annotation") annotating = !closing;
+    else if (closing) math.close();
+    else {
+      const tag = xml.slice(open, end);
+      math.open(name, tag);
+      if (tag.endsWith("/")) math.close();
+    }
   }
   const tex = annotation.indexOf("%% TeX:");
   const source = tex < 0 ? annotation : annotation.slice(tex + 7);
-  return decodeXml(source.trim() ? source : symbols.join(" "))
+  return (source.trim() ? decodeXml(source) : math.toString())
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, MAX_FORMULA_CHARS);

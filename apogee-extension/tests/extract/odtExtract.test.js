@@ -223,3 +223,50 @@ test("formulas are bounded in size and number (#916)", async () => {
   assert.equal(text, "f".repeat(1000));
   assert.ok(performance.now() - start < 10000);
 });
+
+test("a formula with MathML only reads with its structure (#916)", async () => {
+  const mi = (name) => `<math:mi>${name}</math:mi>`;
+  const mn = (value) => `<mn>${value}</mn>`;
+  const mo = (sign) => `<mo>${sign}</mo>`;
+  const element = (name, ...children) =>
+    `<${name}>${children.join("")}</${name}>`;
+  const xml = element(
+    "math",
+    element(
+      "semantics",
+      element(
+        "mrow",
+        element("msup", mi("y"), mn(2)),
+        mo("="),
+        element("mfrac", element("mrow", mi("x"), mo("+"), mn(1)), mn(2)),
+        element("msqrt", mi("z")),
+        element("msub", mi("a"), mn(10)),
+        element(
+          "munderover",
+          mo("&#x2211;"),
+          element("mrow", mi("i"), mo("="), mn(1)),
+          mi("n"),
+        ),
+        element("mroot", mi("x"), mn(3)),
+        element("mfenced", mi("a"), mi("b")),
+        mo("&#x2062;"),
+        element(
+          "mtable",
+          element("mtr", element("mtd", mn(1)), element("mtd", mn(0))),
+          element("mtr", element("mtd", mn(0)), element("mtd", mn(1))),
+        ),
+      ),
+    ),
+  );
+  assert.equal(
+    await readZip(object("A"), { A: xml }),
+    "y^2 = (x + 1)/2 √z a_10 ∑_(i = 1)^n x^(1/3) (a, b) 1 0; 0 1",
+  );
+  // Deeply nested or unclosed elements still come out, in linear time.
+  const start = performance.now();
+  const deep = await readZip(object("A"), {
+    A: `<math>${"<mrow><mi>a</mi>".repeat(100000)}`,
+  });
+  assert.match(deep, /^a a a/);
+  assert.ok(performance.now() - start < 10000);
+});
