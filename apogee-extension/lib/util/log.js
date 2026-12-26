@@ -17,7 +17,7 @@ export async function initDebugLogging() {
   } catch {
     // Keep debug logging off when settings cannot be read.
   }
-  chrome.storage.onChanged.addListener((changes, area) => {
+  chrome.storage?.onChanged?.addListener((changes, area) => {
     if (area !== "local" || !changes.settings) return;
     setDebugLogging(changes.settings.newValue?.debugLogs === true);
   });

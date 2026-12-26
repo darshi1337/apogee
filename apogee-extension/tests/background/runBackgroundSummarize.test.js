@@ -1,3 +1,5 @@
+import { registerHooks } from "node:module";
+import { MAX_PDF_TEXT_CHARS } from "../../lib/extract/fileLimits.js";
 import test from "node:test";
 import assert from "node:assert";
 import fs from "node:fs";
@@ -71,7 +73,41 @@ chrome.scripting = {
   },
 };
 globalThis.chrome = chrome;
+globalThis.mockPdfText = "";
 
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier !== "pdfjs-dist/build/pdf.mjs") {
+      return next(specifier, context);
+    }
+
+    const stub = `
+      export const GlobalWorkerOptions = {};
+      export const VerbosityLevel = { ERRORS: 0 };
+
+      export function getDocument() {
+        const page = {
+          getTextContent: () => ({
+            items: [{ str: globalThis.mockPdfText }]
+          })
+        };
+
+        return {
+          promise: Promise.resolve({
+            numPages: 1,
+            getPage: () => page
+          }),
+          destroy() {}
+        };
+      }
+    `;
+
+    return {
+      shortCircuit: true,
+      url: "data:text/javascript," + encodeURIComponent(stub),
+    };
+  },
+});
 const { runBackgroundSummarize } =
   await import("../../background/service-worker.js");
 
@@ -153,42 +189,80 @@ test("runBackgroundSummarize throws when the page has no extractable content (#2
     chrome.tabs.sendMessage = original;
   }
 });
-
 test("runBackgroundSummarize throws when a PDF is too large to process (#253)", async () => {
   const originalSend = chrome.tabs.sendMessage;
-  const originalRuntimeSend = chrome.runtime.sendMessage;
+  const originalExec = chrome.scripting.executeScript;
+
+  const tab = {
+    ...TAB,
+    url: "https://example.com/oversized.pdf",
+  };
+
+  chrome.tabs.sendMessage = async () => ({
+    isPdf: true,
+    content: "",
+    title: "Big PDF",
+    url: tab.url,
+  });
+
+  chrome.scripting.executeScript = async (args) => {
+    if (String(args.func).includes("__apogeeExtractorVersion")) {
+      return originalExec(args);
+    }
+
+    throw new Error("PDF_TOO_LARGE: PDF exceeds the allowed size.");
+  };
+
+  try {
+    await rejectsUserFacing(
+      () => runBackgroundSummarize(tab, { notifyOnFinish: false }),
+      "This PDF is too large to process inside the extension. Try a shorter document.",
+      "PDF too large",
+    );
+  } finally {
+    chrome.tabs.sendMessage = originalSend;
+    chrome.scripting.executeScript = originalExec;
+  }
+});
+test("runBackgroundSummarize throws when a PDF exceeds the text ceiling (#253)", async () => {
+  const originalSend = chrome.tabs.sendMessage;
+
   chrome.tabs.sendMessage = async () => ({
     isPdf: true,
     content: "",
     title: "Big PDF",
     url: TAB.url,
   });
-  chrome.runtime.sendMessage = async () => ({
-    error:
-      "PDF_TOO_LARGE: This PDF is 99 MB, which exceeds the 20 MB limit for in-extension processing.",
-  });
+
+  globalThis.mockPdfText = "x".repeat(MAX_PDF_TEXT_CHARS + 1);
+
   try {
-    await rejectsUserFacing(
+    await assert.rejects(
       () => runBackgroundSummarize(TAB, { notifyOnFinish: false }),
-      "This PDF is too large to process inside the extension. Try a shorter document.",
-      "PDF too large",
+      (err) => {
+        assert.ok(err instanceof UserFacingError);
+        assert.match(err.message, /too much text/i);
+        return true;
+      },
     );
   } finally {
     chrome.tabs.sendMessage = originalSend;
-    chrome.runtime.sendMessage = originalRuntimeSend;
+    globalThis.mockPdfText = "";
   }
 });
 
 test("runBackgroundSummarize throws when no text can be extracted from a PDF (#253)", async () => {
   const originalSend = chrome.tabs.sendMessage;
-  const originalRuntimeSend = chrome.runtime.sendMessage;
+
   chrome.tabs.sendMessage = async () => ({
     isPdf: true,
     content: "",
     title: "Scanned PDF",
     url: TAB.url,
   });
-  chrome.runtime.sendMessage = async () => ({ text: "" });
+
+  globalThis.mockPdfText = "";
+
   try {
     await rejectsUserFacing(
       () => runBackgroundSummarize(TAB, { notifyOnFinish: false }),
@@ -197,7 +271,7 @@ test("runBackgroundSummarize throws when no text can be extracted from a PDF (#2
     );
   } finally {
     chrome.tabs.sendMessage = originalSend;
-    chrome.runtime.sendMessage = originalRuntimeSend;
+    globalThis.mockPdfText = "";
   }
 });
 

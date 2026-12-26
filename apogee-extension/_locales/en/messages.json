@@ -68,6 +68,10 @@
     "message": "Upload file",
     "description": "Upload file chip button"
   },
+  "copyFileText": {
+    "message": "Copy text from file",
+    "description": "Extract and copy uploaded file text without AI summarization"
+  },
   "selectText": {
     "message": "Select text",
     "description": "Select text chip button"
