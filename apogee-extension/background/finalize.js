@@ -402,6 +402,7 @@ export async function finalizeSummaryJob(
           afterCommit: saveSummaryViewState,
           contentHash,
           createdAt,
+          pageType,
         },
       ));
 

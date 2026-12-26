@@ -120,6 +120,58 @@
     "message": "Past Summaries",
     "description": "Past summaries heading"
   },
+  "searchPastSummaries": {
+    "message": "Search titles and content…",
+    "description": "Search past summaries by title or content"
+  },
+  "filterFrom": {
+    "message": "From",
+    "description": "Start date filter label"
+  },
+  "filterTo": {
+    "message": "To",
+    "description": "End date filter label"
+  },
+  "filterSource": {
+    "message": "Source",
+    "description": "Summary source type filter label"
+  },
+  "filterSort": {
+    "message": "Sort",
+    "description": "Summary sorting label"
+  },
+  "allSources": {
+    "message": "All sources",
+    "description": "Show summaries from all source types"
+  },
+  "sourceWebPage": {
+    "message": "Web page",
+    "description": "Web page source filter option"
+  },
+  "sourceWikipedia": {
+    "message": "Wikipedia",
+    "description": "Wikipedia source filter option"
+  },
+  "sourceMultiplePages": {
+    "message": "Multiple pages",
+    "description": "Multiple pages source filter option"
+  },
+  "sourceOther": {
+    "message": "Other",
+    "description": "Other source filter option"
+  },
+  "sortRelevance": {
+    "message": "Relevance",
+    "description": "Sort summaries by relevance"
+  },
+  "sortNewest": {
+    "message": "Newest first",
+    "description": "Sort summaries newest first"
+  },
+  "sortOldest": {
+    "message": "Oldest first",
+    "description": "Sort summaries oldest first"
+  },
   "filterByTitle": {
     "message": "Filter by title…",
     "description": "Past summaries filter placeholder"

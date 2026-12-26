@@ -418,6 +418,7 @@ export async function persistSummary(
       p: promptsCacheKey,
       t: safeTitle,
       at: options.createdAt ?? Date.now(),
+      type: options.pageType || "",
     };
     if (options.contentHash) entry.h = options.contentHash;
     if (vector) entry.v = vector;

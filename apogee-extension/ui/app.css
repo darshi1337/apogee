@@ -1189,6 +1189,42 @@ html[data-surface="side-panel"] #summarizeSelectionBtn {
   outline-offset: 1px;
 }
 
+.past-summaries-options {
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-family: var(--font-body);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.past-summaries-options input,
+.past-summaries-options select {
+  min-width: 0;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--text-main);
+  font-family: var(--font-body);
+  font-size: 11px;
+  box-sizing: border-box;
+}
+
+.past-summaries-options input:focus,
+.past-summaries-options select:focus {
+  border-color: var(--input-focus-border);
+  outline: 2px solid var(--input-focus-border);
+  outline-offset: 1px;
+}
+@media (max-width: 420px) {
+  .past-summaries-options {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+
 .past-summaries-empty {
   font-family: var(--font-body);
   font-size: 12px;

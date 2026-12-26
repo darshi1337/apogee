@@ -226,12 +226,49 @@
               id="pastSummariesFilter"
               type="text"
               class="past-summaries-filter"
-              placeholder="Filter by title…"
-              aria-label="Filter past summaries by title"
-              data-i18n-placeholder="filterByTitle"
-              data-i18n-aria-label="filterPastByTitle"
+              placeholder="Search titles and content…"
+              aria-label="Search past summaries"
+              data-i18n-placeholder="searchPastSummaries"
+              data-i18n-aria-label="searchPastSummaries"
             />
 
+            <div class="past-summaries-options">
+              <label for="pastSummariesFrom" data-i18n="filterFrom">From</label>
+              <input id="pastSummariesFrom" type="date" />
+
+              <label for="pastSummariesTo" data-i18n="filterTo">To</label>
+              <input id="pastSummariesTo" type="date" />
+
+              <label for="pastSummariesType" data-i18n="filterSource"
+                >Source</label
+              >
+              <select id="pastSummariesType">
+                <option value="all" data-i18n="allSources">All sources</option>
+                <option value="article" data-i18n="sourceWebPage">
+                  Web page
+                </option>
+                <option value="wikipedia" data-i18n="sourceWikipedia">
+                  Wikipedia
+                </option>
+                <option value="multi-tab" data-i18n="sourceMultiplePages">
+                  Multiple pages
+                </option>
+                <option value="generic" data-i18n="sourceOther">Other</option>
+              </select>
+
+              <label for="pastSummariesSort" data-i18n="filterSort">Sort</label>
+              <select id="pastSummariesSort">
+                <option value="relevance" data-i18n="sortRelevance">
+                  Relevance
+                </option>
+                <option value="newest" data-i18n="sortNewest">
+                  Newest first
+                </option>
+                <option value="oldest" data-i18n="sortOldest">
+                  Oldest first
+                </option>
+              </select>
+            </div>
             <div id="pastSummariesList"></div>
           </section>
         </div>
