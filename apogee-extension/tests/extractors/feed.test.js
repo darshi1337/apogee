@@ -97,6 +97,8 @@ test("extractFeed resolves a podcast episode page through the background", async
       {
         title: "Episode 1",
         content: "# Episode 1\n\n## Show notes\nEpisode notes here.",
+        source: "feed-transcript",
+        transcriptSpeakers: ["Alice"],
       },
       calls,
     ),
@@ -104,6 +106,9 @@ test("extractFeed resolves a podcast episode page through the background", async
   const result = await extractFeed();
   assert.ok(result);
   assert.strictEqual(result.isPodcast, true);
+  // Export reads these to rebuild the transcript.
+  assert.strictEqual(result.source, "feed-transcript");
+  assert.deepEqual(result.transcriptSpeakers, ["Alice"]);
   assert.strictEqual(result.feedUrl, "https://example.test/feed.xml");
   assert.match(result.content, /Show notes/);
 

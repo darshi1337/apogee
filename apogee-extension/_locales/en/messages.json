@@ -132,13 +132,85 @@
     "message": "Filter past summaries by title",
     "description": "Past summaries filter aria label"
   },
-  "exportAllJson": {
-    "message": "Export all (.json)",
-    "description": "Bulk export button label"
+  "export": {
+    "message": "Export",
+    "description": "Export button and export dialog title"
   },
-  "exportAllJsonAria": {
-    "message": "Export all past summaries as JSON",
-    "description": "Bulk export button accessible name"
+  "exportSavedAria": {
+    "message": "Export saved summaries",
+    "description": "Accessible name of the saved summaries export button"
+  },
+  "exportFormatLabel": {
+    "message": "Format",
+    "description": "Label of the export format list"
+  },
+  "exportFormatText": {
+    "message": "Plain text",
+    "description": "Export format option"
+  },
+  "exportFormatHtml": {
+    "message": "Web page (HTML)",
+    "description": "Export format option"
+  },
+  "exportFormatPdf": {
+    "message": "PDF (print dialog)",
+    "description": "Export format option"
+  },
+  "exportContentLabel": {
+    "message": "Content",
+    "description": "Heading of the export content choice"
+  },
+  "exportSummary": {
+    "message": "Summary",
+    "description": "Export content choice"
+  },
+  "exportTranscript": {
+    "message": "Full transcript",
+    "description": "Export content choice"
+  },
+  "exportNoTranscript": {
+    "message": "Needs a video or podcast transcript, summarized while this window stays open.",
+    "description": "Why the transcript choice is disabled"
+  },
+  "exportSavedLabel": {
+    "message": "Saved summaries",
+    "description": "Heading of the saved summaries list in the export dialog"
+  },
+  "exportSelectAll": {
+    "message": "Select all",
+    "description": "Ticks every saved summary"
+  },
+  "exportSavedNoTranscript": {
+    "message": "Saved summaries hold no transcript.",
+    "description": "Note under the saved summaries list"
+  },
+  "exportTimestamps": {
+    "message": "Include timestamps",
+    "description": "Export option"
+  },
+  "exportSpeakers": {
+    "message": "Include speakers",
+    "description": "Export option"
+  },
+  "exportNothing": {
+    "message": "Nothing to export.",
+    "description": "Shown when there are no saved summaries"
+  },
+  "exportFailed": {
+    "message": "Export failed. Try again.",
+    "description": "Export error"
+  },
+  "exportPrintTitle": {
+    "message": "Apogee export",
+    "description": "Title of the print tab; generic because it is kept in history"
+  },
+  "exportPrintEmpty": {
+    "message": "Nothing to print. Start the export again from Apogee.",
+    "description": "Print tab opened or reloaded without content"
+  },
+  "exportDone": {
+    "message": "Export ready",
+    "description": "Screen reader announcement after an export"
   },
   "summaryView": {
     "message": "Summary",
@@ -173,10 +245,6 @@
   "copyAsMarkdown": {
     "message": "Copy as Markdown",
     "description": "Copy markdown button"
-  },
-  "exportAsJson": {
-    "message": "Export as JSON",
-    "description": "Export JSON button"
   },
   "summaryPlaceholder": {
     "message": "Summary will appear here.",

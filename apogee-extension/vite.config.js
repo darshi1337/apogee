@@ -152,6 +152,8 @@ export default defineConfig(({ mode }) => {
 
   const input = {
     app: resolve(__dirname, "ui/app.html"),
+    // Opened by the export dialog for PDF.
+    print: resolve(__dirname, "ui/print.html"),
     "background/service-worker": resolve(
       __dirname,
       "background/service-worker.js",

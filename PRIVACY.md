@@ -118,6 +118,8 @@ Settings includes an **Activity & Privacy Audit** panel. It gives full visual in
 
 - **Configuration Download**: Settings has a **Download configuration** action. It saves `apogee-config.json` on your device with the extension version, browser, WebGPU state, redacted settings, and the keys that still hold their default values. Custom instructions, private hosts, API keys, and custom hosts appear as a shape, not their contents. Nothing is uploaded.
 
+- **Exports**: Apogee builds an export on your device, only when you ask for one, and saves no transcript or page text for it. A full transcript export uses only what the popup or side panel still holds. For PDF, Apogee hands the document in memory to its own print tab. The tab has a generic title, and its address carries nothing about the page.
+
 - **Model Weights Storage**: Model weights stay in standard browser cache structures locally. They never go out.
 
 ## Browser Permission Sandboxing

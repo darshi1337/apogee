@@ -20,6 +20,11 @@ const code = [
     "async function consumeSummaryStream(",
     "async function extractAndCopy",
   ),
+  slice(
+    "async function extractAndCopyPage()",
+    "async function summarizeActivePage()",
+  ),
+  slice("async function extractAndCopyFile(", "let copyFileMode"),
   slice("async function summarizeCustomContent(", 'document.getElementById("p'),
   slice("    async function restoreTabView(", "    restoreTabViewFn = "),
 ].join("\n");
@@ -33,6 +38,7 @@ function harness() {
   const out = {};
   const button = (name) => ({
     addEventListener: (_, handler) => (clicks[name] = handler),
+    classList: { add: () => {} },
   });
   const noop = () => {};
   let viewState = {};
@@ -54,16 +60,31 @@ function harness() {
     activeSummarizeStreamId: null,
     activeSummaryJob: null,
     MAX_PASTED_CHARS: 100_000,
-    exportAllJsonBtn: null,
-    exportJsonBtn: button("json"),
+    exportSavedBtn: null,
+    exportBtn: button("export"),
+    // The dialog has its own tests; this one takes JSON straight away.
+    createExportDialog: ({ deliver }) => ({
+      async open({ load }) {
+        const { items } = await load();
+        out.item = items[0];
+        const file = exportFormat.buildExport({ format: "json", items });
+        deliver({ filename: "x.json", ...file });
+      },
+    }),
+    transcriptRows: () => [],
     copyMarkdownBtn: button("md"),
     copyAnswerBtn: null,
     resummarizeBtn: null,
     chrome: {
       tabs: { query: async () => [TAB] },
+      runtime: {
+        sendMessage: async () => ({ type: "article", content: "# page text" }),
+      },
       storage: { local: { get: async () => ({}) } },
     },
     document: {
+      getElementById: () => null,
+      querySelector: () => null,
       body: { appendChild: noop },
       createElement: () => ({ click: noop, remove: noop }),
     },
@@ -77,6 +98,7 @@ function harness() {
     getSettings: async () => SETTINGS,
     getModelForSettings: () => "m",
     copyToClipboard: async (text) => (out.md = text),
+    extractUploadedFile: async () => "# file text",
     summaryStartGate: { tryStart: () => ({}), release: noop },
     summaryCancel: { show: noop, hide: noop },
     truncateWithNote: (text) => ({ text }),
@@ -132,6 +154,7 @@ function harness() {
     "clearKeywordOnPageChange",
     "setLinkifyOriginFromUrl",
     "updateExtractorChip",
+    "setTimeSavedBadgeLabel",
   ]) {
     context[name] = noop;
   }
@@ -154,7 +177,7 @@ function harness() {
       viewState = next;
     },
     async exportBoth() {
-      await clicks.json();
+      await clicks.export();
       await clicks.md();
       await new Promise(setImmediate);
       return { title: out.json.title, url: out.json.url, md: out.md };
@@ -264,4 +287,44 @@ test("a multi-tab synthesis retires the upload flag", () => {
     import.meta.url,
   );
   assert.match(worker, /customJobId: null,\n\s*summaryText: summaryResult/);
+});
+
+test("Copy text marks the view as page text; any summary after it does not", async () => {
+  const app = harness();
+  const exported = async () => {
+    await app.exportBoth();
+    return {
+      summary: app.out.item.summary,
+      plain: Boolean(app.out.item.plain),
+    };
+  };
+
+  await app.context.extractAndCopyPage();
+  assert.deepStrictEqual(await exported(), {
+    summary: "# page text",
+    plain: true,
+  });
+
+  // Summarizing the same page reuses the extracted page data.
+  await app.context.consume("Summary", {
+    pageData: app.context.currentPageData,
+  });
+  assert.deepStrictEqual(await exported(), {
+    summary: "Summary",
+    plain: false,
+  });
+
+  // A tab switch or reopen puts a saved summary on screen.
+  await app.context.extractAndCopyPage();
+  app.context.currentSummaryText = "Saved summary";
+  assert.deepStrictEqual(await exported(), {
+    summary: "Saved summary",
+    plain: false,
+  });
+
+  await app.context.extractAndCopyFile({ name: "a.txt" });
+  assert.deepStrictEqual(await exported(), {
+    summary: "# file text",
+    plain: true,
+  });
 });

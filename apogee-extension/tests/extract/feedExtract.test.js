@@ -9,6 +9,7 @@ import {
   resolveFeedEpisodeContent,
   resolveFeedRequest,
 } from "../../lib/extract/feedExtract.js";
+import { transcriptRows } from "../../lib/util/transcript.js";
 
 const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
@@ -272,4 +273,63 @@ test("resolveFeedRequest returns null without a loader or for non-feed XML", asy
     { loadText: async () => "<html><body>not a feed</body></html>" },
   );
   assert.strictEqual(notFeed, null);
+});
+
+const published = (raw, type) =>
+  resolveFeedEpisodeContent(
+    `<rss><channel><title>P</title><item><title>E</title><podcast:transcript url="https://x.test/t" type="${type}"/></item></channel></rss>`,
+    { fetchTextFn: async () => raw },
+  );
+
+// The junk sits in a JSON key the transcript parser ignores, so only the
+// speaker-name scan reads it. Each input took seconds before.
+test("hostile voice tags cannot stall the speaker-name scan", async () => {
+  const started = performance.now();
+  const found = [];
+  for (const junk of [
+    `<v${" ".repeat(48_000)}`,
+    "<v a".repeat(12_000),
+    `<v ${"&lt;".repeat(64_000)}>`,
+  ]) {
+    const result = await published(
+      `{"segments":[{"speaker":"Ann","text":"hi"}],"x":"${junk}"}`,
+      "application/json",
+    );
+    found.push(result.transcriptSpeakers);
+  }
+  const took = performance.now() - started;
+  assert.ok(took < 1000, `took ${took.toFixed(0)} ms`);
+  assert.deepStrictEqual(found, [["Ann"], ["Ann"], ["Ann"]]);
+});
+
+const cues = (...lines) =>
+  `WEBVTT\n\n${lines.map((line, i) => `00:0${i}:00.000 --> 00:0${i}:05.000\n${line}`).join("\n\n")}\n`;
+
+test("voice tag names are read with any spacing", async () => {
+  const result = await published(
+    cues("<v Ann>one", "<v   Bob Smith >two", "<v\tCy>three"),
+    "text/vtt",
+  );
+  assert.deepStrictEqual(result.transcriptSpeakers, ["Ann", "Bob Smith", "Cy"]);
+});
+
+test("an over-long speaker name is dropped and the others still split", async () => {
+  const longest = "L".repeat(100);
+  const result = await published(
+    cues(
+      "<v Ann>one",
+      `<v ${"n".repeat(40_000)}>two`,
+      `<v ${"m".repeat(101)}>three`,
+      `<v ${longest}>four`,
+    ),
+    "text/vtt",
+  );
+  const rows = transcriptRows(result);
+  assert.deepStrictEqual(
+    rows.map((row) => row.speaker),
+    ["Ann", "", "", longest],
+  );
+  // A dropped name stays in the text.
+  assert.strictEqual(rows[2].text, `${"m".repeat(101)}: three`);
+  assert.deepStrictEqual(result.transcriptSpeakers, ["Ann", longest]);
 });

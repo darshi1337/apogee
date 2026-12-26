@@ -97,6 +97,8 @@ The table below compares Apogee with common cloud-based AI extensions and the di
 
 - **Persistent Chrome Side Panel**: Keep the summary or Ask view open next to the page while you browse.
 
+- **Export**: Save a summary, or any set of past summaries, as Markdown, plain text, HTML, CSV, or JSON, or print it to PDF. For a video or podcast, you can export the full transcript while the popup or side panel still holds it, with or without timestamps and speakers.
+
 - **Light and dark themes**: Change themes from the home and summary headers.
 
 - **Custom Standing Instructions**: Set your own prompt guidance such as simple explanations or technical summaries.
