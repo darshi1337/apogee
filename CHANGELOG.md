@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.2](https://github.com/darshi1337/apogee/compare/v0.3.1...v0.3.2) (2026-12-26)
+
+
+### Added
+
+* Add local OCR for scanned PDFs and images ([#858](https://github.com/darshi1337/apogee/issues/858)) ([#878](https://github.com/darshi1337/apogee/issues/878)) ([9aa4ced](https://github.com/darshi1337/apogee/commit/9aa4cedd0eaba7782095560a8bb92e4fa8247bd4))
+* **media:** Add chunked ranged decode for long audio and video ([#903](https://github.com/darshi1337/apogee/issues/903)) ([b6b0eff](https://github.com/darshi1337/apogee/commit/b6b0eff9737ea5f01acc426c4245520cb6564991))
+* **media:** Add transcription runtime selection, weight cache, and idle eviction ([#902](https://github.com/darshi1337/apogee/issues/902)) ([a289af8](https://github.com/darshi1337/apogee/commit/a289af8f1d129d5ae81e4d756f54ad593b940248))
+
+
+### Fixed
+
+* Bump reviewdog/action-actionlint ([#901](https://github.com/darshi1337/apogee/issues/901)) ([3228189](https://github.com/darshi1337/apogee/commit/32281898836bd7a52d0a37508ffdbb2cbcb0d4cd))
+* Bump the npm-minor-patch group in /apogee-extension with 2 updates ([#900](https://github.com/darshi1337/apogee/issues/900)) ([a73258f](https://github.com/darshi1337/apogee/commit/a73258ffef2d70adb9bb5cde50d1ea5a995f2b30))
+* Prevent ReDoS in feedExtract.js regexes ([#931](https://github.com/darshi1337/apogee/issues/931)) ([e3f9d8c](https://github.com/darshi1337/apogee/commit/e3f9d8cd1888355b214189d29c945b9a11208f85))
+* Side panel refreshes on SPA route changes ([#861](https://github.com/darshi1337/apogee/issues/861)) ([#899](https://github.com/darshi1337/apogee/issues/899)) ([f815fd4](https://github.com/darshi1337/apogee/commit/f815fd4a7fb19f1087183d03a23e1137357ae2c1))
+
 ## [Unreleased]
 
 ### Added
