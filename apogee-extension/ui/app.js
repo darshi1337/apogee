@@ -3823,22 +3823,75 @@ async function extractUploadedFile(file) {
       // eslint-disable-next-line no-useless-assignment
       arrayBuffer = null;
     }
-  } else if ([".png", ".jpg", ".jpeg", ".webp"].includes(extension)) {
-    const { extractUploadedImageText } =
-      await import("../lib/extract/ocrExtract.js");
-
-    const result = await extractUploadedImageText(file, {
-      maxChars: MAX_EXTRACTED_TEXT_CHARS,
-    });
-
-    text = result.text;
-
-    if (result.truncated) {
-      truncationNotice = t("fileTextTruncated", [
-        String(MAX_EXTRACTED_TEXT_CHARS),
-      ]);
+  } else if (extension === ".pptx") {
+    let arrayBuffer = await file.arrayBuffer();
+    try {
+      assertUploadSizeOk(arrayBuffer.byteLength, "PPTX file");
+      const { extractPptxText } =
+        await import("../lib/extract/pptxExtract.js");
+      const capped = truncateWithNote(
+        await extractPptxText(arrayBuffer),
+        MAX_EXTRACTED_TEXT_CHARS,
+        "PPTX file",
+      );
+      text = capped.text;
+      if (capped.truncated) {
+        truncationNotice = t("fileTextTruncated", [
+          String(MAX_EXTRACTED_TEXT_CHARS),
+        ]);
+      }
+    } finally {
+      // eslint-disable-next-line no-useless-assignment
+      arrayBuffer = null;
     }
-  } else {
+  } else if (extension === ".xlsx") {
+    let arrayBuffer = await file.arrayBuffer();
+    try {
+      assertUploadSizeOk(arrayBuffer.byteLength, "XLSX file");
+      const { extractXlsxText } =
+        await import("../lib/extract/xlsxExtract.js");
+      const capped = truncateWithNote(
+        await extractXlsxText(arrayBuffer),
+        MAX_EXTRACTED_TEXT_CHARS,
+        "XLSX file",
+      );
+      text = capped.text;
+      if (capped.truncated) {
+        truncationNotice = t("fileTextTruncated", [
+          String(MAX_EXTRACTED_TEXT_CHARS),
+        ]);
+      }
+    } finally {
+      // eslint-disable-next-line no-useless-assignment
+      arrayBuffer = null;
+
+    }
+
+
+      } else if (extension === ".epub") {
+
+
+    let arrayBuffer = await file.arrayBuffer();
+    try {
+      assertUploadSizeOk(arrayBuffer.byteLength, "EPUB file");
+      const { extractEpubText } =
+        await import("../lib/extract/epubExtract.js");
+      const capped = truncateWithNote(
+        await extractEpubText(arrayBuffer),
+        MAX_EXTRACTED_TEXT_CHARS,
+        "EPUB file",
+      );
+      text = capped.text;
+      if (capped.truncated) {
+        truncationNotice = t("fileTextTruncated", [
+          String(MAX_EXTRACTED_TEXT_CHARS),
+        ]);
+      }
+        } finally {
+      // eslint-disable-next-line no-useless-assignment
+      arrayBuffer = null;
+    }
+      } else {
     // Plain-text branch (txt/md/json/html): stream only the head of the file
     // so a 50 MB upload never materializes as a 50 MB string (#267).
     // summarizeCustomContent re-applies the same cap as a choke point.

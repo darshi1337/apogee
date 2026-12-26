@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import zlib from "node:zlib";
+import { DOMParser } from "linkedom";
 
 import { extractDocxText } from "../../lib/extract/docxExtract.js";
 import { MAX_DOCX_ENTRIES } from "../../lib/extract/fileLimits.js";
@@ -53,14 +54,14 @@ test("extractDocxText preserves headings, paragraphs, and XML entities", async (
   </w:body></w:document>`;
 
   assert.equal(
-    await extractDocxText(storedDocx(xml)),
+    await extractDocxText(storedDocx(xml), DOMParser),
     "# Research & Results\n\nWater < air\tconfirmed.",
   );
 });
 
 test("extractDocxText rejects malformed archives", async () => {
   await assert.rejects(
-    extractDocxText(new Uint8Array([1, 2, 3]).buffer),
+    extractDocxText(new Uint8Array([1, 2, 3]).buffer, DOMParser),
     /valid DOCX archive|corrupt/i,
   );
 });
@@ -73,8 +74,8 @@ function deflatedDocx(documentXml) {
   const localView = new DataView(local.buffer);
   localView.setUint32(0, 0x04034b50, true);
   localView.setUint16(4, 20, true);
-  localView.setUint16(8, 0, true);
-  localView.setUint16(10, 8, true);
+  localView.setUint16(8, 8, true);
+  localView.setUint16(10, 0, true);
   localView.setUint32(18, content.length, true);
   localView.setUint32(22, encoder.encode(documentXml).length, true);
   localView.setUint16(26, name.length, true);
@@ -110,7 +111,7 @@ function deflatedDocx(documentXml) {
 test("extractDocxText inflates a legitimately compressed document", async () => {
   const xml = `<?xml version="1.0"?><w:document><w:body><w:p><w:r><w:t>Hello deflated world.</w:t></w:r></w:p></w:body></w:document>`;
   assert.equal(
-    await extractDocxText(deflatedDocx(xml)),
+    await extractDocxText(deflatedDocx(xml), DOMParser),
     "Hello deflated world.",
   );
 });
@@ -121,7 +122,7 @@ test("extractDocxText rejects a deflate bomb past the expansion ceiling (#184)",
     "a".repeat(2 * 1024 * 1024) +
     `</w:t></w:r></w:p></w:body></w:document>`;
   await assert.rejects(
-    extractDocxText(deflatedDocx(xml)),
+    extractDocxText(deflatedDocx(xml), DOMParser),
     /unreasonable size/i,
   );
 });
@@ -135,5 +136,5 @@ test("extractDocxText rejects an archive claiming too many entries (#184)", asyn
       break;
     }
   }
-  await assert.rejects(extractDocxText(bytes.buffer), /corrupt/i);
+  await assert.rejects(extractDocxText(bytes.buffer, DOMParser), /corrupt/i);
 });

@@ -12,6 +12,13 @@ export const UPLOAD_MIME_TYPES = {
   ".docx": [
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ],
+  ".pptx": [
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ],
+  ".xlsx": [
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ],
+  ".epub": ["application/epub+zip"],
   ".txt": ["text/plain"],
   ".md": ["text/markdown", "text/x-markdown", "text/plain"],
   ".json": ["application/json", "text/json", "text/plain"],
