@@ -9,9 +9,11 @@ import {
   readTextHead,
   UPLOAD_MIME_TYPES,
   MEDIA_MIME_TYPES,
+  MAX_EXTRACTED_TEXT_CHARS,
   uploadExtension,
 } from "../../lib/extract/fileLimits.js";
-import { toUserMessage } from "../../lib/util/userError.js";
+import * as documentExtract from "../../lib/extract/documentExtract.js";
+import { toUserMessage, UserFacingError } from "../../lib/util/userError.js";
 import { t } from "../../lib/util/i18n.js";
 
 const appCode = readFileSync(
@@ -30,7 +32,12 @@ const uploadCode = appCode
     appCode.indexOf('sendBtn?.addEventListener("click"'),
   )
   // Renamed so the harness's transcribeMediaInput is the one that gets called.
-  .replace("function transcribeMediaInput(", "function realTranscribeInput(");
+  .replace("function transcribeMediaInput(", "function realTranscribeInput(")
+  // A vm script cannot import(), so the harness hands the real module over.
+  .replace(
+    'await import("../lib/extract/documentExtract.js")',
+    "documentExtract",
+  );
 
 function uploadHarness({ summarize, transcribe, onView } = {}) {
   const handlers = {};
@@ -81,6 +88,8 @@ function uploadHarness({ summarize, transcribe, onView } = {}) {
       querySelector: () => null,
     },
     summaryText,
+    documentExtract,
+    MAX_EXTRACTED_TEXT_CHARS,
     showSummarizingContext: () => {},
     resummarizeBtn: null,
     exportJsonBtn: null,
@@ -104,6 +113,7 @@ function uploadHarness({ summarize, transcribe, onView } = {}) {
         );
       }),
     toUserMessage,
+    UserFacingError,
     t,
     renderError: (target, message) => {
       target.textContent = message;
@@ -253,4 +263,56 @@ test("copying text from a media file yields the transcript without summarizing (
   assert.deepEqual(harness.summaries, []);
   assert.deepEqual(harness.copies, ["spoken words"]);
   assert.equal(harness.summaryText.textContent, "spoken words");
+});
+
+for (const method of ["change", "drop"]) {
+  test(`${method} summarizes the text of each new document type (#916)`, async () => {
+    const table =
+      "Table: 1 rows, 2 columns.\n| a | b |\n| --- | --- |\n| 1 | 2 |";
+    for (const [name, content, expected] of [
+      ["memo.rtf", "{\\rtf1 hello {\\b there}}", "hello there"],
+      ["post.mdx", "import a from 'b'\n\n<b>hello</b>", "hello"],
+      ["paper.tex", "\\emph{hello} % not this", "hello"],
+      ["rows.csv", "a,b\n1,2\n", table],
+      ["rows.tsv", "a\tb\n1\t2\n", table],
+    ]) {
+      const harness = uploadHarness();
+      await harness.upload(method, new File([content], name));
+      assert.equal(harness.error.textContent, "", name);
+      assert.equal(harness.summaries.length, 1, name);
+      assert.equal(harness.summaries[0].name, name);
+      assert.equal(harness.summaries[0].text, expected);
+    }
+  });
+}
+
+test("a damaged or empty document shows its own message and no summary (#916)", async () => {
+  for (const [name, content, message] of [
+    ["memo.rtf", "not rtf", "This is not a valid RTF file."],
+    ["memo.odt", "not a zip", /ODT/],
+    ["rows.csv", ",,\n", t("fileHasNoText")],
+  ]) {
+    const harness = uploadHarness();
+    await harness.upload("change", new File([content], name));
+    if (message instanceof RegExp) {
+      assert.match(harness.error.textContent, message);
+    } else {
+      assert.equal(harness.error.textContent, message, name);
+    }
+    assert.equal(harness.summaries.length, 0, name);
+  }
+});
+
+test("a truncated document is announced once (#916)", async () => {
+  const harness = uploadHarness();
+  await harness.upload(
+    "change",
+    new File([`a,b\n${"1,2\n".repeat(40000)}`], "big.csv"),
+  );
+  assert.equal(harness.notices.length, 1);
+  assert.equal(
+    harness.notices[0],
+    t("fileTextTruncated", [String(MAX_EXTRACTED_TEXT_CHARS)]),
+  );
+  assert.match(harness.summaries[0].text, /table truncated: first \d+/);
 });

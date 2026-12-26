@@ -115,7 +115,7 @@ The `lib/` folder holds plain JavaScript logic split into clean functional folde
 
 #### `lib/extract/` (Text Extraction Routers)
 
-- **What it holds**: `pageExtraction.js` (tab extraction router). `pdfExtract.js` (client-side PDF parsing with pdf.js). `docxExtract.js` (dep-free DOCX ZIP/XML parsing). `selection.js` (selected-text capture and length gating). `fileLimits.js` (upload and payload size caps).
+- **What it holds**: `pageExtraction.js` (tab extraction router). `pdfExtract.js` (client-side PDF parsing with pdf.js). `docxExtract.js` (dep-free DOCX ZIP/XML parsing). `documentExtract.js` (dispatch for the other document types: `rtfExtract.js`, `odtExtract.js`, `latexExtract.js`, `mdxExtract.js`, `tableExtract.js` for CSV and TSV). `selection.js` (selected-text capture and length gating). `fileLimits.js` (upload and payload size caps).
 
 - **How to contribute**: Add routing rules for new extractors or improve fallback text extraction for complex page layouts.
 

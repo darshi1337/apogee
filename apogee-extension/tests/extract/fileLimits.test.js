@@ -41,6 +41,25 @@ const supportedUploads = [
   ["photo.jpg", "image/jpeg"],
   ["photo.jpeg", "image/jpeg"],
   ["image.webp", "image/webp"],
+  ["memo.rtf", "text/rtf"],
+  ["memo.rtf", "application/rtf"],
+  ["memo.rtf", "text/richtext"],
+  ["memo.rtf", "application/msword"],
+  ["memo.odt", "application/vnd.oasis.opendocument.text"],
+  ["post.mdx", "text/mdx"],
+  ["post.mdx", "text/markdown"],
+  ["post.mdx", "text/x-markdown"],
+  ["post.mdx", "text/plain"],
+  ["post.mdx", "application/x-genesis-32x-rom"],
+  ["paper.tex", "text/x-tex"],
+  ["paper.tex", "application/x-tex"],
+  ["paper.tex", "text/plain"],
+  ["rows.csv", "text/csv"],
+  ["rows.csv", "application/csv"],
+  ["rows.csv", "application/vnd.ms-excel"],
+  ["rows.csv", "text/plain"],
+  ["rows.tsv", "text/tab-separated-values"],
+  ["rows.tsv", "text/plain"],
 ];
 
 test("upload type gate accepts supported extensions and MIME types (#472)", () => {
@@ -84,7 +103,7 @@ test("upload type gate rejects small unsupported binaries with a friendly messag
         assert.match(err.message, /Unsupported file type/);
         assert.match(
           err.message,
-          /PDF, DOCX, TXT, Markdown \(\.md\), JSON, HTML, PNG, JPEG, or WebP/,
+          /PDF, DOCX, TXT, Markdown \(\.md\), JSON, HTML, PNG, JPEG, WebP, RTF, ODT, MDX, LaTeX \(\.tex\), CSV, or TSV/,
         );
         return true;
       },
@@ -376,4 +395,44 @@ test("media type gate accepts both MIME names browsers report for MKV (#916)", (
   for (const type of ["video/matroska", "video/x-matroska", ""]) {
     assert.equal(assertMediaTypeOk({ name: "clip.mkv", type }), ".mkv");
   }
+});
+
+test("new document types reject a foreign MIME type and an oversize file (#916)", () => {
+  for (const [name, label] of [
+    ["a.rtf", "RTF file"],
+    ["a.odt", "ODT file"],
+    ["a.mdx", "file"],
+    ["a.tex", "file"],
+    ["a.csv", "file"],
+    ["a.tsv", "file"],
+  ]) {
+    assert.throws(
+      () => assertUploadTypeOk({ name, type: "image/png" }),
+      /Unsupported file type/,
+      name,
+    );
+    assert.throws(
+      () => assertUploadOk({ name, size: MAX_UPLOAD_FILE_BYTES + 1 }),
+      new RegExp(`This ${label} is 50 MB`),
+      name,
+    );
+  }
+});
+
+test("media type gate accepts Opus under every name browsers give it (#916)", () => {
+  for (const type of ["audio/ogg", "audio/opus", "application/ogg", ""]) {
+    assert.equal(assertMediaTypeOk({ name: "a.opus", type }), ".opus");
+  }
+});
+
+test("truncateWithNote adds the note when the caller already left content out (#916)", () => {
+  const { text, truncated } = truncateWithNote("short", 200, "file", {
+    cut: true,
+  });
+  assert.equal(truncated, true);
+  assert.match(text, /^short\n\n\[\.\.\.file content truncated/);
+  assert.deepEqual(truncateWithNote("  ", 200, "file", { cut: true }), {
+    text: "",
+    truncated: false,
+  });
 });

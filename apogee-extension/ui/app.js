@@ -3822,6 +3822,23 @@ async function extractUploadedFile(file) {
       // eslint-disable-next-line no-useless-assignment
       arrayBuffer = null;
     }
+  } else if (
+    [".rtf", ".odt", ".mdx", ".tex", ".csv", ".tsv"].includes(extension)
+  ) {
+    const { extractDocumentText } =
+      await import("../lib/extract/documentExtract.js");
+
+    const result = await extractDocumentText(file, extension, {
+      maxChars: MAX_EXTRACTED_TEXT_CHARS,
+    });
+
+    text = result.text;
+
+    if (result.truncated) {
+      truncationNotice = t("fileTextTruncated", [
+        String(MAX_EXTRACTED_TEXT_CHARS),
+      ]);
+    }
   } else if ([".png", ".jpg", ".jpeg", ".webp"].includes(extension)) {
     const { extractUploadedImageText } =
       await import("../lib/extract/ocrExtract.js");

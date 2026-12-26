@@ -20,6 +20,29 @@ export const UPLOAD_MIME_TYPES = {
   ".jpg": ["image/jpeg"],
   ".jpeg": ["image/jpeg"],
   ".webp": ["image/webp"],
+  ".rtf": [
+    "text/rtf",
+    "application/rtf",
+    "text/richtext",
+    "application/msword",
+  ],
+  ".odt": ["application/vnd.oasis.opendocument.text"],
+  ".mdx": [
+    "text/mdx",
+    "text/markdown",
+    "text/x-markdown",
+    "text/plain",
+    // shared-mime-info maps .mdx to a Sega 32X ROM, so Linux browsers say this.
+    "application/x-genesis-32x-rom",
+  ],
+  ".tex": ["text/x-tex", "application/x-tex", "text/plain"],
+  ".csv": [
+    "text/csv",
+    "application/csv",
+    "application/vnd.ms-excel",
+    "text/plain",
+  ],
+  ".tsv": ["text/tab-separated-values", "text/plain"],
 };
 
 // Single source for the extension the kind gate and the reader branch on.
@@ -30,6 +53,8 @@ export function uploadExtension(name = "") {
 function uploadLabel(extension) {
   if (extension === ".pdf") return "PDF";
   if (extension === ".docx") return "DOCX file";
+  if (extension === ".rtf") return "RTF file";
+  if (extension === ".odt") return "ODT file";
   return "file";
 }
 
@@ -57,7 +82,7 @@ export function assertUploadTypeOk({ name = "", type = "" }) {
     return;
   }
   throw new UserFacingError(
-    "Unsupported file type. Please choose a PDF, DOCX, TXT, Markdown (.md), JSON, HTML, PNG, JPEG, or WebP file.",
+    "Unsupported file type. Please choose a PDF, DOCX, TXT, Markdown (.md), JSON, HTML, PNG, JPEG, WebP, RTF, ODT, MDX, LaTeX (.tex), CSV, or TSV file, or a supported audio or video file.",
   );
 }
 
@@ -117,6 +142,10 @@ export const MAX_PASTED_CHARS = 100 * 1024;
 // untouched (room is reserved for the note), so the choke point stays quiet.
 export const MAX_EXTRACTED_TEXT_CHARS = MAX_PASTED_CHARS;
 
+// How much of a text-based document (CSV, TSV, LaTeX, MDX) is read. Markup and
+// comments are dropped, so this is well above the output cap.
+export const MAX_DOCUMENT_SOURCE_BYTES = 2 * 1024 * 1024;
+
 // Cut a string without leaving a dangling lead surrogate at the boundary,
 // so truncating emoji-heavy text never emits a broken character.
 function sliceOnCharBoundary(text, maxLength) {
@@ -128,10 +157,13 @@ function sliceOnCharBoundary(text, maxLength) {
 // One helper for every user-visible text cap: trim, cap, and append a labeled
 // note. The label names the input kind ("pasted", "selected", "PDF file").
 // The head reserves room for the note so output never exceeds maxChars, and
-// the cut respects surrogate pairs.
-export function truncateWithNote(text, maxChars, label) {
+// the cut respects surrogate pairs. `cut` says the caller already left content
+// out, so the note is due even when what remains fits.
+export function truncateWithNote(text, maxChars, label, { cut = false } = {}) {
   const clean = (text || "").trim();
-  if (clean.length <= maxChars) return { text: clean, truncated: false };
+  if (!clean || (clean.length <= maxChars && !cut)) {
+    return { text: clean, truncated: false };
+  }
   const note = `[...${label} content truncated to the first ${maxChars} characters...]`;
   const head = sliceOnCharBoundary(clean, maxChars - note.length - 2).trimEnd();
   return { text: `${head}\n\n${note}`, truncated: true };
@@ -263,6 +295,7 @@ export const MEDIA_MIME_TYPES = {
   ".mp4": ["video/mp4", "audio/mp4"],
   ".mov": ["video/quicktime"],
   ".mkv": ["video/x-matroska", "video/matroska"],
+  ".opus": ["audio/ogg", "audio/opus", "application/ogg"],
 };
 
 export function isDirectMediaUrl(rawUrl) {
@@ -293,7 +326,7 @@ export function assertMediaTypeOk({ name = "", type = "" } = {}) {
     return ext;
   }
   throw new UserFacingError(
-    "Unsupported media file type. Please choose an MP3, WAV, M4A, OGG, FLAC, WebM, MP4, MOV, or MKV file.",
+    "Unsupported media file type. Please choose an MP3, WAV, M4A, OGG, Opus, FLAC, WebM, MP4, MOV, or MKV file.",
   );
 }
 
