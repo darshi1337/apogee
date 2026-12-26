@@ -22,6 +22,7 @@ import {
 } from "../lib/engines/engineRules.js";
 import { estimateTokens } from "../lib/engines/modelLimits.js";
 import { runStreamingJob, createJobStartGate } from "./jobs.js";
+import { createThemeController } from "./theme.js";
 import { renderSummaryStream } from "./summaryStream.js";
 import { formatEffectiveConfigJSON } from "./effectiveConfig.js";
 import {
@@ -352,6 +353,12 @@ const translationEngineRadios = document.querySelectorAll(
 const providerRadios = document.querySelectorAll('input[name="provider"]');
 const themeRadios = document.querySelectorAll('input[name="theme"]');
 const themeToggleBtns = document.querySelectorAll(".side-panel-theme-btn");
+const themeController = createThemeController(
+  document.documentElement,
+  window.matchMedia("(prefers-color-scheme: dark)"),
+  window.requestAnimationFrame.bind(window),
+);
+let hasAppliedTheme = false;
 const backendUrlInput = document.getElementById("backendUrlInput");
 const promptsCloseBtn = document.querySelector(".prompts-toggle");
 const togglePromptsBtn = document.getElementById("togglePromptsBtn");
@@ -853,25 +860,9 @@ function buildLocalModelUI(selectedId, models = LOCAL_MODELS) {
 }
 
 function applyTheme(themeName) {
-  document.documentElement.classList.remove("theme-light", "theme-dark");
-  let activeTheme = themeName;
-  if (themeName === "system") {
-    const prefersDark = window.matchMedia(
-      "(prefers-color-scheme: dark)",
-    ).matches;
-    activeTheme = prefersDark ? "dark" : "light";
-  }
-  document.documentElement.classList.add(`theme-${activeTheme}`);
+  themeController.setPreference(themeName);
+  hasAppliedTheme = true;
 }
-
-window
-  .matchMedia("(prefers-color-scheme: dark)")
-  .addEventListener("change", async () => {
-    const settings = await getSettings();
-    if (settings.theme === "system") {
-      applyTheme("system");
-    }
-  });
 
 async function applySettingsToUI(settings) {
   const themeRadio = document.querySelector(
@@ -3453,6 +3444,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     restoreTabViewFn = restoreTabView;
   } catch (error) {
+    if (!hasAppliedTheme) applyTheme("system");
     console.error(error);
   }
 });

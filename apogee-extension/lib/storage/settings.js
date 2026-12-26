@@ -13,9 +13,13 @@ import {
 } from "../engines/remoteModels.js";
 
 const PROVIDER_VALUES = new Set(Object.values(PROVIDERS));
+const THEME_VALUES = new Set(["system", "light", "dark"]);
 
 function sanitizeSettings(settings) {
   const clean = { ...settings };
+  if (!THEME_VALUES.has(clean.theme)) {
+    clean.theme = DEFAULT_SETTINGS.theme;
+  }
   for (const provider of REMOTE_PROVIDER_IDS) {
     clean[`${provider}Consent`] = clean[`${provider}Consent`] === true;
     clean[`${provider}GenerationConsent`] =

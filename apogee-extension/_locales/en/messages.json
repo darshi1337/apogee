@@ -376,7 +376,7 @@
     "description": "Light theme option"
   },
   "themeSystem": {
-    "message": "System Preference",
+    "message": "System",
     "description": "System theme option"
   },
   "customInstructions": {
