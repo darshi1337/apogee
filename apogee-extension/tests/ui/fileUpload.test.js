@@ -22,17 +22,23 @@ const appHtml = readFileSync(
   new URL("../../ui/app.html", import.meta.url),
   "utf8",
 );
-const uploadCode = appCode.slice(
-  appCode.indexOf(
-    'const fileUploadInput = document.getElementById("fileUploadInput");',
-  ),
-  appCode.indexOf('sendBtn?.addEventListener("click"'),
-);
+const uploadCode = appCode
+  .slice(
+    appCode.indexOf(
+      'const fileUploadInput = document.getElementById("fileUploadInput");',
+    ),
+    appCode.indexOf('sendBtn?.addEventListener("click"'),
+  )
+  // Renamed so the harness's transcribeMediaInput is the one that gets called.
+  .replace("function transcribeMediaInput(", "function realTranscribeInput(");
 
-function uploadHarness({ summarize } = {}) {
+function uploadHarness({ summarize, transcribe, onView } = {}) {
   const handlers = {};
   const notices = [];
   const summaries = [];
+  const copies = [];
+  const summaryText = { textContent: "" };
+  let pickCopy;
   const errorClasses = new Set(["hidden"]);
   const error = {
     textContent: "",
@@ -48,6 +54,7 @@ function uploadHarness({ summarize } = {}) {
   };
   const input = {
     value: "selected-file",
+    click: () => {},
     addEventListener: (type, handler) => {
       handlers[type] = handler;
     },
@@ -57,30 +64,52 @@ function uploadHarness({ summarize } = {}) {
       handlers[type] = handler;
     },
   };
+  const copyButton = {
+    addEventListener: (_type, handler) => {
+      pickCopy = handler;
+    },
+  };
   runInNewContext(uploadCode, {
     document: {
       getElementById: (id) =>
-        ({ fileUploadInput: input, fileUploadError: error, homeView: home })[
-          id
-        ],
+        ({
+          fileUploadInput: input,
+          fileUploadError: error,
+          homeView: home,
+          copyFileTextBtn: copyButton,
+        })[id],
+      querySelector: () => null,
+    },
+    summaryText,
+    showSummarizingContext: () => {},
+    resummarizeBtn: null,
+    exportJsonBtn: null,
+    copyMarkdownBtn: {},
+    setSummaryCopyButtonsVisible: () => {},
+    setTimeSavedBadgeLabel: () => {},
+    copyToClipboard: async (text) => {
+      copies.push(text);
+      return true;
     },
     assertUploadOk,
     assertUploadSizeOk,
     readTextHead,
     MEDIA_MIME_TYPES,
     uploadExtension,
-    transcribeMediaInput: async () => {
-      throw new Error(
-        "Media transcription is not part of this text-upload harness.",
-      );
-    },
+    transcribeMediaInput:
+      transcribe ??
+      (async () => {
+        throw new Error(
+          "Media transcription is not part of this text-upload harness.",
+        );
+      }),
     toUserMessage,
     t,
     renderError: (target, message) => {
       target.textContent = message;
     },
     announce: (message) => notices.push(message),
-    showOnlyView: () => {},
+    showOnlyView: (view) => onView?.(view),
     summarizeCustomContent:
       summarize ?? (async (name, text) => summaries.push({ name, text })),
     console: { error: () => {} },
@@ -89,7 +118,10 @@ function uploadHarness({ summarize } = {}) {
     input,
     notices,
     summaries,
+    copies,
+    summaryText,
     error,
+    chooseCopy: () => pickCopy(),
     upload: async (method, file) => {
       if (method === "change") {
         await handlers.change({ target: { files: [file] } });
@@ -187,3 +219,38 @@ for (const method of ["change", "drop"]) {
     assert.ok(harness.error.textContent.length > 0);
   });
 }
+
+const transcribed = async () => ({ transcript: "spoken words" });
+
+test("transcription progress is on screen while it runs (#916)", async () => {
+  const views = [];
+  let viewDuringTranscription;
+  const harness = uploadHarness({
+    onView: (view) => views.push(view),
+    transcribe: async () => {
+      viewDuringTranscription = views.at(-1);
+      return transcribed();
+    },
+  });
+  await harness.upload("change", new File(["x"], "talk.flac"));
+  assert.equal(viewDuringTranscription, "summaryView");
+});
+
+test("an uploaded media file is summarized exactly once (#916)", async () => {
+  const harness = uploadHarness({ transcribe: transcribed });
+  await harness.upload("change", new File(["x"], "talk.flac"));
+  assert.deepEqual(harness.summaries, [
+    { name: "talk.flac", text: "spoken words" },
+  ]);
+  assert.deepEqual(harness.copies, []);
+  assert.equal(harness.error.textContent, "");
+});
+
+test("copying text from a media file yields the transcript without summarizing (#916)", async () => {
+  const harness = uploadHarness({ transcribe: transcribed });
+  harness.chooseCopy();
+  await harness.upload("change", new File(["x"], "talk.flac"));
+  assert.deepEqual(harness.summaries, []);
+  assert.deepEqual(harness.copies, ["spoken words"]);
+  assert.equal(harness.summaryText.textContent, "spoken words");
+});

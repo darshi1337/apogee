@@ -3760,8 +3760,7 @@ async function extractUploadedFile(file) {
   const extension = uploadExtension(file.name);
   if (MEDIA_MIME_TYPES[extension]) {
     const mediaResult = await transcribeMediaInput({ file });
-    await summarizeCustomContent(file.name, mediaResult.transcript);
-    return;
+    return mediaResult.transcript;
   }
   assertUploadOk(file);
   const checkedExtension = extension;
@@ -3916,6 +3915,12 @@ async function handleFile(file) {
   setFileUploadError();
 
   try {
+    // Transcription reports progress inside the summary view.
+    if (MEDIA_MIME_TYPES[uploadExtension(file.name)]) {
+      showOnlyView("summaryView");
+      showSummarizingContext();
+    }
+
     if (copyFileMode) {
       await extractAndCopyFile(file);
     } else {
