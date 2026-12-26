@@ -454,6 +454,31 @@ export function parseTranscriptContent(raw, contentType = "", url = "") {
   return stripHtmlTags(bounded).replace(/\s+/g, " ");
 }
 
+const MAX_SPEAKER_NAME_CHARS = 100;
+
+// Names from VTT <v Name> and JSON "speaker", spelled as they appear in the
+// parsed text. Export splits the transcript on these.
+function transcriptSpeakerNames(raw) {
+  const bounded = String(raw).slice(0, MAX_FEED_TRANSCRIPT_CHARS);
+  // One \s and no "<" in the name: each tag is scanned once, not to the end.
+  const names = Array.from(bounded.matchAll(/<v\s([^<>]+)>/gi), (m) => m[1]);
+  try {
+    const parsed = JSON.parse(bounded);
+    for (const item of parsed?.segments ?? parsed) {
+      if (item?.speaker) names.push(String(item.speaker));
+    }
+  } catch {
+    // Not JSON: the <v> names are all there is.
+  }
+  const clean = names
+    // Dropped before cleaning: a huge name stalls stripHtmlTags, and makes the
+    // export's split pattern too large to compile.
+    .filter((name) => name.trim().length <= MAX_SPEAKER_NAME_CHARS)
+    .map((name) => stripHtmlTags(name).replace(/\s+/g, " ").trim());
+  // Capped: a hostile feed could name every cue differently.
+  return [...new Set(clean.filter(Boolean))].slice(0, 50);
+}
+
 function transcriptPreferenceScore(transcript) {
   const type = transcript.type || "";
   const url = transcript.url.toLowerCase();
@@ -504,6 +529,7 @@ export async function resolveFeedEpisodeContent(
               "Published transcript",
             ),
             source: "feed-transcript",
+            transcriptSpeakers: transcriptSpeakerNames(raw),
             transcriptType: tr.type || "text",
             episode,
             feed,

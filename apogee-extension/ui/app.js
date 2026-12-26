@@ -63,10 +63,12 @@ import {
 } from "../lib/util/ollamaHost.js";
 import {
   formatSummaryAsJSON,
+  exportSource,
   formatSummaryAsMarkdown,
-  formatSummariesBulkAsJSON,
-  safeExportFilename,
 } from "../lib/util/exportFormat.js";
+import { transcriptRows } from "../lib/util/transcript.js";
+import { createExportDialog } from "./exportDialog.js";
+import { openPrintTab } from "./printHandoff.js";
 import {
   formatDiagnosticSettings,
   formatDiagnosticsMarkdown,
@@ -313,7 +315,7 @@ const timeSavedBadge = document.getElementById("timeSavedBadge");
 const tokensPerSecBadgeSummary = document.getElementById(
   "tokensPerSecBadgeSummary",
 );
-const exportJsonBtn = document.getElementById("exportJsonBtn");
+const exportBtn = document.getElementById("exportBtn");
 const copyMarkdownBtn = document.getElementById("copyMarkdownBtn");
 const copyAnswerBtn = document.getElementById("copyAnswerBtn");
 const cancelAskBtn = document.getElementById("cancelAskBtn");
@@ -321,7 +323,7 @@ const tokensPerSecBadgeAsk = document.getElementById("tokensPerSecBadgeAsk");
 const pastSummariesSection = document.getElementById("pastSummariesSection");
 const pastSummariesList = document.getElementById("pastSummariesList");
 const pastSummariesFilter = document.getElementById("pastSummariesFilter");
-const exportAllJsonBtn = document.getElementById("exportAllJsonBtn");
+const exportSavedBtn = document.getElementById("exportSavedBtn");
 const settingsBtn = document.getElementById("settingsBtn");
 const settingsBtn2 = document.getElementById("settingsBtn2");
 const openSidePanelBtns = document.querySelectorAll(".open-side-panel-btn");
@@ -468,6 +470,9 @@ if (versionText) {
 
 let currentPageData = null;
 let currentSummaryText = "";
+// Page data behind the last finished run, tagged with its text: once other text
+// is on screen, export no longer trusts the data.
+let currentSummarySource = { text: "", pageData: null };
 let currentSummaryLanguage = null;
 let currentTranslationEngine = null;
 
@@ -1902,7 +1907,7 @@ function statsHandlerFor(badge) {
 function setSummaryCopyButtonsVisible(hasText) {
   copyMarkdownBtn?.classList.toggle("hidden", !hasText);
   resummarizeBtn?.classList.toggle("hidden", !hasText);
-  exportJsonBtn?.classList.toggle("hidden", !hasText);
+  exportBtn?.classList.toggle("hidden", !hasText);
 }
 
 async function copyToClipboard(text, btn) {
@@ -1923,7 +1928,7 @@ async function copyToClipboard(text, btn) {
   return true;
 }
 
-// Shared download step for the single and bulk JSON exports.
+// Shared download step for the file exports.
 function downloadTextFile({ filename, text, mimeType = "application/json" }) {
   const blob = new Blob([text], { type: mimeType });
   const objectUrl = URL.createObjectURL(blob);
@@ -1936,70 +1941,101 @@ function downloadTextFile({ filename, text, mimeType = "application/json" }) {
   URL.revokeObjectURL(objectUrl);
 }
 
-// Bulk export (#244): one JSON file holding every past summary in
-// cacheOrder, oldest first. Entries without stored text are skipped, and
-// the source URL stays empty — cache keys hold a one-way hash of it.
-exportAllJsonBtn?.addEventListener("click", async () => {
-  try {
-    const cacheOrder = await sweepExpiredSummaries();
-    const stored = await chrome.storage.local.get(
-      cacheOrder.flatMap((entry) => [entry?.s, entry?.p].filter(Boolean)),
-    );
+function currentExportPageData() {
+  return currentSummarySource.text === currentSummaryText
+    ? currentSummarySource.pageData
+    : null;
+}
 
-    const items = [];
-    for (const entry of cacheOrder) {
-      const text = entry?.s ? stored[entry.s] : "";
-      if (!text) continue;
-      items.push(pastSummaryToExportItem(entry, text, stored));
-    }
-    if (items.length === 0) return;
+// A reopened upload or paste has no page data left and must not borrow the tab's.
+function customRunData(text) {
+  const live = currentSummarySource.pageData;
+  return live?.custom && currentSummarySource.text === text
+    ? live
+    : { custom: { title: "", url: "" } };
+}
 
-    downloadTextFile({
-      filename: "apogee-summaries.json",
-      text: formatSummariesBulkAsJSON(items),
-    });
-  } catch (err) {
-    console.error("Export all summaries error:", err);
-  }
+// Job ids are unique per run, so a later run retires the flag by itself.
+function isCustomRunState(state) {
+  return Boolean(state.customJobId) && state.customJobId === state.jobId;
+}
+
+const exportDialog = createExportDialog({
+  dialog: document.getElementById("exportDialog"),
+  t,
+  announce,
+  deliver: ({ format, filename, text, mimeType }) =>
+    format === "pdf"
+      ? openPrintTab(chrome, text)
+      : downloadTextFile({ filename, text, mimeType }),
 });
 
-exportJsonBtn?.addEventListener("click", async () => {
+// Every past summary in cacheOrder, oldest first (#244). Entries without stored
+// text are skipped, and the source URL stays empty — cache keys hold a one-way
+// hash of it.
+async function loadSavedExport() {
+  const cacheOrder = await sweepExpiredSummaries();
+  const stored = await chrome.storage.local.get(
+    cacheOrder.flatMap((entry) => [entry?.s, entry?.p].filter(Boolean)),
+  );
+
+  const items = [];
+  for (const entry of cacheOrder) {
+    const text = entry?.s ? stored[entry.s] : "";
+    if (!text) continue;
+    items.push({
+      ...pastSummaryToExportItem(entry, text, stored),
+      date: entry.at ? new Date(entry.at).toISOString() : "",
+      stored: true,
+      label: entry.t || firstLineOf(text),
+    });
+  }
+  return { items };
+}
+
+async function loadCurrentExport() {
+  // Read before the first await, so a tab switch cannot mix two summaries.
+  const summary = currentSummaryText;
+  const pageData = currentExportPageData();
+  const plain =
+    currentSummarySource.text === summary && currentSummarySource.plain;
+  const promptsKey = currentPromptsCacheKey;
+  const language = currentSummaryLanguage;
+
   const [tab] = await chrome.tabs.query({
     active: true,
     currentWindow: true,
   });
-
   const settings = await getSettings();
+  const { title, url } = exportSource(pageData, tab);
+  const prompts = promptsKey ? await chrome.storage.local.get(promptsKey) : {};
 
-  const title = currentPageData?.title || tab?.title || "";
-  const url = currentPageData?.url || tab?.url || "";
-
-  const prompts = currentPromptsCacheKey
-    ? await chrome.storage.local.get(currentPromptsCacheKey)
-    : {};
-
-  const suggestedQuestions = Array.isArray(prompts[currentPromptsCacheKey])
-    ? prompts[currentPromptsCacheKey]
-    : [];
-
-  const json = formatSummaryAsJSON({
+  const item = {
     title,
     url,
     model: getModelForSettings(settings),
     format: settings.responseFormat,
-    language: currentSummaryLanguage || settings.summaryLanguage,
-    summary: currentSummaryText,
-    suggestedQuestions,
-  });
+    language: language || settings.summaryLanguage,
+    summary,
+    suggestedQuestions: Array.isArray(prompts[promptsKey])
+      ? prompts[promptsKey]
+      : [],
+    date: new Date().toISOString(),
+    plain,
+  };
+  return { items: [item], rows: transcriptRows(pageData) };
+}
 
-  downloadTextFile({
-    filename: `${safeExportFilename(title)}.json`,
-    text: json,
-  });
-});
+exportSavedBtn?.addEventListener("click", () =>
+  exportDialog.open({ batch: true, load: loadSavedExport }),
+);
+
+exportBtn?.addEventListener("click", () =>
+  exportDialog.open({ load: loadCurrentExport }),
+);
 
 copyMarkdownBtn?.addEventListener("click", async () => {
-  if (currentPageData?.isExtractedFile) {
+  if (currentExportPageData()?.isExtractedFile) {
     await copyToClipboard(currentSummaryText, copyMarkdownBtn);
     return;
   }
@@ -2007,8 +2043,7 @@ copyMarkdownBtn?.addEventListener("click", async () => {
     active: true,
     currentWindow: true,
   });
-  const title = currentPageData?.title || tab?.title || "";
-  const url = currentPageData?.url || tab?.url || "";
+  const { title, url } = exportSource(currentExportPageData(), tab);
   const markdown = formatSummaryAsMarkdown({
     title,
     url,
@@ -2363,6 +2398,7 @@ async function consumeSummaryStream(
     pageType = "",
     selectionText = "",
     focusKeyword = "",
+    customRun = false,
   },
 ) {
   // A job supplies the page context captured when it started, so a tab
@@ -2388,6 +2424,10 @@ async function consumeSummaryStream(
   if (isCurrent()) {
     if (hasSummary) {
       currentSummaryText = text;
+      currentSummarySource = {
+        text,
+        pageData: customRun ? customRunData(text) : context.pageData,
+      };
       makeSummaryPassagesFocusable();
       showSummaryContext();
       setSummaryCopyButtonsVisible(true);
@@ -2465,6 +2505,8 @@ async function extractAndCopyPage() {
     summaryText.textContent = content;
     currentSummaryText = content;
     currentPageData = result;
+    // Raw page text, not Markdown. Not on pageData: a later summary reuses it.
+    currentSummarySource = { text: content, pageData: result, plain: true };
 
     setSummaryCopyButtonsVisible(!!content.trim());
     updateExtractorChip(result);
@@ -3232,6 +3274,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     ? state.selectionText || ""
                     : "",
                   focusKeyword: state.focusKeyword || "",
+                  customRun: isCustomRunState(state),
                 },
               );
             } catch (error) {
@@ -3357,6 +3400,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                 return;
               }
               currentSummaryText = cleanModelOutput(state.summaryText);
+              if (isCustomRunState(state)) {
+                currentSummarySource = {
+                  text: currentSummaryText,
+                  pageData: customRunData(currentSummaryText),
+                };
+              }
               setMarkdownHtml(summaryText, cleanModelOutput(state.summaryText));
               makeSummaryPassagesFocusable();
               setSummaryCopyButtonsVisible(!!state.summaryText.trim());
@@ -3533,7 +3582,7 @@ async function summarizeCustomContent(title, content, url = "") {
       announce(t("pastedTextTruncated", [MAX_PASTED_CHARS.toLocaleString()]));
     }
     content = capped.text;
-    currentPageData = { type: "article", content };
+    currentPageData = { type: "article", content, custom: { title, url } };
     showOnlyView("summaryView");
     showSummarizingContext();
     setLoadingIndicator(summaryText, randomSummarizeVerb());
@@ -3594,6 +3643,7 @@ async function summarizeCustomContent(title, content, url = "") {
             url: tab.url,
             streamId,
             jobId,
+            customJobId: jobId,
             summaryText: "",
             timeSaved: timeSavedInputsFor({ type: "article", content }),
             promptsCacheKey: execution?.promptsCacheKey || promptsCacheKey,
@@ -3875,6 +3925,11 @@ async function extractAndCopyFile(file) {
     content,
     isExtractedFile: true,
   };
+  currentSummarySource = {
+    text: content,
+    pageData: currentPageData,
+    plain: true,
+  };
 
   setSummaryCopyButtonsVisible(true);
 
@@ -3887,7 +3942,7 @@ async function extractAndCopyFile(file) {
   }
 
   resummarizeBtn?.classList.add("hidden");
-  exportJsonBtn?.classList.add("hidden");
+  exportBtn?.classList.add("hidden");
 
   announce(t("textExtracted"));
 

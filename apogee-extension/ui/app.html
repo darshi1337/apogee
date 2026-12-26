@@ -214,15 +214,15 @@
                 </h3>
               </div>
               <button
-                id="exportAllJsonBtn"
+                id="exportSavedBtn"
                 type="button"
                 class="section-action-btn"
-                data-i18n-aria-label="exportAllJsonAria"
-                data-i18n-title="exportAllJsonAria"
-                title="Export all past summaries as JSON"
+                data-i18n-aria-label="exportSavedAria"
+                data-i18n-title="exportSavedAria"
+                title="Export saved summaries"
               >
                 <span class="ico" data-ico="download" aria-hidden="true"></span>
-                <span data-i18n="exportAllJson">Export all (.json)</span>
+                <span data-i18n="export">Export</span>
               </button>
             </div>
 
@@ -427,12 +427,12 @@
                 </button>
 
                 <button
-                  id="exportJsonBtn"
+                  id="exportBtn"
                   class="copy-btn hidden"
-                  aria-label="Export as JSON"
-                  title="Export as JSON"
-                  data-i18n-aria-label="exportAsJson"
-                  data-i18n-title="exportAsJson"
+                  aria-label="Export"
+                  title="Export"
+                  data-i18n-aria-label="export"
+                  data-i18n-title="export"
                 >
                   <span
                     class="ico"
@@ -1651,6 +1651,98 @@
             data-i18n="summarizeVerb"
           >
             Summarize
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <div
+      id="exportDialog"
+      class="dialog-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="exportDialogTitle"
+    >
+      <form id="exportForm" class="input-dialog">
+        <h2 id="exportDialogTitle" data-i18n="export">Export</h2>
+        <label for="exportFormat" data-i18n="exportFormatLabel">Format</label>
+        <select id="exportFormat" class="settings-select">
+          <option value="md" selected>Markdown</option>
+          <option value="txt" data-i18n="exportFormatText">Plain text</option>
+          <option value="html" data-i18n="exportFormatHtml">
+            Web page (HTML)
+          </option>
+          <option value="pdf" data-i18n="exportFormatPdf">
+            PDF (print dialog)
+          </option>
+          <option value="csv">CSV</option>
+          <option value="json">JSON</option>
+        </select>
+        <fieldset id="exportContentGroup">
+          <legend data-i18n="exportContentLabel">Content</legend>
+          <label>
+            <input
+              type="radio"
+              name="exportContent"
+              id="exportContentSummary"
+              checked
+            />
+            <span data-i18n="exportSummary">Summary</span>
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="exportContent"
+              id="exportContentTranscript"
+            />
+            <span data-i18n="exportTranscript">Full transcript</span>
+          </label>
+          <p
+            id="exportNoTranscript"
+            class="export-note"
+            data-i18n="exportNoTranscript"
+            hidden
+          >
+            Needs a video or podcast transcript, summarized while this window
+            stays open.
+          </p>
+        </fieldset>
+        <fieldset id="exportSaved" hidden>
+          <legend data-i18n="exportSavedLabel">Saved summaries</legend>
+          <label>
+            <input type="checkbox" id="exportSelectAll" checked />
+            <span data-i18n="exportSelectAll">Select all</span>
+          </label>
+          <div id="exportSavedList" class="export-list"></div>
+          <p class="export-note" data-i18n="exportSavedNoTranscript">
+            Saved summaries hold no transcript.
+          </p>
+        </fieldset>
+        <label id="exportTimestampsRow" hidden>
+          <input type="checkbox" id="exportTimestamps" checked />
+          <span data-i18n="exportTimestamps">Include timestamps</span>
+        </label>
+        <label id="exportSpeakersRow" hidden>
+          <input type="checkbox" id="exportSpeakers" checked />
+          <span data-i18n="exportSpeakers">Include speakers</span>
+        </label>
+        <p id="exportError" class="export-error" role="alert" hidden></p>
+        <div class="input-dialog-actions">
+          <button
+            id="exportCancel"
+            class="dialog-cancel-btn"
+            type="button"
+            data-i18n="cancel"
+          >
+            Cancel
+          </button>
+          <button
+            id="exportSubmit"
+            class="dialog-submit-btn"
+            type="submit"
+            data-i18n="export"
+          >
+            Export
           </button>
         </div>
       </form>

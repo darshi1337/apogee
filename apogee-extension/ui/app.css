@@ -541,6 +541,65 @@ html[data-surface="side-panel"] #summarizeSelectionBtn {
   outline-offset: 1px;
 }
 
+/* The label and fieldset rules above would otherwise override `hidden`. */
+.input-dialog [hidden] {
+  display: none;
+}
+
+.input-dialog fieldset {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+}
+
+.input-dialog legend {
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.input-dialog input[type="checkbox"],
+.input-dialog input[type="radio"] {
+  margin-right: 6px;
+  accent-color: var(--accent);
+}
+
+#exportDialog .input-dialog {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.export-list {
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--card-border);
+}
+
+.export-list label {
+  font-weight: 400;
+}
+
+.export-list small {
+  margin-left: 6px;
+}
+
+.export-note,
+.export-error {
+  margin: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: 11px;
+}
+
+.export-error {
+  margin-top: 8px;
+  color: var(--error-text);
+}
+
 .input-dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -567,6 +626,11 @@ html[data-surface="side-panel"] #summarizeSelectionBtn {
   border-color: var(--accent) !important;
   background: var(--accent);
   color: #ffffff;
+}
+
+.input-dialog-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .input-dialog-actions button:hover {

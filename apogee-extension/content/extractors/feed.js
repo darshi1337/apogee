@@ -83,6 +83,8 @@ async function extractDirectFeedPage() {
       title: resolved.title || document.title || "Feed",
       url: window.location.href,
       content: resolved.content,
+      source: resolved.source,
+      transcriptSpeakers: resolved.transcriptSpeakers,
       isFeed: true,
     };
   }
@@ -158,6 +160,8 @@ async function extractPodcastEpisodePage(feedUrl) {
       title: resolved.title || title || document.title,
       url: window.location.href,
       content: resolved.content,
+      source: resolved.source,
+      transcriptSpeakers: resolved.transcriptSpeakers,
       feedUrl,
       isPodcast: true,
     };

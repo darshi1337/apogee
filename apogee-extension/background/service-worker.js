@@ -3072,6 +3072,8 @@ export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
             subview: "summary",
             url,
             streamId: null,
+            // Multi-tab writes no jobId, so retire an upload or paste flag here.
+            customJobId: null,
             summaryText: summaryResult,
             // No per-tab prompts key exists for a multi-tab synthesis; null clears
             // any stale single-tab key the merge would otherwise inherit. The
