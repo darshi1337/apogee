@@ -35,6 +35,18 @@ test("getSettings returns defaults when nothing is stored", async () => {
   assert.equal(settings.provider, DEFAULT_SETTINGS.provider);
   assert.equal(settings.ollamaHost, DEFAULT_OLLAMA_HOST);
   assert.equal(settings.llamaHost, DEFAULT_LLAMACPP_HOST);
+  assert.equal(settings.theme, "system");
+});
+
+test("theme preference is validated and persisted across settings reads", async () => {
+  const store = writableStorage({ theme: "invalid" });
+  assert.equal((await getSettings()).theme, "system");
+
+  for (const theme of ["system", "light", "dark"]) {
+    await updateSettings({ theme });
+    assert.equal(store.settings.theme, theme);
+    assert.equal((await getSettings()).theme, theme);
+  }
 });
 
 test("getSettings preserves valid providers and loopback hosts", async () => {

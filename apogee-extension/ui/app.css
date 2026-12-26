@@ -108,6 +108,17 @@
   box-sizing: border-box;
 }
 
+html:not(.theme-ready) body {
+  visibility: hidden;
+}
+
+:where(html.theme-ready body, html.theme-ready body *) {
+  transition:
+    color 180ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
 button {
   appearance: none;
   -webkit-appearance: none;
