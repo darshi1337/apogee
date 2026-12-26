@@ -333,7 +333,7 @@ export async function transcribePcm(
     runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
     gpu,
     pipelineFactory = null,
-    configureWasmFn = null,
+    configureWasmFn,
   } = {},
 ) {
   const transcriber = await loadAsrPipeline({
