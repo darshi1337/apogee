@@ -45,6 +45,8 @@ import {
   PROVIDERS,
   WEBLLM_MODELS,
   TRANSFORMERS_MODELS,
+  TRANSCRIPTION_MODELS,
+  TRANSCRIPTION_RUNTIMES,
   LOCAL_MODELS,
   DEFAULT_OLLAMA_HOST,
   DEFAULT_LLAMACPP_HOST,
@@ -379,6 +381,15 @@ const llamaModelSelect = document.getElementById("llamaModelSelect");
 const llamaModelStatus = document.getElementById("llamaModelStatus");
 const webllmModelList = document.getElementById("webllmModelList");
 const transformersModelList = document.getElementById("transformersModelList");
+const transcriptionModelSelect = document.getElementById(
+  "transcriptionModelSelect",
+);
+const transcriptionRuntimeSelect = document.getElementById(
+  "transcriptionRuntimeSelect",
+);
+const transcriptionRuntimeStatus = document.getElementById(
+  "transcriptionRuntimeStatus",
+);
 const localModelList = document.getElementById("localModelList");
 const localModelStatus = document.getElementById("localModelStatus");
 const autoEngineCheckbox = document.getElementById("autoEngineCheckbox");
@@ -929,6 +940,33 @@ async function applySettingsToUI(settings) {
       }
     }
     summaryLanguageSelect.value = settings.summaryLanguage;
+  }
+
+  if (transcriptionModelSelect) {
+    if (transcriptionModelSelect.options.length === 0) {
+      for (const modelId of TRANSCRIPTION_MODELS) {
+        const opt = document.createElement("option");
+        opt.value = modelId;
+        opt.textContent = modelId.replace("onnx-community/", "");
+        transcriptionModelSelect.appendChild(opt);
+      }
+    }
+    transcriptionModelSelect.value = settings.transcriptionModel;
+  }
+
+  if (transcriptionRuntimeSelect) {
+    if (transcriptionRuntimeSelect.options.length === 0) {
+      for (const runtime of TRANSCRIPTION_RUNTIMES) {
+        const opt = document.createElement("option");
+        opt.value = runtime;
+        opt.textContent =
+          runtime === "auto"
+            ? t("transcriptionRuntimeAuto")
+            : runtime.toUpperCase();
+        transcriptionRuntimeSelect.appendChild(opt);
+      }
+    }
+    transcriptionRuntimeSelect.value = settings.transcriptionRuntime;
   }
 
   const translationRadio = document.querySelector(
@@ -1641,6 +1679,12 @@ for (const filter of [
 }
 
 function showSummarizingContext() {
+  const heading = document.querySelector(
+    '[data-i18n="summarizeThisPageHeading"]',
+  );
+  if (heading) {
+    heading.textContent = t("summarizeThisPageHeading");
+  }
   // Hide the review request while a new summary is being generated.
   reviewAsk?.classList.add("hidden");
   resetRemoteQuestionsAction();
@@ -1987,6 +2031,10 @@ exportJsonBtn?.addEventListener("click", async () => {
 });
 
 copyMarkdownBtn?.addEventListener("click", async () => {
+  if (currentPageData?.isExtractedFile) {
+    await copyToClipboard(currentSummaryText, copyMarkdownBtn);
+    return;
+  }
   const [tab] = await chrome.tabs.query({
     active: true,
     currentWindow: true,
@@ -3710,11 +3758,33 @@ function setFileUploadError(message = "") {
 async function transcribeMediaInput({ file = null, url = "" } = {}) {
   const { resolveMediaTranscript } =
     await import("../lib/extract/mediaTranscribe.js");
-  setLoadingIndicator(summaryText, "Loading local speech models...");
-  return resolveMediaTranscript({ file, url });
+  const settings = await getSettings();
+  const modelId = settings.transcriptionModel;
+  const runtimePreference = settings.transcriptionRuntime;
+  setLoadingIndicator(
+    summaryText,
+    t("transcriptionLoading", [runtimePreference]),
+  );
+  const result = await resolveMediaTranscript({
+    file,
+    url,
+    modelId,
+    runtimePreference,
+  });
+  const runtimeLabel = result?.runtime
+    ? result.runtime.toUpperCase()
+    : runtimePreference.toUpperCase();
+  const statusText = result?.fallbackReason
+    ? t("transcriptionDoneFallback", [runtimeLabel, result.fallbackReason])
+    : t("transcriptionDone", [runtimeLabel]);
+  if (transcriptionRuntimeStatus) {
+    transcriptionRuntimeStatus.textContent = statusText;
+  }
+  setLoadingIndicator(summaryText, statusText);
+  return result;
 }
 
-async function summarizeFile(file) {
+async function extractUploadedFile(file) {
   // Kind and size both gate before any read, so an unsupported or oversized
   // file never enters memory (#472, #184). The PDF branch below parses
   // straight from bytes (#267): the old arrayBuffer -> binary string ->
@@ -3743,6 +3813,12 @@ async function summarizeFile(file) {
         const result = await extractPdfTextFromBytes(bytes, {
           maxChars: MAX_EXTRACTED_TEXT_CHARS,
           label: "PDF",
+          ocrPage: async (page) => {
+            const { extractScannedPdfPage } =
+              await import("../lib/extract/ocrExtract.js");
+
+            return extractScannedPdfPage(page);
+          },
         });
         text = result.text;
         if (result.truncated) {
@@ -3779,6 +3855,21 @@ async function summarizeFile(file) {
       // eslint-disable-next-line no-useless-assignment
       arrayBuffer = null;
     }
+  } else if ([".png", ".jpg", ".jpeg", ".webp"].includes(extension)) {
+    const { extractUploadedImageText } =
+      await import("../lib/extract/ocrExtract.js");
+
+    const result = await extractUploadedImageText(file, {
+      maxChars: MAX_EXTRACTED_TEXT_CHARS,
+    });
+
+    text = result.text;
+
+    if (result.truncated) {
+      truncationNotice = t("fileTextTruncated", [
+        String(MAX_EXTRACTED_TEXT_CHARS),
+      ]);
+    }
   } else {
     // Plain-text branch (txt/md/json/html): stream only the head of the file
     // so a 50 MB upload never materializes as a 50 MB string (#267).
@@ -3796,10 +3887,59 @@ async function summarizeFile(file) {
     throw new UserFacingError(t("fileHasNoText"));
   }
   if (truncationNotice) announce(truncationNotice);
-  await summarizeCustomContent(file.name, text.trim());
+  return text.trim();
+}
+async function summarizeFile(file) {
+  const text = await extractUploadedFile(file);
+  await summarizeCustomContent(file.name, text);
+}
+async function extractAndCopyFile(file) {
+  const content = await extractUploadedFile(file);
+
+  showOnlyView("summaryView");
+  showSummarizingContext();
+
+  summaryText.textContent = content;
+  currentSummaryText = content;
+  currentPageData = {
+    type: "article",
+    title: file.name,
+    content,
+    isExtractedFile: true,
+  };
+
+  setSummaryCopyButtonsVisible(true);
+
+  const heading = document.querySelector(
+    '[data-i18n="summarizeThisPageHeading"]',
+  );
+
+  if (heading) {
+    heading.textContent = t("textExtracted");
+  }
+
+  resummarizeBtn?.classList.add("hidden");
+  exportJsonBtn?.classList.add("hidden");
+
+  announce(t("textExtracted"));
+
+  const copied = await copyToClipboard(content, copyMarkdownBtn);
+
+  if (!copied) {
+    setTimeSavedBadgeLabel(t("pressCopyHint"));
+    announce(t("textExtractedPressCopy"));
+  }
 }
 
+let copyFileMode = false;
+
 document.getElementById("uploadFileBtn")?.addEventListener("click", () => {
+  copyFileMode = false;
+  fileUploadInput?.click();
+});
+
+document.getElementById("copyFileTextBtn")?.addEventListener("click", () => {
+  copyFileMode = true;
   fileUploadInput?.click();
 });
 
@@ -3808,7 +3948,11 @@ async function handleFile(file) {
   setFileUploadError();
 
   try {
-    await summarizeFile(file);
+    if (copyFileMode) {
+      await extractAndCopyFile(file);
+    } else {
+      await summarizeFile(file);
+    }
   } catch (err) {
     console.error("File read failed:", err);
     showOnlyView("homeView");
@@ -3816,6 +3960,7 @@ async function handleFile(file) {
     // library string never reaches the page, it gets a plain fallback.
     setFileUploadError(toUserMessage(err, t("fileReadFailed")));
   } finally {
+    copyFileMode = false;
     if (fileUploadInput) fileUploadInput.value = "";
   }
 }
@@ -3831,6 +3976,7 @@ document.getElementById("homeView")?.addEventListener("dragover", (e) => {
 document.getElementById("homeView")?.addEventListener("drop", async (e) => {
   if (!e.dataTransfer?.files?.length) return;
   e.preventDefault();
+  copyFileMode = false;
   await handleFile(e.dataTransfer.files[0]);
 });
 
@@ -3925,6 +4071,20 @@ summaryLanguageSelect?.addEventListener("change", async () => {
     summaryLanguage: summaryLanguageSelect.value,
   });
   await updateResummarizeHint(settings);
+});
+
+transcriptionModelSelect?.addEventListener("change", async () => {
+  const settings = await saveSettings({
+    transcriptionModel: transcriptionModelSelect.value,
+  });
+  announce(t("transcriptionModelSet", [settings.transcriptionModel]));
+});
+
+transcriptionRuntimeSelect?.addEventListener("change", async () => {
+  const settings = await saveSettings({
+    transcriptionRuntime: transcriptionRuntimeSelect.value,
+  });
+  announce(t("transcriptionRuntimeSet", [settings.transcriptionRuntime]));
 });
 
 translationEngineRadios.forEach((radio) => {

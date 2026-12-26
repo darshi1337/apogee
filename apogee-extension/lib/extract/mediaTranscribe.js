@@ -1,3 +1,9 @@
+import {
+  DEFAULT_TRANSCRIPTION_MODEL,
+  DEFAULT_TRANSCRIPTION_RUNTIME,
+  TRANSCRIPTION_IDLE_TIMEOUT_MS,
+  TRANSCRIPTION_MODELS,
+} from "../constants.js";
 import { UserFacingError } from "../util/userError.js";
 import { formatSecondsAsTimestamp } from "../summarize/timestamps.js";
 import { getTransformers } from "../engines/transformersLib.js";
@@ -6,6 +12,8 @@ import {
   MAX_MEDIA_AUDIO_SAMPLES,
   MAX_MEDIA_DURATION_SECONDS,
   MAX_MEDIA_FILE_BYTES,
+  MAX_MEDIA_FILE_MB,
+  MEDIA_DECODE_CHUNK_BYTES,
   TARGET_ASR_SAMPLE_RATE,
   assertMediaSizeOk,
   assertMediaUploadOk,
@@ -13,7 +21,7 @@ import {
 } from "./fileLimits.js";
 
 export const MAX_MEDIA_TRANSCRIPT_CHARS = 500 * 1024;
-const ASR_MODEL_ID = "onnx-community/whisper-tiny";
+const ASR_MODEL_ID = DEFAULT_TRANSCRIPTION_MODEL;
 const DIARIZATION_MODEL_ID = "onnx-community/pyannote-segmentation-3.0";
 const DIARIZATION_WINDOW_SECONDS = 10;
 const DIARIZATION_OVERLAP_SECONDS = 2;
@@ -37,20 +45,142 @@ export function isDiarizationSpeakerClass(classId) {
 let asrPipelinePromise = null;
 let diarizationPromise = null;
 let mediaWasmPromise = null;
+let activeAsrRuntime = null;
+let activeAsrModelId = ASR_MODEL_ID;
+let activeRuntimePreference = DEFAULT_TRANSCRIPTION_RUNTIME;
+let lastFallbackReason = null;
+let browserCacheEnabled = false;
+let idleEvictionTimer = null;
+let idleEvictedCount = 0;
 
-async function configureMediaWasm() {
-  if (!mediaWasmPromise) {
-    mediaWasmPromise = (async () => {
-      const { env } = await getTransformers();
+export async function detectTranscriptionRuntime({
+  runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
+  gpu = typeof navigator !== "undefined" ? navigator.gpu : undefined,
+} = {}) {
+  if (runtimePreference === "wasm") {
+    return { device: "wasm", preferred: "wasm", fallbackReason: null };
+  }
+  if (typeof gpu?.requestAdapter === "function") {
+    try {
+      const adapter = await gpu.requestAdapter();
+      if (adapter) {
+        return { device: "webgpu", preferred: "webgpu", fallbackReason: null };
+      }
+      return {
+        device: "wasm",
+        preferred: "webgpu",
+        fallbackReason: "WebGPU adapter unavailable; fell back to WASM.",
+      };
+    } catch {
+      return {
+        device: "wasm",
+        preferred: "webgpu",
+        fallbackReason: "WebGPU probe failed; fell back to WASM.",
+      };
+    }
+  }
+  return {
+    device: "wasm",
+    preferred: "webgpu",
+    fallbackReason: "WebGPU unavailable; using WASM.",
+  };
+}
+
+export async function configureMediaWasm({
+  envOverride = null,
+  wasmUrlFn = ortWasmUrl,
+  wasmBinaryFn = ortWasmBinary,
+} = {}) {
+  if (envOverride || !mediaWasmPromise) {
+    const loader = (async () => {
+      const env = envOverride || (await getTransformers()).env;
+      env.useBrowserCache = true;
+      env.allowRemoteModels = true;
+      browserCacheEnabled = Boolean(env.useBrowserCache);
+      env.backends = env.backends || {};
+      env.backends.onnx = env.backends.onnx || {};
+      env.backends.onnx.wasm = env.backends.onnx.wasm || {};
       env.backends.onnx.wasm.numThreads = 1;
-      env.backends.onnx.wasm.wasmPaths = { wasm: ortWasmUrl() };
-      env.backends.onnx.wasm.wasmBinary = await ortWasmBinary();
+      env.backends.onnx.wasm.wasmPaths = { wasm: wasmUrlFn() };
+      env.backends.onnx.wasm.wasmBinary = await wasmBinaryFn();
+      return env;
     })().catch((error) => {
-      mediaWasmPromise = null;
+      if (!envOverride) {
+        mediaWasmPromise = null;
+      }
       throw error;
     });
+    if (envOverride) {
+      return loader;
+    }
+    mediaWasmPromise = loader;
   }
-  await mediaWasmPromise;
+  return mediaWasmPromise;
+}
+
+export function clearTranscriptionIdleTimer() {
+  if (idleEvictionTimer !== null) {
+    clearTimeout(idleEvictionTimer);
+    idleEvictionTimer = null;
+  }
+}
+
+export async function disposeTranscriptionPipelines({
+  reason = "manual",
+} = {}) {
+  clearTranscriptionIdleTimer();
+  const pendingAsr = asrPipelinePromise;
+  const pendingDiar = diarizationPromise;
+  asrPipelinePromise = null;
+  diarizationPromise = null;
+  activeAsrRuntime = null;
+  if (reason === "idle") {
+    idleEvictedCount += 1;
+  }
+
+  if (pendingAsr) {
+    try {
+      const asr = await pendingAsr;
+      await asr?.dispose?.();
+    } catch {
+      // Ignore disposal errors on already-failed pipelines.
+    }
+  }
+  if (pendingDiar) {
+    try {
+      const diar = await pendingDiar;
+      await diar?.model?.dispose?.();
+      await diar?.processor?.dispose?.();
+    } catch {
+      // Ignore disposal errors on already-failed models.
+    }
+  }
+}
+
+export function scheduleTranscriptionIdleEviction(
+  idleTimeoutMs = TRANSCRIPTION_IDLE_TIMEOUT_MS,
+) {
+  clearTranscriptionIdleTimer();
+  if (!Number.isFinite(idleTimeoutMs) || idleTimeoutMs <= 0) {
+    return;
+  }
+  idleEvictionTimer = setTimeout(() => {
+    idleEvictionTimer = null;
+    void disposeTranscriptionPipelines({ reason: "idle" });
+  }, idleTimeoutMs);
+  idleEvictionTimer.unref?.();
+}
+
+export function getTranscriptionDiagnostics() {
+  return {
+    activeRuntime: activeAsrRuntime,
+    modelId: activeAsrModelId,
+    runtimePreference: activeRuntimePreference,
+    fallbackReason: lastFallbackReason,
+    browserCacheEnabled,
+    idleEvictedCount,
+    loaded: Boolean(asrPipelinePromise || diarizationPromise),
+  };
 }
 
 export function convertToMono16k(channels, sourceSampleRate) {
@@ -96,17 +226,65 @@ export function convertToMono16k(channels, sourceSampleRate) {
   return mono;
 }
 
-async function loadAsrPipeline() {
+export async function loadAsrPipeline({
+  modelId = ASR_MODEL_ID,
+  runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
+  gpu = typeof navigator !== "undefined" ? navigator.gpu : undefined,
+  pipelineFactory = null,
+  configureWasmFn = configureMediaWasm,
+} = {}) {
+  clearTranscriptionIdleTimer();
+  const resolvedModelId = TRANSCRIPTION_MODELS.includes(modelId)
+    ? modelId
+    : ASR_MODEL_ID;
+  if (
+    asrPipelinePromise &&
+    (activeAsrModelId !== resolvedModelId ||
+      activeRuntimePreference !== runtimePreference)
+  ) {
+    await disposeTranscriptionPipelines({ reason: "reconfigure" });
+  }
   if (!asrPipelinePromise) {
+    activeAsrModelId = resolvedModelId;
+    activeRuntimePreference = runtimePreference;
     asrPipelinePromise = (async () => {
-      const { pipeline } = await getTransformers();
-      await configureMediaWasm();
-      return pipeline("automatic-speech-recognition", ASR_MODEL_ID, {
-        dtype: "q8",
-        device: "wasm",
+      const createPipeline =
+        pipelineFactory || (await getTransformers()).pipeline;
+      await configureWasmFn();
+      const detected = await detectTranscriptionRuntime({
+        runtimePreference,
+        gpu,
       });
+      lastFallbackReason = detected.fallbackReason;
+      if (detected.device === "webgpu") {
+        try {
+          const pipe = await createPipeline(
+            "automatic-speech-recognition",
+            resolvedModelId,
+            {
+              dtype: "q8",
+              device: "webgpu",
+            },
+          );
+          activeAsrRuntime = "webgpu";
+          return pipe;
+        } catch (err) {
+          lastFallbackReason = `WebGPU pipeline failed (${err?.message || "unknown error"}); fell back to WASM.`;
+        }
+      }
+      const wasmPipe = await createPipeline(
+        "automatic-speech-recognition",
+        resolvedModelId,
+        {
+          dtype: "q8",
+          device: "wasm",
+        },
+      );
+      activeAsrRuntime = "wasm";
+      return wasmPipe;
     })().catch((error) => {
       asrPipelinePromise = null;
+      activeAsrRuntime = null;
       throw error;
     });
   }
@@ -148,8 +326,23 @@ async function loadDiarizationModel() {
   return diarizationPromise;
 }
 
-async function transcribePcm(pcm16k) {
-  const transcriber = await loadAsrPipeline();
+export async function transcribePcm(
+  pcm16k,
+  {
+    modelId = ASR_MODEL_ID,
+    runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
+    gpu,
+    pipelineFactory = null,
+    configureWasmFn = null,
+  } = {},
+) {
+  const transcriber = await loadAsrPipeline({
+    modelId,
+    runtimePreference,
+    gpu,
+    pipelineFactory,
+    configureWasmFn,
+  });
   const result = await transcriber(pcm16k, {
     sampling_rate: TARGET_ASR_SAMPLE_RATE,
     return_timestamps: true,
@@ -309,6 +502,56 @@ export function formatDiarizedTranscript(segments) {
   return lines.join("\n").trim();
 }
 
+export function parseContentRange(header) {
+  if (typeof header !== "string") return null;
+  const match = header.trim().match(/^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i);
+  if (!match) return null;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  const total = match[3] === "*" ? null : Number(match[3]);
+  if (
+    !Number.isInteger(start) ||
+    !Number.isInteger(end) ||
+    end < start ||
+    (total !== null && (!Number.isInteger(total) || total <= end))
+  ) {
+    return null;
+  }
+  return { start, end, total };
+}
+
+export function concatenateMono16kChunks(
+  chunks,
+  maxSamples = MAX_MEDIA_AUDIO_SAMPLES,
+) {
+  if (!Array.isArray(chunks) || chunks.length === 0) {
+    throw new UserFacingError("No speech was detected in this media.");
+  }
+  let totalSamples = 0;
+  for (const chunk of chunks) {
+    if (!(chunk instanceof Float32Array)) {
+      throw new UserFacingError("Decoded audio chunk is invalid.");
+    }
+    totalSamples += chunk.length;
+    if (totalSamples > maxSamples) {
+      throw new UserFacingError(
+        `Media duration exceeds the ${Math.round(MAX_MEDIA_DURATION_SECONDS / 60)} minute local transcription limit.`,
+      );
+    }
+  }
+  if (totalSamples <= 0) {
+    throw new UserFacingError("No speech was detected in this media.");
+  }
+  if (chunks.length === 1) return chunks[0];
+  const merged = new Float32Array(totalSamples);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return merged;
+}
+
 async function decodeAudio(rawBytes) {
   const AudioContextClass =
     globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -345,19 +588,28 @@ async function decodeAudio(rawBytes) {
   }
 }
 
-async function fetchMediaBuffer(url, maxBytes = MAX_MEDIA_FILE_BYTES) {
+export async function fetchMediaRange(
+  url,
+  start,
+  end,
+  { fetchFn = null } = {},
+) {
   if (!isDirectMediaUrl(url)) {
     throw new UserFacingError(
       "Only direct HTTP(S) media file URLs are supported.",
     );
   }
+  const doFetch = fetchFn || ((...args) => fetch(...args));
   let response;
   try {
-    response = await fetch(url, {
+    response = await doFetch(url, {
       method: "GET",
       credentials: "omit",
       cache: "no-store",
       redirect: "error",
+      headers: {
+        Range: `bytes=${start}-${end}`,
+      },
     });
   } catch (error) {
     throw new UserFacingError(
@@ -365,20 +617,31 @@ async function fetchMediaBuffer(url, maxBytes = MAX_MEDIA_FILE_BYTES) {
       { cause: error },
     );
   }
-  if (!response.ok || !response.body) {
+  if (!response.ok) {
     throw new UserFacingError(
       `Media download failed (HTTP ${response.status}).`,
     );
   }
-  const declaredLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+  const contentRange = parseContentRange(
+    response.headers?.get?.("content-range"),
+  );
+  return { response, contentRange };
+}
+
+async function readStreamedMedia(response, maxBytes, { onChunk = null } = {}) {
+  if (!response.body) {
     throw new UserFacingError(
-      "The direct media file exceeds the 100 MB limit.",
+      `Media download failed (HTTP ${response.status}).`,
     );
   }
-
+  const declaredLength = Number(response.headers?.get?.("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    throw new UserFacingError(
+      `The direct media file exceeds the ${MAX_MEDIA_FILE_MB} MB limit.`,
+    );
+  }
   const reader = response.body.getReader();
-  const chunks = [];
+  const chunks = onChunk ? null : [];
   let total = 0;
   try {
     for (;;) {
@@ -388,15 +651,20 @@ async function fetchMediaBuffer(url, maxBytes = MAX_MEDIA_FILE_BYTES) {
       if (total > maxBytes) {
         await reader.cancel();
         throw new UserFacingError(
-          "The direct media file exceeds the 100 MB limit.",
+          `The direct media file exceeds the ${MAX_MEDIA_FILE_MB} MB limit.`,
         );
       }
-      chunks.push(value);
+      if (onChunk) {
+        await onChunk(value, { offset: total - value.byteLength, total: null });
+      } else {
+        chunks.push(value);
+      }
     }
   } finally {
     reader.releaseLock();
   }
   assertMediaSizeOk(total);
+  if (onChunk) return { totalBytes: total, ranged: false };
   const bytes = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) {
@@ -406,14 +674,139 @@ async function fetchMediaBuffer(url, maxBytes = MAX_MEDIA_FILE_BYTES) {
   return bytes.buffer;
 }
 
-export async function resolveMediaTranscript({
+export async function fetchMediaChunks(
+  url,
+  {
+    maxBytes = MAX_MEDIA_FILE_BYTES,
+    chunkBytes = MEDIA_DECODE_CHUNK_BYTES,
+    fetchFn = fetch,
+    onChunk = null,
+  } = {},
+) {
+  const firstEnd = Math.max(0, Math.min(chunkBytes, maxBytes) - 1);
+  const { response, contentRange } = await fetchMediaRange(url, 0, firstEnd, {
+    fetchFn,
+  });
+
+  if (response.status !== 206 || !contentRange || contentRange.total == null) {
+    return readStreamedMedia(response, maxBytes, { onChunk });
+  }
+
+  const totalBytes = contentRange.total;
+  assertMediaSizeOk(totalBytes);
+  if (totalBytes > maxBytes) {
+    throw new UserFacingError(
+      `The direct media file exceeds the ${MAX_MEDIA_FILE_MB} MB limit.`,
+    );
+  }
+
+  const firstBuf = new Uint8Array(await response.arrayBuffer());
+  if (!firstBuf.byteLength || firstBuf.byteLength > maxBytes) {
+    throw new UserFacingError("Media file is empty or unreadable.");
+  }
+
+  const collected = onChunk ? null : new Uint8Array(totalBytes);
+  if (onChunk) {
+    await onChunk(firstBuf, { offset: 0, total: totalBytes });
+  } else {
+    collected.set(firstBuf, 0);
+  }
+
+  let offset = firstBuf.byteLength;
+  while (offset < totalBytes) {
+    const end = Math.min(offset + chunkBytes - 1, totalBytes - 1);
+    const next = await fetchMediaRange(url, offset, end, { fetchFn });
+    if (next.response.status !== 206) {
+      throw new UserFacingError(
+        `Media range request failed (HTTP ${next.response.status}).`,
+      );
+    }
+    const part = new Uint8Array(await next.response.arrayBuffer());
+    if (!part.byteLength || offset + part.byteLength > totalBytes) {
+      throw new UserFacingError(
+        "Media range response was truncated or invalid.",
+      );
+    }
+    if (onChunk) {
+      await onChunk(part, { offset, total: totalBytes });
+    } else {
+      collected.set(part, offset);
+    }
+    offset += part.byteLength;
+  }
+
+  return onChunk ? { totalBytes, ranged: true } : collected.buffer;
+}
+
+async function fetchMediaBuffer(
+  url,
+  maxBytes = MAX_MEDIA_FILE_BYTES,
+  { fetchFn = fetch, chunkBytes = MEDIA_DECODE_CHUNK_BYTES } = {},
+) {
+  return fetchMediaChunks(url, { maxBytes, chunkBytes, fetchFn });
+}
+
+export async function decodeAudioChunks({
   file = null,
   url = "",
+  maxBytes = MAX_MEDIA_FILE_BYTES,
+  chunkBytes = MEDIA_DECODE_CHUNK_BYTES,
   fetchMediaBufferFn = fetchMediaBuffer,
+  fetchFn = fetch,
   decodeAudioFn = decodeAudio,
-  transcribeFn = transcribePcm,
-  diarizeFn = diarizePcm,
+  decodeWebCodecsFn = null,
 } = {}) {
+  clearTranscriptionIdleTimer();
+  const monoChunks = [];
+  let totalSamples = 0;
+  const pushDecoded = (decoded) => {
+    const pcm = convertToMono16k(decoded?.channels, decoded?.sampleRate);
+    totalSamples += pcm.length;
+    if (totalSamples > MAX_MEDIA_AUDIO_SAMPLES) {
+      throw new UserFacingError(
+        `Media duration exceeds the ${Math.round(MAX_MEDIA_DURATION_SECONDS / 60)} minute local transcription limit.`,
+      );
+    }
+    monoChunks.push(pcm);
+  };
+
+  if (typeof decodeWebCodecsFn === "function") {
+    if (file) {
+      assertMediaUploadOk(file);
+      let offset = 0;
+      while (offset < file.size) {
+        const end = Math.min(offset + chunkBytes, file.size);
+        const slice =
+          typeof file.slice === "function"
+            ? await file.slice(offset, end).arrayBuffer()
+            : await file.arrayBuffer();
+        const frames = await decodeWebCodecsFn(slice, {
+          offset,
+          total: file.size,
+        });
+        for (const frame of Array.isArray(frames) ? frames : [frames]) {
+          if (frame?.channels) pushDecoded(frame);
+        }
+        offset = typeof file.slice === "function" ? end : file.size;
+      }
+    } else if (url) {
+      await fetchMediaChunks(url, {
+        maxBytes,
+        chunkBytes,
+        fetchFn,
+        onChunk: async (chunkBytesArr, meta) => {
+          const frames = await decodeWebCodecsFn(chunkBytesArr.buffer, meta);
+          for (const frame of Array.isArray(frames) ? frames : [frames]) {
+            if (frame?.channels) pushDecoded(frame);
+          }
+        },
+      });
+    } else {
+      throw new UserFacingError("No media file or direct media URL provided.");
+    }
+    return concatenateMono16kChunks(monoChunks, MAX_MEDIA_AUDIO_SAMPLES);
+  }
+
   let rawBytes;
   if (file) {
     assertMediaUploadOk(file);
@@ -425,32 +818,77 @@ export async function resolveMediaTranscript({
         "Unsupported or invalid direct media URL for local transcription.",
       );
     }
-    rawBytes = await fetchMediaBufferFn(url, MAX_MEDIA_FILE_BYTES);
+    rawBytes = await fetchMediaBufferFn(url, maxBytes);
     assertMediaSizeOk(rawBytes?.byteLength ?? 0);
   } else {
     throw new UserFacingError("No media file or direct media URL provided.");
   }
 
   const decoded = await decodeAudioFn(rawBytes);
-  const pcm16k = convertToMono16k(decoded?.channels, decoded?.sampleRate);
-  const asrSegments = await transcribeFn(pcm16k, {
-    sampleRate: TARGET_ASR_SAMPLE_RATE,
-  });
-  if (!Array.isArray(asrSegments) || !asrSegments.length) {
-    throw new UserFacingError("No speech was detected in this media.");
+  if (Array.isArray(decoded?.chunks)) {
+    for (const chunk of decoded.chunks) {
+      pushDecoded(chunk);
+    }
+    return concatenateMono16kChunks(monoChunks, MAX_MEDIA_AUDIO_SAMPLES);
   }
-  const diarized = await diarizeTranscriptSegments(pcm16k, asrSegments, {
-    diarizeFn,
-  });
-  const transcript = formatDiarizedTranscript(diarized);
-  if (!transcript) {
-    throw new UserFacingError("No speech was detected in this media.");
+  return convertToMono16k(decoded?.channels, decoded?.sampleRate);
+}
+
+export async function resolveMediaTranscript({
+  file = null,
+  url = "",
+  modelId = ASR_MODEL_ID,
+  runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
+  idleTimeoutMs = TRANSCRIPTION_IDLE_TIMEOUT_MS,
+  gpu = typeof navigator !== "undefined" ? navigator.gpu : undefined,
+  maxBytes = MAX_MEDIA_FILE_BYTES,
+  chunkBytes = MEDIA_DECODE_CHUNK_BYTES,
+  fetchMediaBufferFn = fetchMediaBuffer,
+  fetchFn = fetch,
+  decodeAudioFn = decodeAudio,
+  decodeWebCodecsFn = null,
+  transcribeFn = transcribePcm,
+  diarizeFn = diarizePcm,
+} = {}) {
+  clearTranscriptionIdleTimer();
+  try {
+    const pcm16k = await decodeAudioChunks({
+      file,
+      url,
+      maxBytes,
+      chunkBytes,
+      fetchMediaBufferFn,
+      fetchFn,
+      decodeAudioFn,
+      decodeWebCodecsFn,
+    });
+    const asrSegments = await transcribeFn(pcm16k, {
+      sampleRate: TARGET_ASR_SAMPLE_RATE,
+      modelId,
+      runtimePreference,
+      gpu,
+    });
+    if (!Array.isArray(asrSegments) || !asrSegments.length) {
+      throw new UserFacingError("No speech was detected in this media.");
+    }
+    const diarized = await diarizeTranscriptSegments(pcm16k, asrSegments, {
+      diarizeFn,
+    });
+    const transcript = formatDiarizedTranscript(diarized);
+    if (!transcript) {
+      throw new UserFacingError("No speech was detected in this media.");
+    }
+    return {
+      source: "on-device-transcription",
+      transcript,
+      segments: diarized,
+      runtime: activeAsrRuntime || "wasm",
+      modelId: activeAsrModelId,
+      fallbackReason: lastFallbackReason,
+    };
+  } finally {
+    scheduleTranscriptionIdleEviction(idleTimeoutMs);
   }
-  return {
-    source: "on-device-transcription",
-    transcript,
-    segments: diarized,
-  };
 }
 
 export function isMediaUpload(file) {
