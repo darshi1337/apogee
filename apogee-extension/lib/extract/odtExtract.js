@@ -1,5 +1,10 @@
 import { UserFacingError } from "../util/userError.js";
-import { decodeXml, readZipEntry } from "./docxExtract.js";
+import { decodeXml, openZip } from "./docxExtract.js";
+
+// Each formula is an object of its own inside the archive.
+const MAX_FORMULAS = 1000;
+const MAX_FORMULA_BYTES = 2 * 1024 * 1024;
+const MAX_FORMULA_CHARS = 2000;
 
 // Subtrees that are not body text. Tracked changes hold the deleted passages.
 const SKIPPED = new Set([
@@ -13,8 +18,8 @@ const SKIPPED = new Set([
   "svg:desc",
 ]);
 
-async function readXml(arrayBuffer, name) {
-  const bytes = await readZipEntry(arrayBuffer, name, "ODT");
+async function readXml(read, name, budget) {
+  const bytes = await read(name, budget);
   return bytes && new TextDecoder().decode(bytes);
 }
 
@@ -32,9 +37,80 @@ function tagEnd(xml, start) {
   return -1;
 }
 
+// The archive entry an embedded object's tag points at. It is only ever looked
+// up by name, so a link that leads elsewhere finds nothing.
+function objectName(tag) {
+  const href = tag.match(/\sxlink:href="([^"]*)"/)?.[1];
+  if (!href) return null;
+  let path;
+  try {
+    path = decodeXml(href);
+  } catch {
+    // A character reference outside Unicode: this link leads nowhere.
+    return null;
+  }
+  return `${path.replace(/^\.\//, "").replace(/\/$/, "")}/content.xml`;
+}
+
+// A MathML object's source: the TeX pandoc notes, else what was typed into the
+// formula editor, else the symbols in order. "" for any other kind of object.
+function formulaText(xml) {
+  let root = "";
+  let annotating = false;
+  let annotation = "";
+  const symbols = [];
+  for (let i = 0; i < xml.length;) {
+    const open = xml.indexOf("<", i);
+    const text = xml.slice(i, open < 0 ? xml.length : open);
+    if (annotating) annotation += text;
+    else if (root && text.trim()) symbols.push(text.trim());
+    if (open < 0) break;
+    const end = tagEnd(xml, open);
+    if (end < 0) break;
+    i = end + 1;
+    const [, closing, name] =
+      xml.slice(open, end).match(/^<(\/?)(?:[\w-]+:)?([\w-]+)/) ?? [];
+    if (!name) continue;
+    root ||= name;
+    if (root !== "math") return "";
+    if (name === "annotation") annotating = !closing;
+  }
+  const tex = annotation.indexOf("%% TeX:");
+  const source = tex < 0 ? annotation : annotation.slice(tex + 7);
+  return decodeXml(source.trim() ? source : symbols.join(" "))
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_FORMULA_CHARS);
+}
+
+// The text of every formula the document shows, by archive entry.
+async function readFormulas(read, xml) {
+  const names = new Set();
+  let at = xml.indexOf("<draw:object");
+  while (at >= 0 && names.size < MAX_FORMULAS) {
+    const end = tagEnd(xml, at);
+    if (end < 0) break;
+    const name = objectName(xml.slice(at, end));
+    if (name) names.add(name);
+    at = xml.indexOf("<draw:object", end);
+  }
+  const formulas = new Map();
+  const budget = { left: MAX_FORMULA_BYTES };
+  for (const name of names) {
+    if (budget.left <= 0) break;
+    try {
+      const object = await readXml(read, name, budget);
+      if (object) formulas.set(name, formulaText(object));
+    } catch {
+      // A damaged object costs only its own formula.
+    }
+  }
+  return formulas;
+}
+
 // One pass over content.xml. Separators are held back until more text arrives,
 // so empty elements leave nothing behind.
-function contentText(xml, maxChars) {
+function contentText(xml, maxChars, formulas) {
   const out = [];
   let length = 0;
   let separator = "";
@@ -112,6 +188,12 @@ function contentText(xml, maxChars) {
       inBody = !closing && !selfClosing;
     } else if (!inBody) {
       continue;
+    } else if (name === "draw:object") {
+      const formula = formulas.get(objectName(tag));
+      if (!formula) continue;
+      write(formula);
+      // A formula anchored to the page stands alone.
+      if (!paragraph) separate("\n\n");
     } else if (name === "text:p" || name === "text:h") {
       if (selfClosing) continue;
       if (closing) {
@@ -165,16 +247,18 @@ function contentText(xml, maxChars) {
 }
 
 export async function extractOdtText(arrayBuffer, { maxChars }) {
+  let read;
   let content;
   try {
-    const manifest = await readXml(arrayBuffer, "META-INF/manifest.xml");
+    read = openZip(arrayBuffer, "ODT");
+    const manifest = await readXml(read, "META-INF/manifest.xml");
     if (
       manifest?.includes("encryption-data") ||
-      (await readZipEntry(arrayBuffer, "encrypted-package", "ODT"))
+      (await read("encrypted-package"))
     ) {
       throw new UserFacingError("This ODT file is password-protected.");
     }
-    content = await readXml(arrayBuffer, "content.xml");
+    content = await readXml(read, "content.xml");
   } catch (error) {
     if (error.isUserFacing) throw error;
     // Offsets outside the file and damaged deflate data surface as raw errors.
@@ -185,7 +269,8 @@ export async function extractOdtText(arrayBuffer, { maxChars }) {
   }
   let result;
   try {
-    result = contentText(content, maxChars);
+    const formulas = await readFormulas(read, content);
+    result = contentText(content, maxChars, formulas);
   } catch (error) {
     // A character reference outside Unicode, such as &#99999999;.
     throw new UserFacingError("This ODT file is corrupt.", { cause: error });

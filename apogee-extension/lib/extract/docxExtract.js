@@ -50,7 +50,12 @@ function extractDocumentXml(xml) {
   return paragraphs.join("\n\n").trim();
 }
 
-async function inflate(bytes, label) {
+const tooLarge = (label) =>
+  new UserFacingError(
+    `This ${label} file expands to an unreasonable size and cannot be processed safely.`,
+  );
+
+async function inflate(bytes, label, budget) {
   if (typeof DecompressionStream !== "function") {
     throw new UserFacingError(
       `This browser cannot decompress ${label} files. Try exporting the document as PDF or plain text.`,
@@ -73,11 +78,10 @@ async function inflate(bytes, label) {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > maxBytes) {
+    budget.left -= value.byteLength;
+    if (total > maxBytes || budget.left < 0) {
       await cancelReader(reader);
-      throw new UserFacingError(
-        `This ${label} file expands to an unreasonable size and cannot be processed safely.`,
-      );
+      throw tooLarge(label);
     }
     chunks.push(value);
   }
@@ -134,7 +138,7 @@ function centralDirectoryEntries(bytes, view, label) {
   throw new UserFacingError(`This file is not a valid ${label} archive.`);
 }
 
-async function readEntry(bytes, view, entry, label) {
+async function readEntry(bytes, view, entry, label, budget) {
   if (entry.flags & 1) {
     throw new UserFacingError(`This ${label} file is password-protected.`);
   }
@@ -149,27 +153,33 @@ async function readEntry(bytes, view, entry, label) {
   if (end > bytes.length)
     throw new UserFacingError(`This ${label} file is corrupt.`);
   const compressed = bytes.subarray(start, end);
-  if (entry.method === 0) return compressed;
-  if (entry.method === 8) return inflate(compressed, label);
+  if (entry.method === 0) {
+    budget.left -= compressed.length;
+    if (budget.left < 0) throw tooLarge(label);
+    return compressed;
+  }
+  if (entry.method === 8) return inflate(compressed, label, budget);
   throw new UserFacingError(
     `This ${label} uses an unsupported compression method.`,
   );
 }
 
-// One entry of a ZIP-based document, inflated under the same ceilings for every
-// format, or null when the archive has no such entry. `label` names the format
-// in errors.
-export async function readZipEntry(arrayBuffer, name, label) {
+// Opens a ZIP-based document. The returned reader inflates one entry under the
+// same ceilings for every format, or gives null when there is none. `label`
+// names the format in errors. Reads that share a `budget` share its bytes.
+export function openZip(arrayBuffer, label) {
   const bytes = new Uint8Array(arrayBuffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const entry = centralDirectoryEntries(bytes, view, label).find(
-    (candidate) => candidate.name === name,
-  );
-  return entry ? readEntry(bytes, view, entry, label) : null;
+  const entries = centralDirectoryEntries(bytes, view, label);
+  return async (name, budget = { left: Infinity }) => {
+    const entry = entries.find((candidate) => candidate.name === name);
+    return entry ? readEntry(bytes, view, entry, label, budget) : null;
+  };
 }
 
 export async function extractDocxText(arrayBuffer) {
-  const xmlBytes = await readZipEntry(arrayBuffer, "word/document.xml", "DOCX");
+  const read = openZip(arrayBuffer, "DOCX");
+  const xmlBytes = await read("word/document.xml");
   if (!xmlBytes) {
     throw new UserFacingError("This is not a valid Word DOCX file.");
   }

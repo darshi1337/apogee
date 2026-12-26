@@ -126,3 +126,100 @@ test("a complete file with text after its last tag is not reported as cut", asyn
     truncated: false,
   });
 });
+
+const formula = (inner) =>
+  `<?xml version="1.0"?><!DOCTYPE math:math PUBLIC "x" "math.dtd"><math:math><math:semantics><math:mrow><math:mi>a</math:mi><math:mo>&lt;</math:mo><math:mi>b</math:mi></math:mrow>${inner}</math:semantics></math:math>`;
+const annotated = (text) =>
+  formula(
+    `<math:annotation math:encoding="StarMath 5.0">${text}</math:annotation>`,
+  );
+const object = (href) =>
+  `<draw:frame><draw:object xlink:href="${href}"/><draw:image xlink:href="./ObjectReplacements/1"/></draw:frame>`;
+const paragraph = (...hrefs) =>
+  `<text:p>Math ${hrefs.map(object).join(" and ")} end</text:p>`;
+const readZip = async (body, objects, options) => {
+  const entries = { "content.xml": content(body) };
+  for (const [name, xml] of Object.entries(objects)) {
+    entries[`${name}/content.xml`] = xml;
+  }
+  const result = await extractOdtText(zip(entries, options), {
+    maxChars: 100000,
+  });
+  return result.text;
+};
+
+test("a formula stands where its frame does, as readable text (#916)", async () => {
+  for (const [xml, expected] of [
+    [annotated("{a} over {b}"), "{a} over {b}"],
+    [
+      annotated("a_1 &lt; b\n%% TeX: \\frac{a}\n{b} &amp; c"),
+      "\\frac{a} {b} & c",
+    ],
+    [formula(""), "a < b"],
+  ]) {
+    assert.equal(
+      await readZip(paragraph("./Object 1"), { "Object 1": xml }),
+      `Math ${expected} end`,
+    );
+  }
+  assert.equal(
+    await readZip(object("Formula-0/"), { "Formula-0": annotated("x") }),
+    "x",
+  );
+  assert.equal(
+    await readZip(`${object("A")}<text:p>after</text:p>`, {
+      A: annotated("x"),
+    }),
+    "x\n\nafter",
+  );
+});
+
+test("an object that is no readable formula is left out (#916)", async () => {
+  const chart =
+    "<office:document-content><office:body><office:chart><text:p>axis</text:p></office:chart></office:body></office:document-content>";
+  for (const [href, objects] of [
+    ["./Missing", {}],
+    ["../x", {}],
+    ["http://example.com/x", {}],
+    ["./Chart", { Chart: chart }],
+    ["./Bad", { Bad: annotated("&#99999999;") }],
+    ["&#99999999;", {}],
+  ]) {
+    assert.equal(
+      await readZip(paragraph(href, "./Good"), {
+        ...objects,
+        Good: annotated("g"),
+      }),
+      "Math  and g end",
+      href,
+    );
+  }
+  assert.equal(
+    await readZip(
+      paragraph("./Bomb", "./Good"),
+      { Bomb: annotated("a".repeat(5_000_000)), Good: annotated("g") },
+      { deflate: true },
+    ),
+    "Math  and g end",
+  );
+});
+
+test("formulas are bounded in size and number (#916)", async () => {
+  const large = annotated(`y${" ".repeat(1_500_000)}`);
+  assert.equal(
+    await readZip(paragraph("A", "A", "B"), { A: large, B: large }),
+    "Math y and y and  end",
+  );
+  const long = await readZip(object("A"), { A: annotated("z".repeat(9000)) });
+  assert.equal(long, "z".repeat(2000));
+
+  const objects = {};
+  for (let i = 0; i < 9000; i++) objects[`O${i}`] = annotated("f");
+  const start = performance.now();
+  const text = await readZip(
+    `<text:p>${Object.keys(objects).map(object).join("")}</text:p>`,
+    objects,
+  );
+  assert.equal(text, "f".repeat(1000));
+  assert.ok(performance.now() - start < 10000);
+});
