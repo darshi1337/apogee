@@ -237,6 +237,30 @@ function releaseReaderLock(reader) {
   }
 }
 
+const utf16Encoding = (bytes) =>
+  (bytes[0] === 0xff && bytes[1] === 0xfe && "utf-16le") ||
+  (bytes[0] === 0xfe && bytes[1] === 0xff && "utf-16be");
+
+// UTF-16 by BOM, else UTF-8, else windows-1252, which is what spreadsheet and
+// editor exports on Windows tend to be. A cut source may end in half a
+// character.
+export function decodeText(bytes, cut) {
+  const wide = utf16Encoding(bytes);
+  if (wide) return new TextDecoder(wide).decode(bytes, { stream: cut });
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes, {
+      stream: cut,
+    });
+  } catch {
+    const text = new TextDecoder().decode(bytes, { stream: cut });
+    // A BOM or other characters that did decode mean UTF-8 with damage in it.
+    const utf8 =
+      (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) ||
+      /[^\p{ASCII}\ufffd]/u.test(text);
+    return utf8 ? text : new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
 // Read at most maxChars+1 characters of a user-supplied file (#267).
 // file.text() on a 50 MB upload materializes the whole string before the
 // caller can truncate it; streaming slices through a TextDecoder and
@@ -248,30 +272,40 @@ export async function readTextHead(file, maxChars = MAX_PASTED_CHARS) {
   if (
     typeof file.size === "number" &&
     file.size <= maxChars &&
-    typeof file.text === "function"
+    typeof file.arrayBuffer === "function"
   ) {
-    return truncateWithNote(await file.text(), maxChars, "file");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return truncateWithNote(decodeText(bytes, false), maxChars, "file");
   }
   const reader = file.stream().getReader();
-  const decoder = new TextDecoder();
-  let text = "";
+  // Only counts characters, to know when to stop. The encoding is chosen once
+  // the whole head is here.
+  const counter = new TextDecoder();
+  const chunks = [];
+  let size = 0;
+  let length = 0;
   let truncated = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      text += decoder.decode(value, { stream: true });
-      if (text.length > maxChars) {
+      chunks.push(value);
+      size += value.length;
+      length += counter.decode(value, { stream: true }).length;
+      // UTF-16 takes two bytes a character, which the count above does not see.
+      if (
+        utf16Encoding(chunks[0]) ? size > 2 * maxChars + 2 : length > maxChars
+      ) {
         truncated = true;
         await cancelReader(reader);
         break;
       }
     }
-    if (!truncated) text += decoder.decode();
   } finally {
     releaseReaderLock(reader);
   }
-  return truncateWithNote(text, maxChars, "file");
+  const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+  return truncateWithNote(decodeText(bytes, truncated), maxChars, "file");
 }
 
 // Chunked decoding immediately downsamples each decoded segment to 16 kHz mono

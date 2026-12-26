@@ -436,3 +436,31 @@ test("truncateWithNote adds the note when the caller already left content out (#
     truncated: false,
   });
 });
+
+test("readTextHead reads files that are not UTF-8 (#916)", async () => {
+  const read = async (bytes, max) =>
+    (await readTextHead(new Blob([new Uint8Array(bytes)]), max)).text;
+  const latin1 = (text) => [...Buffer.from(text, "latin1")];
+  const utf16 = (text) => [...Buffer.from(`\ufeff${text}`, "utf16le")];
+  const swapped = (text) => [
+    ...Buffer.from(`\ufeff${text}`, "utf16le").swap16(),
+  ];
+
+  assert.equal(await read(latin1("Caf\xe9 Jos\xe9")), "Café José");
+  assert.equal(await read(utf16("Héllo 世界")), "Héllo 世界");
+  assert.equal(await read(swapped("Héllo 世界")), "Héllo 世界");
+  // One damaged byte must not turn the rest of a UTF-8 file into mojibake.
+  const damaged = [...Buffer.from("Café 世界 "), 0xff];
+  assert.equal(await read(damaged), "Café 世界 \ufffd");
+  // Valid UTF-8 stays as it is, whatever it holds.
+  assert.equal(await read([...Buffer.from("\ufeffa \ufffd b")]), "a \ufffd b");
+
+  // Past the cap: still the whole allowance of characters, and the note.
+  for (const bytes of [latin1("\xe9".repeat(5000)), utf16("é".repeat(5000))]) {
+    const text = await read(bytes, 1000);
+    const [head, note] = text.split("\n\n");
+    assert.match(note, /file content truncated to the first 1000/);
+    assert.match(head, /^é+$/);
+    assert.equal(text.length, 1000);
+  }
+});

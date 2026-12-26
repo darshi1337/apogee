@@ -114,3 +114,8 @@ test("binary content under a text extension is rejected", async () => {
     );
   }
 });
+
+test("one damaged byte does not turn UTF-8 text into mojibake (#916)", async () => {
+  const bytes = new Uint8Array([...Buffer.from("Café 世界 "), 0xff]);
+  assert.equal((await extract(bytes, ".mdx")).text, "Café 世界 \ufffd");
+});
