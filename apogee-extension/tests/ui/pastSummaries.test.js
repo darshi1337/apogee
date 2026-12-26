@@ -409,3 +409,82 @@ test("clicking the card expands it, clicking an action does not", async () => {
   await new Promise(setImmediate);
   assert.ok(!card.classList.contains("expanded"));
 });
+
+test("filters summaries by date and source type", async () => {
+  const entries = [
+    {
+      s: "k1",
+      t: "Article 1",
+      at: new Date("2026-01-10").getTime(),
+      type: "article",
+    },
+    {
+      s: "k2",
+      t: "Article 2",
+      at: new Date("2026-02-10").getTime(),
+      type: "wikipedia",
+    },
+    {
+      s: "k3",
+      t: "Article 3",
+      at: new Date("2026-03-10").getTime(),
+      type: "article",
+    },
+  ];
+
+  const renders = [];
+
+  const controller = createPastSummariesController({
+    readIndex: async () => entries,
+    readTexts: async () => ({}),
+    search: async () => entries,
+    renderResults: (results) => renders.push(results),
+    renderRecent: () => {},
+    clearSearchCache: () => {},
+    getFilters: () => ({
+      from: "2026-02-01",
+      to: "2026-03-31",
+      type: "article",
+      sort: "relevance",
+    }),
+  });
+
+  await controller.searchNow("test");
+
+  assert.deepStrictEqual(
+    renders.at(-1).map((entry) => entry.s),
+    ["k3"],
+  );
+});
+
+test("sorts summaries by oldest and newest date", async () => {
+  const entries = [
+    { s: "old", t: "Old", at: 1000, type: "article" },
+    { s: "new", t: "New", at: 3000, type: "article" },
+    { s: "middle", t: "Middle", at: 2000, type: "article" },
+  ];
+
+  const renders = [];
+
+  const controller = createPastSummariesController({
+    readIndex: async () => entries,
+    readTexts: async () => ({}),
+    search: async () => [],
+    renderResults: () => {},
+    renderRecent: (results) => renders.push(results),
+    clearSearchCache: () => {},
+    getFilters: () => ({
+      from: "",
+      to: "",
+      type: "all",
+      sort: "oldest",
+    }),
+  });
+
+  await controller.searchNow("");
+
+  assert.deepStrictEqual(
+    renders.at(-1).map((entry) => entry.s),
+    ["old", "middle", "new"],
+  );
+});
