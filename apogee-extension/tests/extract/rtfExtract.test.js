@@ -137,3 +137,10 @@ test("the paragraph that closes a table cell adds no line break", () => {
     "Title\n | b",
   );
 });
+
+test("text in an old style drawing object is kept (#916)", () => {
+  assert.equal(
+    read(doc("{\\*\\do\\dobxpage\\dptxbx{\\dptxbxtext hello\\par}\\dpx1}")),
+    "hello",
+  );
+});

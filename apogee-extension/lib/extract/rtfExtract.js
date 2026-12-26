@@ -3,12 +3,14 @@ import { UserFacingError } from "../util/userError.js";
 const MAX_GROUP_DEPTH = 1000;
 
 // Destinations whose content is not body text. Anything introduced by \* is
-// skipped too, apart from the shape instructions that hold Word text boxes.
+// skipped too, apart from those in KEPT, which hold text boxes and notes.
 const SKIPPED = new Set(
   "fonttbl filetbl colortbl stylesheet listtable listoverridetable revtbl info pict header headerl headerr headerf footer footerl footerr footerf ftnsep ftnsepc aftnsep aftnsepc fldinst nonshppict shprslt sn sv xe tc txe rxe private".split(
     " ",
   ),
 );
+
+const KEPT = new Set(["shpinst", "do", "footnote"]);
 
 const WORDS = {
   par: "\n",
@@ -203,7 +205,7 @@ export function rtfToText(bytes, { maxChars }) {
         fallback = state.uc;
       } else if (word === "uc") {
         state.uc = Math.max(0, value ?? 1);
-      } else if (ignorable && word !== "shpinst" && word !== "footnote") {
+      } else if (ignorable && !KEPT.has(word)) {
         state.skip = true;
       } else if (SKIPPED.has(word)) {
         state.skip = true;
