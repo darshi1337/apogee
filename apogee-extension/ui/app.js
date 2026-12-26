@@ -321,6 +321,10 @@ const tokensPerSecBadgeAsk = document.getElementById("tokensPerSecBadgeAsk");
 const pastSummariesSection = document.getElementById("pastSummariesSection");
 const pastSummariesList = document.getElementById("pastSummariesList");
 const pastSummariesFilter = document.getElementById("pastSummariesFilter");
+const pastSummariesFrom = document.getElementById("pastSummariesFrom");
+const pastSummariesTo = document.getElementById("pastSummariesTo");
+const pastSummariesType = document.getElementById("pastSummariesType");
+const pastSummariesSort = document.getElementById("pastSummariesSort");
 const exportAllJsonBtn = document.getElementById("exportAllJsonBtn");
 const settingsBtn = document.getElementById("settingsBtn");
 const settingsBtn2 = document.getElementById("settingsBtn2");
@@ -1607,13 +1611,29 @@ const pastSummariesController = createPastSummariesController({
   search: searchPastSummaries,
   clearSearchCache: clearPastSummariesSearchCache,
   recentCount: PAST_SUMMARIES_SHOWN,
+  getFilters: () => ({
+    from: pastSummariesFrom?.value || "",
+    to: pastSummariesTo?.value || "",
+    type: pastSummariesType?.value || "all",
+    sort: pastSummariesSort?.value || "relevance",
+  }),
   renderRecent(entries, stored) {
     renderPastSummaryCards(entries, stored);
     const hasCards = pastSummariesList.children.length > 0;
     pastSummariesSection.classList.toggle("hidden", !hasCards);
+
     if (pastSummariesFilter) {
       pastSummariesFilter.value = "";
       pastSummariesFilter.classList.toggle("hidden", !hasCards);
+    }
+
+    for (const filter of [
+      pastSummariesFrom,
+      pastSummariesTo,
+      pastSummariesType,
+      pastSummariesSort,
+    ]) {
+      filter?.classList.toggle("hidden", !hasCards);
     }
   },
   renderResults(entries, stored) {
@@ -1643,6 +1663,18 @@ chrome.storage.onChanged.addListener((changes, area) => {
 if (pastSummariesFilter) {
   pastSummariesFilter.addEventListener("input", () => {
     pastSummariesController.input(pastSummariesFilter.value);
+  });
+}
+for (const filter of [
+  pastSummariesFrom,
+  pastSummariesTo,
+  pastSummariesType,
+  pastSummariesSort,
+]) {
+  filter?.addEventListener("change", () => {
+    pastSummariesController
+      .searchNow(pastSummariesFilter?.value || "")
+      .catch((err) => console.error("Past summaries filter error:", err));
   });
 }
 

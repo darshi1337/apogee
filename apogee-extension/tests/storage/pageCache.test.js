@@ -755,6 +755,7 @@ test("persistSummary saves without a vector or embedder by default", async () =>
     p: "p1",
     t: "Title 1",
     at: data.cacheOrder[0].at,
+    type: "",
     b: estimateByteSize("summary text") + estimateByteSize("Title 1"),
   });
 });
@@ -802,6 +803,7 @@ test("persistSummary discards a stale vector when overwriting without one", asyn
     p: "p1",
     t: "Title 2",
     at: data.cacheOrder[0].at,
+    type: "",
     b: estimateByteSize("updated summary") + estimateByteSize("Title 2"),
   });
 });

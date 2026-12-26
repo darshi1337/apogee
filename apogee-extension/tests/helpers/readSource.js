@@ -12,6 +12,7 @@ export function readSource(relPath, baseUrl) {
 // Extract a function body between its opening brace and the next marker, so
 // wiring tests can assert on one function without matching the whole file.
 export function functionBody(source, name, nextMarker) {
+  source = source.replace(/\r\n?/g, "\n");
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = source.match(
     new RegExp(
