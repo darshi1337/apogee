@@ -3,14 +3,60 @@ import { UserFacingError } from "../util/userError.js";
 const MAX_GROUP_DEPTH = 1000;
 
 // Destinations whose content is not body text. Anything introduced by \* is
-// skipped too, apart from those in KEPT, which hold text boxes and notes.
+// skipped too, apart from those in KEPT, which hold text boxes, notes and
+// equations.
 const SKIPPED = new Set(
-  "fonttbl filetbl colortbl stylesheet listtable listoverridetable revtbl info pict header headerl headerr headerf footer footerl footerr footerf ftnsep ftnsepc aftnsep aftnsepc fldinst nonshppict shprslt sn sv xe tc txe rxe private".split(
+  "fonttbl filetbl colortbl stylesheet listtable listoverridetable revtbl info pict header headerl headerr headerf footer footerl footerr footerf ftnsep ftnsepc aftnsep aftnsepc fldinst nonshppict shprslt sn sv xe tc txe rxe private mmathPict".split(
     " ",
   ),
 );
 
-const KEPT = new Set(["shpinst", "do", "footnote"]);
+const KEPT = new Set(["shpinst", "do", "footnote", "moMath", "moMathPara"]);
+
+// The parts of a Word equation that change how its text reads.
+const MATH_PARTS = new Set(
+  "me mnum mden msup msub mlim mlimUpp mdeg mrad mfName md mnary macc mm mmr meqArr mbegChr mendChr mchr".split(
+    " ",
+  ),
+);
+const MATH_CHARS = { mbegChr: 0, mendChr: 1, mchr: 0 };
+const MATH_SEPARATORS = { md: ", ", mmr: " ", meqArr: "; " };
+
+// What goes before and after a part, so that a fraction or a power does not
+// read as a plain row of letters.
+function mathAround({ word, parent, follows, chars: [open, close] }) {
+  switch (word) {
+    case "mnum":
+      return ["(", ")"];
+    case "mden":
+      return ["/(", ")"];
+    case "msup":
+      return ["^(", ")"];
+    case "msub":
+      return ["_(", ")"];
+    case "mlim":
+      return [parent?.word === "mlimUpp" ? "^(" : "_(", ")"];
+    case "mdeg":
+      return ["[", "]"];
+    case "mrad":
+      return ["\u221a", ""];
+    case "mfName":
+      return ["", " "];
+    case "md":
+      return [open ?? "(", close ?? ")"];
+    case "mnary":
+      return [open ?? "\u222b", ""];
+    case "macc":
+      return ["", open ?? "\u0302"];
+    case "mmr":
+      return [follows ? "; " : "", ""];
+    case "me":
+      if (parent?.word === "mrad") return ["(", ")"];
+      return [(follows && MATH_SEPARATORS[parent?.word]) || "", ""];
+    default:
+      return ["", ""];
+  }
+}
 
 const WORDS = {
   par: "\n",
@@ -110,6 +156,11 @@ export function rtfToText(bytes, { maxChars }) {
     font: null,
     hidden: false,
     deleted: false,
+    math: false,
+    // Inside an equation's property group, and the part this group belongs to.
+    properties: false,
+    part: null,
+    closesPart: false,
   };
 
   const write = (text) => {
@@ -146,6 +197,38 @@ export function rtfToText(bytes, { maxChars }) {
     }
     run.push(value);
   };
+  const openPart = (word) => {
+    flush();
+    const parent = state.part;
+    state.part = {
+      word,
+      parent,
+      follows: parent !== null && length > parent.from,
+      at: out.length,
+      from: length,
+      chars: [],
+    };
+    state.closesPart = true;
+    // Holds the place of what goes in front, known only once the part ends.
+    out.push("");
+  };
+  const closePart = ({ part }) => {
+    flush();
+    const { word, parent, at, from } = part;
+    if (Object.hasOwn(MATH_CHARS, word)) {
+      // A delimiter or operator named in the properties: hand it to its owner.
+      const text = out.splice(at).join("");
+      length = from;
+      if (parent) parent.chars[MATH_CHARS[word]] = text;
+    } else if (length === from) {
+      out.length = at;
+    } else {
+      const [before, after] = mathAround(part);
+      out[at] = before;
+      length += before.length;
+      if (after) write(after);
+    }
+  };
 
   // A character is at most four bytes, so this much pending text is enough.
   while (i < n && length + run.length / 4 <= maxChars) {
@@ -157,7 +240,7 @@ export function rtfToText(bytes, { maxChars }) {
         throw new UserFacingError("This RTF file is corrupt.");
       }
       stack.push(state);
-      state = { ...state, closesNote: false };
+      state = { ...state, closesNote: false, closesPart: false };
     } else if (c === 125) {
       fallback = 0;
       starred = false;
@@ -165,6 +248,7 @@ export function rtfToText(bytes, { maxChars }) {
         flush();
         write("]");
       }
+      if (state.closesPart) closePart(state);
       state = stack.pop();
       if (!stack.length) break;
     } else if (c === 13 || c === 10) {
@@ -215,6 +299,24 @@ export function rtfToText(bytes, { maxChars }) {
         else if (word === "fcharset" && CHARSETS[value] !== undefined) {
           fonts.set(definedFont, CHARSETS[value]);
         } else if (word === "cpg") fonts.set(definedFont, value);
+      } else if (word === "moMath" || word === "moMathPara") {
+        state.math = true;
+      } else if (state.math && /^m\w*Pr$/.test(word)) {
+        // Property values such as "bar" or "on" are not part of the equation.
+        if (visible()) {
+          state.skip = true;
+          state.properties = true;
+        }
+      } else if (
+        state.math &&
+        MATH_PARTS.has(word) &&
+        // One part per group, so placeholders never outnumber groups.
+        !state.closesPart
+      ) {
+        if (state.properties && Object.hasOwn(MATH_CHARS, word)) {
+          state.skip = false;
+        }
+        openPart(word);
       } else if (word === "ansicpg") {
         documentCodepage = value;
       } else if (word === "mac") {

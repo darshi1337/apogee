@@ -138,6 +138,37 @@ test("the paragraph that closes a table cell adds no line break", () => {
   );
 });
 
+test("Word equations are kept, on one readable line (#916)", () => {
+  const run = (text) => `{\\mr\\mscr0\\msty2 ${text}}`;
+  const me = (text) => `{\\me${run(text)}}`;
+  const bounds = (from, to) => `{\\msub${run(from)}}{\\msup${run(to)}}`;
+  const row = (a, b) => `{\\mmr${me(a)}${me(b)}}`;
+  for (const [omml, expected] of [
+    [
+      `{\\mf{\\mfPr{\\mtype bar}}{\\mnum${run("a")}}{\\mden${run("b")}}}`,
+      "(a)/(b)",
+    ],
+    [`{\\msSup{\\msSupPr{\\mctrlPr }}${me("x")}{\\msup${run(2)}}}`, "x^(2)"],
+    [`{\\mrad{\\mradPr{\\mdegHide on}}{\\mdeg}${me("y")}}`, "√(y)"],
+    [
+      `{\\mnary{\\mnaryPr{\\mchr \\u8721 ?}{\\mlimLoc undOvr}}${bounds("i", "n")}${me("x")}}`,
+      "∑_(i)^(n)x",
+    ],
+    [
+      `{\\mnary{\\mnaryPr{\\mlimLoc subSup}}${bounds(0, 1)}${me("x")}}`,
+      "∫_(0)^(1)x",
+    ],
+    [
+      `{\\md{\\mdPr{\\mbegChr [}{\\mendChr ]}}{\\me{\\mm{\\mmPr{\\mcount 2}}${row(1, 0)}${row(0, 1)}}}}`,
+      "[1 0; 0 1]",
+    ],
+    [`{\\mfunc{\\mfName${run("sin")}}${me("x")}}`, "sin x"],
+  ]) {
+    const math = `{\\mmath{\\*\\moMathPara{\\*\\moMath{\\rtlch\\fcs1 }${omml}}}{\\mmathPict{\\pict 0102}}}`;
+    assert.equal(read(doc(`is ${math} end`)), `is ${expected} end`);
+  }
+});
+
 test("text in an old style drawing object is kept (#916)", () => {
   assert.equal(
     read(doc("{\\*\\do\\dobxpage\\dptxbx{\\dptxbxtext hello\\par}\\dpx1}")),
