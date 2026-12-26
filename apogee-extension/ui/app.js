@@ -3950,7 +3950,8 @@ async function handleFile(file) {
     // library string never reaches the page, it gets a plain fallback.
     setFileUploadError(toUserMessage(err, t("fileReadFailed")));
   } finally {
-    copyFileMode = false;
+    // copyFileMode is left alone: each button and drop sets it, and another
+    // picker may be open by now.
     if (fileUploadInput) fileUploadInput.value = "";
   }
 }

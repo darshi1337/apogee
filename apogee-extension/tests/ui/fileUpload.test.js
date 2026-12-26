@@ -316,3 +316,20 @@ test("a truncated document is announced once (#916)", async () => {
   );
   assert.match(harness.summaries[0].text, /table truncated: first \d+/);
 });
+
+test("Copy stays Copy when an earlier upload finishes during the file picker", async () => {
+  let finish;
+  const harness = uploadHarness({
+    transcribe: () => new Promise((resolve) => (finish = resolve)),
+  });
+  const earlier = harness.upload("change", new File(["audio"], "talk.mp3"));
+  harness.chooseCopy();
+  finish({ transcript: "spoken words" });
+  await earlier;
+  await harness.upload("change", new File(["private notes"], "notes.txt"));
+  assert.deepEqual(harness.copies, ["private notes"]);
+  assert.deepEqual(
+    harness.summaries.map((summary) => summary.name),
+    ["talk.mp3"],
+  );
+});
