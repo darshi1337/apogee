@@ -1,5 +1,5 @@
-// shortcut: a readable-text reduction, not a TeX engine. Macros are not
-// expanded, so a document built on its own commands reads less cleanly.
+// shortcut: a readable-text reduction, not a TeX engine. A file's own commands
+// are only substituted, without scoping, conditionals or delimited parameters.
 
 const set = (words) => new Set(words.split(" "));
 
@@ -133,6 +133,22 @@ const SYMBOLS = {
 // Environments whose optional argument is a placement or a setting.
 const SETTING_ONLY = set("figure figure* table table* itemize enumerate");
 
+// Commands the walk reads itself, so a file's own version is not expanded.
+const HANDLED = new Set([
+  ...Object.keys({ ...HEADINGS, ...WORDS, ...DROPPED, ...ACCENTS }),
+  ..."begin end item caption footnote footnotetext thanks title author date emph textbf textit texttt textsc textrm textsf textsl underline".split(
+    " ",
+  ),
+]);
+const DEFINITION = /^(?:(?:re)?newcommand|providecommand|[gex]?def)$/;
+// A body that needs a real TeX engine.
+const NEEDS_TEX =
+  /\\(?:if|csname|expandafter|[gex]?def|(?:re)?newcommand|providecommand)/;
+const COMMAND_END = /\\[a-zA-Z@]+$/;
+const MAX_EXPANSION_DEPTH = 10;
+// What all expansions of one file may produce together.
+const MAX_EXPANSION_CHARS = 1_000_000;
+
 const isLetter = (c) => /^\p{L}$/u.test(c ?? "");
 
 // Drops comments and sets verbatim passages aside, so that nothing later reads
@@ -216,8 +232,193 @@ function matchDelimiters(text) {
   return close;
 }
 
+// A command name keeps its letters apart from whatever is put after it.
+function joinTeX(before, after) {
+  return /^[a-zA-Z@]/.test(after) && COMMAND_END.test(before)
+    ? ` ${after}`
+    : after;
+}
+
+// Replaces calls to the commands a file defines for itself, as far as plain
+// substitution goes. Definitions are taken out on the way.
+function expandMacros(source) {
+  // A name maps to null when its latest definition cannot be followed.
+  const macros = new Map();
+  let budget = MAX_EXPANSION_CHARS;
+
+  const expand = (text, depth) => {
+    const close = matchDelimiters(text);
+    let i = 0;
+    const sticky = (pattern) => {
+      pattern.lastIndex = i;
+      const found = pattern.exec(text)?.[0];
+      if (found) i += found.length;
+      return found;
+    };
+    // The inside of the group that comes next; spaces stay when there is none.
+    const group = (open = "{") => {
+      const start = i;
+      sticky(/\s+/y);
+      if (text[i] !== open || !close[i]) {
+        i = start;
+        return null;
+      }
+      const inside = text.slice(i + 1, close[i]);
+      i = close[i] + 1;
+      return inside;
+    };
+    // One argument as TeX reads it: a group, a command or a single character.
+    const argument = () => {
+      sticky(/\s+/y);
+      const braced = group();
+      if (braced !== null) return braced;
+      const command = sticky(/\\(?:[a-zA-Z@]+|[^])/y);
+      if (command) return command;
+      if (i >= text.length || "{}\0".includes(text[i])) return null;
+      const character = String.fromCodePoint(text.codePointAt(i));
+      i += character.length;
+      return character;
+    };
+
+    // Reads the definition after `command`; false leaves it to the walk.
+    const define = (command) => {
+      const def = command.endsWith("def");
+      sticky(/\*/y);
+      const braced = def ? null : group();
+      sticky(/\s+/y);
+      const name = (braced?.trim() ?? sticky(/\\[a-zA-Z@]+/y))?.match(
+        /^\\([a-zA-Z@]+)$/,
+      )?.[1];
+      if (!name) return false;
+      let count = 0;
+      let fallback = null;
+      let plain = true;
+      if (def) {
+        // Only #1#2... in order; anything else is delimited parameters. The
+        // scan stops at a backslash so unfinished definitions stay linear.
+        const parameters = (sticky(/[^{}\n\\]*/y) ?? "").trimStart();
+        count = parameters.length / 2;
+        plain = "#1#2#3#4#5#6#7#8#9".slice(0, parameters.length) === parameters;
+      } else {
+        const given = group("[");
+        if (given !== null) {
+          count = given.length < 8 ? Number(given) : NaN;
+          fallback = group("[");
+        }
+      }
+      const body = group();
+      if (body === null) return false;
+      if (command === "providecommand" && macros.has(name)) return true;
+      const usable =
+        plain &&
+        Number.isInteger(count) &&
+        count >= 0 &&
+        count <= 9 &&
+        command !== "edef" &&
+        command !== "xdef" &&
+        !HANDLED.has(name) &&
+        !/cite|ref$/i.test(name) &&
+        !NEEDS_TEX.test(body);
+      if (!usable) {
+        macros.set(name, null);
+        return true;
+      }
+      // Literal text and argument numbers. `\#1` is not an argument.
+      const pieces = body
+        .split(/(\\\\|\\#|##|#[1-9])/)
+        .map((piece) =>
+          /^#[1-9]$/.test(piece)
+            ? Number(piece[1]) - 1
+            : piece === "##"
+              ? "#"
+              : piece,
+        )
+        .filter((piece) => piece !== "");
+      const uses = Array(count).fill(0);
+      let literal = 0;
+      for (const piece of pieces) {
+        if (typeof piece === "string") literal += piece.length;
+        else if (piece < count) uses[piece]++;
+      }
+      macros.set(name, {
+        count,
+        fallback,
+        pieces,
+        uses,
+        literal,
+        cost: body.length,
+      });
+      return true;
+    };
+
+    // The expansion of one call, or null to leave it as written.
+    const call = (macro) => {
+      const args = [];
+      if (macro.fallback !== null) args.push(group("[") ?? macro.fallback);
+      while (args.length < macro.count) {
+        const next = argument();
+        if (next === null) return null;
+        args.push(next);
+      }
+      // Priced before it is built: a few calls can ask for gigabytes.
+      const size = macro.uses.reduce(
+        (sum, times, k) => sum + times * args[k].length,
+        macro.literal,
+      );
+      if (size + macro.cost > budget) return null;
+      budget -= size + macro.cost;
+      let result = "";
+      let last = "";
+      for (const piece of macro.pieces) {
+        const part = typeof piece === "number" ? (args[piece] ?? "") : piece;
+        if (!part) continue;
+        result += joinTeX(last, part);
+        last = part;
+      }
+      // A verbatim passage is never copied, it could be megabytes long.
+      return result.includes("\0") ? null : result;
+    };
+
+    let out = "";
+    let last = "";
+    let copied = 0;
+    const append = (part) => {
+      if (!part) return;
+      out += joinTeX(last, part);
+      last = part.slice(-64);
+    };
+    const commands = /\\([a-zA-Z@]+|[^])/g;
+    let found;
+    while ((found = commands.exec(text))) {
+      const name = found[1];
+      const at = found.index;
+      i = commands.lastIndex;
+      let result = null;
+      if (DEFINITION.test(name)) {
+        if (define(name)) result = "";
+      } else if (depth < MAX_EXPANSION_DEPTH && macros.get(name)) {
+        const macro = macros.get(name);
+        // Once the budget is spent, calls are not even read.
+        if (macro.cost > budget) continue;
+        result = call(macro);
+        if (result?.includes("\\")) result = expand(result, depth + 1);
+      }
+      if (result === null) continue;
+      append(text.slice(copied, at));
+      append(result);
+      copied = commands.lastIndex = i;
+    }
+    append(text.slice(copied));
+    return out;
+  };
+
+  return expand(source, 0);
+}
+
 export function latexToText(source, { maxChars }) {
-  const { text, verbatim } = stripComments(source.replaceAll("\0", ""));
+  const stripped = stripComments(source.replaceAll("\0", ""));
+  const { verbatim } = stripped;
+  const text = expandMacros(stripped.text);
   const close = matchDelimiters(text);
   const closers = new Map();
   const unclosed = new Set();

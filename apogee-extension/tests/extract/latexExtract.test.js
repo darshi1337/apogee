@@ -181,3 +181,95 @@ test("blank space alone does not report a complete file as cut", () => {
   });
   assert.equal(latexToText("abcdefgh {ij}", { maxChars: 4 }).truncated, true);
 });
+
+const expand = (...lines) =>
+  latexToText(lines.join("\n"), { maxChars: 100000 }).text;
+
+test("a file's own simple commands are expanded (#916)", () => {
+  for (const [source, expected] of [
+    [
+      "\\newcommand{\\app}{Apogee}\\app{} and \\app\\ run",
+      "Apogee and Apogee run",
+    ],
+    ["\\newcommand*\\app{Apogee}\nThe \\app app", "The Apogee app"],
+    ["\\newcommand{\\pair}[2]{#2 then #1}\\pair{one} {two}", "two then one"],
+    ["\\def\\pair#1#2{#2#1}\\pair ab, \\pair{cd}\\LaTeX", "ba, LaTeXcd"],
+    [
+      "\\newcommand{\\hi}[2][Dear]{#1 #2}\\hi{Ann}. \\hi[Hi]{Bo}",
+      "Dear Ann. Hi Bo",
+    ],
+    ["\\def\\p{P\\q}\\def\\q{Q}\\p", "PQ"],
+    ["\\newcommand{\\R}{\\mathbb{R}}$x \\in \\R$", "$x \\in \\mathbb{R}$"],
+    ["\\newcommand{\\x}{1}\\x\\renewcommand{\\x}{2} \\x", "1 2"],
+    ["\\newcommand{\\x}{1}\\providecommand{\\x}{2}\\x", "1"],
+    ["\\def\\g{\\alpha}\\def\\t#1{#1x}$\\t\\g$", "$\\alpha x$"],
+    ["\\def\\n{Name}\\textbf\\n", "Name"],
+    ["\\def\\w #1{<#1>}\\def\\z {zed}\\w\\z", "<zed>"],
+    [
+      "\\newcommand{\\v}[1]{x}\\newcommand{\\hi}[1][you]{hi #1}\\hi there",
+      "hi you there",
+    ],
+    ["\\def\\no{issue \\#1}\\no", "issue #1"],
+    [
+      "\\begin{document}\\newcommand{\\x}{in the body}\\x\\end{document}",
+      "in the body",
+    ],
+    [
+      "\\newcommand{\\p}{Zed}\\title{\\p{} report}\\begin{document}b\\end{document}",
+      "# Zed report\n\nb",
+    ],
+  ]) {
+    assert.equal(expand(source), expected, source);
+  }
+});
+
+test("commands it cannot follow are left as before (#916)", () => {
+  for (const [source, expected] of [
+    ["\\def\\x#1.{hidden}\\x{kept}.", "kept."],
+    ["\\newcommand{\\x}[1]{\\ifx a#1\\fi}\\x{kept}", "kept"],
+    ["\\def\\x{old}\\edef\\x{new}\\x{} end", "end"],
+    ["\\newcommand{\\x}[2]{#1#2}{\\x{only}}", "only"],
+    ["\\newcommand{\\section}[1]{gone}\\section{Kept}", "# Kept"],
+    ["\\newcommand{\\x}{unclosed \\x", "unclosed"],
+    ["\\newcommand{\\w}[1]{<#1>}\\w{\\verb|a_b|}", "a_b"],
+    ["\\def\\x{\\verb|v|}\\x", ""],
+  ]) {
+    assert.equal(expand(source), expected, source);
+  }
+});
+
+test("expansion is bounded on hostile definitions (#916)", () => {
+  const laughs = ["\\def\\la{ha}"];
+  let previous = "la";
+  for (const name of "bcdefghijk") {
+    laughs.push(`\\def\\l${name}{${`\\${previous}`.repeat(10)}}`);
+    previous = `l${name}`;
+  }
+  laughs.push(`\\${previous}`);
+  for (const source of [
+    laughs.join(""),
+    "\\def\\x{\\x}\\x",
+    "\\def\\x{\\y}\\def\\y{\\x\\x}\\x",
+    `\\def\\x{${"\\x".repeat(1000)}}\\x`,
+    `\\def\\z#1{#1#1}${"\\z{".repeat(5000)}a${"}".repeat(5000)}`,
+    `\\def\\x#1{#1}${"\\x{".repeat(50000)}a${"}".repeat(50000)}`,
+    `\\def\\x#1{${"#1".repeat(50000)}}${"\\x{}".repeat(50000)}`,
+    `\\def\\x{y}${"\\x ".repeat(100000)}`,
+    "\\def\\x".repeat(100000),
+    `${"\\newcommand{\\x}[".repeat(20000)}${"]".repeat(20000)}`,
+    `\\def\\x#1{#1#1#1#1}\\begin{verbatim}${"v".repeat(100000)}\\end{verbatim}${"\\x{a}".repeat(1000)}`,
+  ]) {
+    const start = performance.now();
+    const { text } = latexToText(source, { maxChars: 100000 });
+    assert.ok(performance.now() - start < 10000, source.slice(0, 40));
+    assert.ok(text.length <= 200100, source.slice(0, 40));
+  }
+});
+
+test("a verbatim passage is never copied by a command (#916)", () => {
+  const text = expand(
+    "\\def\\x#1{#1#1}\\x{\\verb|secret|} \\x{\\begin{verbatim}\nblock\n\\end{verbatim}}",
+  );
+  assert.equal(text.match(/secret/g).length, 1);
+  assert.equal(text.match(/block/g).length, 1);
+});
