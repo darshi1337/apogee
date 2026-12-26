@@ -175,3 +175,7 @@ test("text in an old style drawing object is kept (#916)", () => {
     "hello",
   );
 });
+
+test("control characters stay out of the text (#916)", () => {
+  assert.equal(read(doc("a\\'00b\\u0 ?c\\'01d\\tab e\\par f")), "abcd\te\nf");
+});

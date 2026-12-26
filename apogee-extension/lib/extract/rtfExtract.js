@@ -381,5 +381,7 @@ export function rtfToText(bytes, { maxChars }) {
   }
   const cut = i < n && length + run.length / 4 > maxChars;
   flush();
-  return { text: out.join(""), truncated: cut };
+  // Word never puts a control character in text, so one is a stray byte.
+  const text = out.join("").replace(/(?![\t\n])\p{Cc}/gu, "");
+  return { text, truncated: cut };
 }
