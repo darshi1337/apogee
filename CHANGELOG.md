@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Add transcription runtime selection, weight cache, and idle eviction (#902) ([a289af8](https://github.com/darshi1337/apogee/commit/a289af8f1d129d5ae81e4d756f54ad593b940248))
+- Add local OCR for scanned PDFs and images (#858) (#878) ([9aa4ced](https://github.com/darshi1337/apogee/commit/9aa4cedd0eaba7782095560a8bb92e4fa8247bd4))
 
 ### Fixed
 
