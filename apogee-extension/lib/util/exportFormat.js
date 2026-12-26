@@ -55,6 +55,17 @@ export function formatSummariesBulkAsJSON(summaries) {
   return JSON.stringify(items, null, 2) + "\n";
 }
 
+// Title and source link for an export. Uploaded and pasted runs carry their
+// own, so they never fall back to the active tab.
+export function exportSource(pageData, tab) {
+  const custom = pageData?.custom;
+  if (custom) return { title: custom.title || "", url: custom.url || "" };
+  return {
+    title: pageData?.title || tab?.title || "",
+    url: pageData?.url || tab?.url || "",
+  };
+}
+
 // Titles can hold path characters or whitespace, so strip them down to a
 // safe single-segment download name, falling back to "summary".
 export function safeExportFilename(title, fallback = "summary") {
