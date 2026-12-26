@@ -262,7 +262,7 @@ export const MEDIA_MIME_TYPES = {
   ".webm": ["audio/webm", "video/webm"],
   ".mp4": ["video/mp4", "audio/mp4"],
   ".mov": ["video/quicktime"],
-  ".mkv": ["video/x-matroska"],
+  ".mkv": ["video/x-matroska", "video/matroska"],
 };
 
 export function isDirectMediaUrl(rawUrl) {

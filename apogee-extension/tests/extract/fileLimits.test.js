@@ -14,6 +14,7 @@ import {
   MAX_UPLOAD_FILE_MB,
   assertUploadOk,
   assertUploadSizeOk,
+  assertMediaTypeOk,
   assertUploadTypeOk,
   bytesToBase64,
   readTextHead,
@@ -369,4 +370,10 @@ test("the injected PDF encoder uses the reference slice size (#500)", () => {
     BASE64_SLICE_BYTES,
     "the injected encoder and the reference copy share one slice size",
   );
+});
+
+test("media type gate accepts both MIME names browsers report for MKV (#916)", () => {
+  for (const type of ["video/matroska", "video/x-matroska", ""]) {
+    assert.equal(assertMediaTypeOk({ name: "clip.mkv", type }), ".mkv");
+  }
 });
