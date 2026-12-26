@@ -372,6 +372,7 @@ export async function* generateRemote(
         customInstructions: settings.customInstructions,
         isSelection: payload.isSelection,
         focusKeyword: payload.focusKeyword,
+        domSnapshot: payload.domSnapshot,
       },
       {
         chatStreamFn,

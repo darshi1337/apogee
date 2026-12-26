@@ -105,6 +105,7 @@ async function injectExtractors(tabId, expectedVersion) {
       "/content/Readability.js",
       "/content/extractors/thread.js",
       "/content/extractors/generic.js",
+      "/content/extractors/domSnapshot.js",
       "/content/extractors/video.js",
       "/content/extractors/youtube.js",
       "/content/extractors/bilibili.js",

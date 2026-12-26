@@ -7,6 +7,7 @@ const INJECTED_FILES = [
   "Readability.js",
   "extractors/thread.js",
   "extractors/generic.js",
+  "extractors/domSnapshot.js",
   "extractors/video.js",
   "extractors/youtube.js",
   "extractors/bilibili.js",

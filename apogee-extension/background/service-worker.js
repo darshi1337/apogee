@@ -594,6 +594,7 @@ async function startLocalHttpStream(
     translationEngine,
     isSelection,
     focusKeyword,
+    domSnapshot,
     apiKey,
   },
   client = OLLAMA_PROVIDER,
@@ -684,6 +685,7 @@ async function startLocalHttpStream(
           customInstructions,
           isSelection,
           focusKeyword,
+          domSnapshot,
           host: validHost,
           signal: stream.controller.signal,
         },
@@ -740,6 +742,7 @@ async function startTransformersStream(
     translationEngine,
     isSelection,
     focusKeyword,
+    domSnapshot,
   },
 ) {
   const { stream, finish, emitChunk } = createBufferedStream(streamId, {
@@ -786,6 +789,7 @@ async function startTransformersStream(
               customInstructions,
               isSelection,
               focusKeyword,
+              domSnapshot,
               signal: stream.controller.signal,
             },
             {
@@ -1089,6 +1093,9 @@ export async function runBackgroundSummarize(
       translationEngine: settings.translationEngine,
       customInstructions: settings.customInstructions,
       isSelection,
+      ...(pageData.domSnapshot
+        ? { domSnapshot: pageData.domSnapshot }
+        : {}),
       finalize,
     };
 
@@ -1232,15 +1239,55 @@ ensureLoopbackCorsRule().catch(() => {});
 
 if (typeof chrome !== "undefined" && chrome.commands?.onCommand?.addListener) {
   chrome.commands.onCommand.addListener(async (command) => {
-    if (command !== "summarize-page") return;
-    const [tab] = await chrome.tabs.query({
-      active: true,
-      currentWindow: true,
-    });
-    if (!tab) return;
-    runBackgroundSummarize(tab, { notifyOnFinish: true }).catch((err) =>
-      notifyJobFailed(err),
-    );
+    if (!["open-side-panel", "summarize-page", "ask-question"].includes(command)) {
+      return;
+    }
+
+    if (command === "summarize-page") {
+      const [tab] = await chrome.tabs.query({
+        active: true,
+        currentWindow: true,
+      });
+      if (!tab) return;
+
+      runBackgroundSummarize(tab, { notifyOnFinish: true }).catch((err) =>
+        notifyJobFailed(err),
+      );
+      return;
+    }
+
+    if (typeof chrome.sidePanel?.open !== "function") return;
+
+    try {
+      // Open immediately while the keyboard shortcut's user gesture is active.
+      await chrome.sidePanel.open({
+        windowId: chrome.windows.WINDOW_ID_CURRENT,
+      });
+
+      if (command === "ask-question") {
+        const [tab] = await chrome.tabs.query({
+          active: true,
+          currentWindow: true,
+        });
+        if (!tab) return;
+
+        let port = sidePanelPorts.get(tab.id);
+
+        // Give the newly opened side panel time to connect.
+        for (let attempt = 0; !port && attempt < 20; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          port = sidePanelPorts.get(tab.id);
+        }
+
+        if (port) {
+          safePost(port, { type: "keyboard-shortcut-ask" });
+        } else {
+          console.warn("Apogee side panel did not connect in time.");
+        }
+      }
+    } catch (err) {
+      console.error("Failed to open Apogee side panel:", err);
+    }
   });
 }
 

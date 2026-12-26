@@ -187,6 +187,11 @@ function connectSidePanelPort(tabId) {
       sidePanelPort.onMessage?.addListener((message) => {
         if (message?.type === "side-panel-active-tab-changed") {
           refreshSidePanelForActiveTab();
+          return;
+        }
+
+        if (message?.type === "keyboard-shortcut-ask") {
+          document.getElementById("askBtn")?.click();
         }
       });
     } catch {
@@ -2010,6 +2015,24 @@ const askCancel = createCancelControl(
   () => activeAskStreamId,
   (id) => (activeAskStreamId = id),
 );
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.defaultPrevented) return;
+
+  if (activeAskStreamId) {
+    event.preventDefault();
+    cancelStream(activeAskStreamId);
+    return;
+  }
+
+  if (activeSummarizeStreamId) {
+    event.preventDefault();
+    cancelStream(activeSummarizeStreamId);
+    return;
+  }
+
+  if (!isSidePanelSurface) closeTransientSurface();
+});
 
 function helpLink(message) {
   const link = document.createElement("a");
@@ -4198,6 +4221,10 @@ document.getElementById("bugBtn")?.addEventListener("click", () => {
 });
 document.getElementById("featureBtn")?.addEventListener("click", () => {
   chrome.tabs.create({ url: "https://github.com/darshi1337/apogee/issues" });
+});
+
+document.getElementById("manageShortcutsBtn")?.addEventListener("click", () => {
+  chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
 });
 
 settingsBackBtn?.addEventListener("click", () => {

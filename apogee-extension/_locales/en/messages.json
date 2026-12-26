@@ -1028,5 +1028,10 @@
   "dismissReviewAsk": {
     "message": "Dismiss review request",
     "description": "Accessible label for the dismiss review request button"
-  }
+  },
+  "keyboardShortcuts": {"message": "Keyboard Shortcuts", "description": "Keyboard shortcuts settings"},
+  "openSidePanelShortcut": {"message": "Open side panel", "description": "Keyboard shortcuts settings"},
+  "summarizeShortcut": {"message": "Summarize current page", "description": "Keyboard shortcuts settings"},
+  "askShortcut": {"message": "Ask about current page", "description": "Keyboard shortcuts settings"},
+  "manageShortcuts": {"message": "Manage shortcuts", "description": "Keyboard shortcuts settings"}
 }

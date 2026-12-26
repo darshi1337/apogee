@@ -40,6 +40,7 @@ export async function* summarizeText(
     customInstructions,
     isSelection = false,
     focusKeyword = "",
+    domSnapshot = "",
   },
   {
     chunkTextFn = chunkBySections,
@@ -102,6 +103,7 @@ export async function* summarizeText(
             undefined,
             isSelection,
             focusKeyword,
+            ...(isDiscussion ? [] : [domSnapshot]),
           ),
           customInstructions,
         ),
