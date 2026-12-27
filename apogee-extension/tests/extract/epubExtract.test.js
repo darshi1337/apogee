@@ -66,27 +66,35 @@ function createEpub(chapterFiles) {
     "OEBPS/content.opf": `
       <package>
         <manifest>
-          ${chapterFiles.map(([id, path]) =>
-            `<item id="${id}" href="${path}" media-type="application/xhtml+xml"/>`,
-          ).join("")}
+          ${chapterFiles
+            .map(
+              ([id, path]) =>
+                `<item id="${id}" href="${path}" media-type="application/xhtml+xml"/>`,
+            )
+            .join("")}
         </manifest>
         <spine>
           ${chapterFiles.map(([id]) => `<itemref idref="${id}"/>`).join("")}
         </spine>
       </package>`,
     ...Object.fromEntries(
-      chapterFiles.map(([, path, content]) => [
-        `OEBPS/${path}`,
-        content,
-      ]),
+      chapterFiles.map(([, path, content]) => [`OEBPS/${path}`, content]),
     ),
   });
 }
 
 test("extracts EPUB chapters in spine reading order", async () => {
   const epub = createEpub([
-    ["chapter-two", "chapter2.xhtml", "<html><body><h1>Second</h1><p>Chapter two.</p></body></html>"],
-    ["chapter-one", "chapter1.xhtml", "<html><body><h1>First</h1><p>Chapter one.</p></body></html>"],
+    [
+      "chapter-two",
+      "chapter2.xhtml",
+      "<html><body><h1>Second</h1><p>Chapter two.</p></body></html>",
+    ],
+    [
+      "chapter-one",
+      "chapter1.xhtml",
+      "<html><body><h1>First</h1><p>Chapter one.</p></body></html>",
+    ],
   ]);
 
   const text = await extractEpubText(epub, DOMParser);
@@ -99,10 +107,7 @@ test("extracts EPUB chapters in spine reading order", async () => {
 test("rejects an archive without EPUB container metadata", async () => {
   const epub = createZip({ "notes.txt": "Not an EPUB" });
 
-  await assert.rejects(
-    extractEpubText(epub, DOMParser),
-    /valid EPUB file/,
-  );
+  await assert.rejects(extractEpubText(epub, DOMParser), /valid EPUB file/);
 });
 
 test("rejects EPUB files without readable chapter text", async () => {
@@ -115,7 +120,6 @@ test("rejects EPUB files without readable chapter text", async () => {
     /no readable book text/,
   );
 });
-
 
 test("rejects EPUB chapter paths that escape the archive root", async () => {
   const epub = createZip({

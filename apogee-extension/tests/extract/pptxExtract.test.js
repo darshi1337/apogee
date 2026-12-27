@@ -59,9 +59,7 @@ function createZip(files) {
   endView.setUint32(12, centralSize, true);
   endView.setUint32(16, offset, true);
 
-  const result = new Uint8Array(
-    offset + centralSize + end.length,
-  );
+  const result = new Uint8Array(offset + centralSize + end.length);
 
   let position = 0;
 
@@ -141,8 +139,6 @@ test("rejects a PPTX with no readable slide text", async () => {
     /no readable slide text/,
   );
 });
-
-
 
 test("rejects PPTX slide paths that escape the ppt directory", async () => {
   const buffer = createZip({

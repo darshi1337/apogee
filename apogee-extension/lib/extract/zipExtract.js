@@ -1,4 +1,3 @@
-
 import { UserFacingError } from "../util/userError.js";
 import {
   cancelReader,
@@ -92,8 +91,7 @@ function centralDirectoryEntries(bytes, view) {
     const diskStart = view.getUint16(cursor + 34, true);
     const localOffset = view.getUint32(cursor + 42, true);
 
-    const recordLength =
-      46 + nameLength + extraLength + commentLength;
+    const recordLength = 46 + nameLength + extraLength + commentLength;
 
     if (
       !hasRange(bytes, cursor, recordLength) ||
@@ -170,9 +168,7 @@ async function inflate(bytes, entry) {
   } catch (error) {
     await cancelReader(reader);
     if (error instanceof UserFacingError) throw error;
-    throw new UserFacingError(
-      "This archive contains invalid compressed data.",
-    );
+    throw new UserFacingError("This archive contains invalid compressed data.");
   } finally {
     try {
       reader.releaseLock();
@@ -198,9 +194,7 @@ async function inflate(bytes, entry) {
 
 async function readEntry(bytes, view, entry) {
   if (entry.flags & 1) {
-    throw new UserFacingError(
-      "This document is password-protected.",
-    );
+    throw new UserFacingError("This document is password-protected.");
   }
 
   // Reject patched data and unsupported encryption flags.
@@ -220,10 +214,7 @@ async function readEntry(bytes, view, entry) {
   const nameLength = view.getUint16(offset + 26, true);
   const extraLength = view.getUint16(offset + 28, true);
 
-  if (
-    localFlags !== entry.flags ||
-    localMethod !== entry.method
-  ) {
+  if (localFlags !== entry.flags || localMethod !== entry.method) {
     corruptArchive();
   }
 
@@ -259,14 +250,9 @@ async function readEntry(bytes, view, entry) {
   );
 }
 
-
 export function createZipReader(arrayBuffer) {
   const bytes = new Uint8Array(arrayBuffer);
-  const view = new DataView(
-    bytes.buffer,
-    bytes.byteOffset,
-    bytes.byteLength,
-  );
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
   const entries = centralDirectoryEntries(bytes, view);
 

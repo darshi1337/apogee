@@ -10,7 +10,6 @@ export function debugLog(...args) {
   if (enabled) console.log("[apogee]", ...args);
 }
 
-
 export async function initDebugLogging() {
   try {
     const { settings } = await chrome.storage.local.get("settings");

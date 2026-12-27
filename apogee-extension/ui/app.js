@@ -3842,8 +3842,7 @@ async function extractUploadedFile(file) {
     let arrayBuffer = await file.arrayBuffer();
     try {
       assertUploadSizeOk(arrayBuffer.byteLength, "PPTX file");
-      const { extractPptxText } =
-        await import("../lib/extract/pptxExtract.js");
+      const { extractPptxText } = await import("../lib/extract/pptxExtract.js");
       const capped = truncateWithNote(
         await extractPptxText(arrayBuffer),
         MAX_EXTRACTED_TEXT_CHARS,
@@ -3863,8 +3862,7 @@ async function extractUploadedFile(file) {
     let arrayBuffer = await file.arrayBuffer();
     try {
       assertUploadSizeOk(arrayBuffer.byteLength, "XLSX file");
-      const { extractXlsxText } =
-        await import("../lib/extract/xlsxExtract.js");
+      const { extractXlsxText } = await import("../lib/extract/xlsxExtract.js");
       const capped = truncateWithNote(
         await extractXlsxText(arrayBuffer),
         MAX_EXTRACTED_TEXT_CHARS,
@@ -3884,8 +3882,7 @@ async function extractUploadedFile(file) {
     let arrayBuffer = await file.arrayBuffer();
     try {
       assertUploadSizeOk(arrayBuffer.byteLength, "EPUB file");
-      const { extractEpubText } =
-        await import("../lib/extract/epubExtract.js");
+      const { extractEpubText } = await import("../lib/extract/epubExtract.js");
       const capped = truncateWithNote(
         await extractEpubText(arrayBuffer),
         MAX_EXTRACTED_TEXT_CHARS,

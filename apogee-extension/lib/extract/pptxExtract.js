@@ -48,9 +48,7 @@ export async function extractPptxText(
 ) {
   const zip = createZipReader(arrayBuffer);
   const presentationBytes = await zip.read("ppt/presentation.xml");
-  const relationshipsBytes = await zip.read(
-    "ppt/_rels/presentation.xml.rels",
-  );
+  const relationshipsBytes = await zip.read("ppt/_rels/presentation.xml.rels");
 
   if (!presentationBytes || !relationshipsBytes) {
     throw new UserFacingError("This is not a valid PowerPoint PPTX file.");
@@ -70,7 +68,9 @@ export async function extractPptxText(
 
   const relationshipMap = new Map();
 
-  for (const relationship of relationships.getElementsByTagName("Relationship")) {
+  for (const relationship of relationships.getElementsByTagName(
+    "Relationship",
+  )) {
     const id = relationship.getAttribute("Id");
     const target = relationship.getAttribute("Target");
     const type = relationship.getAttribute("Type") || "";
@@ -85,7 +85,7 @@ export async function extractPptxText(
 
   for (const slideId of slideIds) {
     const relationshipId = slideId.getAttribute("r:id");
-    
+
     const path = relationshipMap.get(relationshipId);
     if (!path) continue;
 
@@ -97,7 +97,9 @@ export async function extractPptxText(
   }
 
   if (!slides.length) {
-    throw new UserFacingError("This PPTX file contains no readable slide text.");
+    throw new UserFacingError(
+      "This PPTX file contains no readable slide text.",
+    );
   }
 
   return slides.join("\n\n");

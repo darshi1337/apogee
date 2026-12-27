@@ -59,7 +59,6 @@ test("extractGeneric falls back to body text when Readability can't parse a page
   assert.match(result.content, /STRUCTURED DOM SNAPSHOT:/);
 });
 
-
 test("extractGeneric cleans whitespace in DOM snapshot text", () => {
   const html = `<!doctype html>
 <html>

@@ -47,13 +47,11 @@ function extractSharedStrings(xml, Parser) {
 
   const document = parseXmlDocument(xml, "XLSX", Parser);
 
-  return Array.from(
-    document.getElementsByTagName("si"),
-    (item) =>
-      Array.from(
-        item.getElementsByTagName("t"),
-        (node) => node.textContent || "",
-      ).join(""),
+  return Array.from(document.getElementsByTagName("si"), (item) =>
+    Array.from(
+      item.getElementsByTagName("t"),
+      (node) => node.textContent || "",
+    ).join(""),
   );
 }
 
@@ -87,9 +85,7 @@ export async function extractXlsxText(
 ) {
   const zip = createZipReader(arrayBuffer);
   const workbookBytes = await zip.read("xl/workbook.xml");
-  const relationshipsBytes = await zip.read(
-    "xl/_rels/workbook.xml.rels",
-  );
+  const relationshipsBytes = await zip.read("xl/_rels/workbook.xml.rels");
 
   if (!workbookBytes || !relationshipsBytes) {
     throw new UserFacingError("This is not a valid Excel XLSX file.");
@@ -115,7 +111,9 @@ export async function extractXlsxText(
 
   const relationshipMap = new Map();
 
-  for (const relationship of relationships.getElementsByTagName("Relationship")) {
+  for (const relationship of relationships.getElementsByTagName(
+    "Relationship",
+  )) {
     const id = relationship.getAttribute("Id");
     const target = relationship.getAttribute("Target");
     const type = relationship.getAttribute("Type") || "";

@@ -56,12 +56,12 @@ export async function extractEpubText(
   const rootfile = container.getElementsByTagName("rootfile")[0];
   const packagePath = rootfile?.getAttribute("full-path");
   const resolvedPackagePath = packagePath
-  ? resolveEpubPath("", packagePath)
-  : null;
+    ? resolveEpubPath("", packagePath)
+    : null;
 
-if (!resolvedPackagePath) {
-  throw new UserFacingError("This EPUB file has no readable book package.");
-}
+  if (!resolvedPackagePath) {
+    throw new UserFacingError("This EPUB file has no readable book package.");
+  }
 
   const packageBytes = await zip.read(resolvedPackagePath);
 
@@ -69,11 +69,7 @@ if (!resolvedPackagePath) {
     throw new UserFacingError("This EPUB file is missing its book package.");
   }
 
-  const book = parseXmlDocument(
-    decoder.decode(packageBytes),
-    "EPUB",
-    Parser,
-  );
+  const book = parseXmlDocument(decoder.decode(packageBytes), "EPUB", Parser);
 
   const manifest = new Map();
 
@@ -98,10 +94,7 @@ if (!resolvedPackagePath) {
     const chapterBytes = await zip.read(path);
     if (!chapterBytes) continue;
 
-    const text = extractXhtmlText(
-      decoder.decode(chapterBytes),
-      Parser,
-    );
+    const text = extractXhtmlText(decoder.decode(chapterBytes), Parser);
 
     if (text) chapters.push(text);
   }

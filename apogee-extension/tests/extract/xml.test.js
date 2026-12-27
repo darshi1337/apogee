@@ -10,10 +10,7 @@ test("parses valid XML", () => {
     DOMParser,
   );
 
-  assert.equal(
-    document.getElementsByTagName("item")[0].textContent,
-    "Hello",
-  );
+  assert.equal(document.getElementsByTagName("item")[0].textContent, "Hello");
 });
 
 test("rejects empty XML", () => {
@@ -25,22 +22,20 @@ test("rejects empty XML", () => {
 
 test("rejects XML with DOCTYPE", () => {
   assert.throws(
-    () => parseXmlDocument(
-      '<!DOCTYPE root><root>Hello</root>',
-      "test",
-      DOMParser,
-    ),
+    () =>
+      parseXmlDocument("<!DOCTYPE root><root>Hello</root>", "test", DOMParser),
     /unsupported XML/,
   );
 });
 
 test("rejects XML with ENTITY", () => {
   assert.throws(
-    () => parseXmlDocument(
-      '<!ENTITY example "Hello"><root>&example;</root>',
-      "test",
-      DOMParser,
-    ),
+    () =>
+      parseXmlDocument(
+        '<!ENTITY example "Hello"><root>&example;</root>',
+        "test",
+        DOMParser,
+      ),
     /unsupported XML/,
   );
 });
@@ -62,8 +57,5 @@ test("rejects malformed XML", () => {
 });
 
 test("rejects when XML parsing is unavailable", () => {
-  assert.throws(
-    () => parseXmlDocument("<root/>", "test", null),
-    /unavailable/,
-  );
+  assert.throws(() => parseXmlDocument("<root/>", "test", null), /unavailable/);
 });

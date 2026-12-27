@@ -1,4 +1,3 @@
-
 function getCleanText(element) {
   return (element?.innerText || element?.textContent || "")
     .replace(/\s+/g, " ")
@@ -13,12 +12,11 @@ function extractDomSnapshot() {
     title: document.title,
     url: location.href,
 
-    h1: [...document.querySelectorAll("h1")]
-      .map(el => getCleanText(el)),
+    h1: [...document.querySelectorAll("h1")].map((el) => getCleanText(el)),
 
-    headings: headings.map(el => ({
+    headings: headings.map((el) => ({
       tag: el.tagName,
-      text: getCleanText(el)
+      text: getCleanText(el),
     })),
 
     counts: {
@@ -27,15 +25,15 @@ function extractDomSnapshot() {
       paragraphs: paragraphs.length,
       images: document.querySelectorAll("img").length,
       buttons: document.querySelectorAll("button").length,
-      links: links.length
+      links: links.length,
     },
 
-    paragraphs: paragraphs.map(el => getCleanText(el)),
+    paragraphs: paragraphs.map((el) => getCleanText(el)),
 
-    links: links.map(el => ({
+    links: links.map((el) => ({
       text: getCleanText(el),
-      url: el.href
-    }))
+      url: el.href,
+    })),
   };
 }
 
@@ -43,7 +41,8 @@ function extractGeneric() {
   const domSnapshot = extractDomSnapshot();
   const article = new Readability(document.cloneNode(true)).parse();
 
-  const pageContent = article?.textContent ||
+  const pageContent =
+    article?.textContent ||
     document.body?.innerText ||
     document.body?.textContent ||
     "";
@@ -52,9 +51,10 @@ function extractGeneric() {
     type: article ? "article" : "generic",
     title: document.title,
     url: location.href,
-    content: pageContent +
+    content:
+      pageContent +
       "\n\nSTRUCTURED DOM SNAPSHOT:\n" +
       JSON.stringify(domSnapshot, null, 2),
-    domSnapshot
+    domSnapshot,
   };
 }

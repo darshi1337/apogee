@@ -149,7 +149,8 @@ test("does not read worksheet files outside the xl directory", async () => {
       <Relationships>
         <Relationship Id="sheet1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="../../outside.xml"/>
       </Relationships>`,
-    "outside.xml": "<worksheet><row><c><v>Unsafe content</v></c></row></worksheet>",
+    "outside.xml":
+      "<worksheet><row><c><v>Unsafe content</v></c></row></worksheet>",
   });
 
   await assert.rejects(

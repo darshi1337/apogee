@@ -14,7 +14,9 @@ export function parseXmlDocument(
   }
 
   if (typeof Parser !== "function") {
-    throw new UserFacingError("XML parsing is unavailable in this environment.");
+    throw new UserFacingError(
+      "XML parsing is unavailable in this environment.",
+    );
   }
 
   const document = new Parser().parseFromString(source, "application/xml");
