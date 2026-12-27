@@ -102,10 +102,60 @@
   --send-btn-text: #ffffff;
 }
 
+@media (prefers-color-scheme: light) {
+  :root:not(.theme-dark):not(.theme-light) {
+    --bg-color: #ffffff;
+    --header-bg: #ffffff;
+    --border-color: #e6e6e6;
+    --brand-color: #161616;
+    --card-bg: #ffffff;
+    --card-border: #e6e6e6;
+    --summary-bg: #f8f7ff;
+    --summary-border: none;
+    --text-main: #161616;
+    --text-muted: #3a3a42;
+    --text-secondary: #6b6b73;
+    --btn-bg: #ffffff;
+    --btn-border: #e6e6e6;
+    --btn-hover-bg: #f4f4ff;
+    --btn-hover-border: rgba(88, 85, 255, 0.4);
+    --btn-text: #161616;
+    --input-bg: #ffffff;
+    --input-border: #e6e6e6;
+    --input-focus-border: #5855ff;
+    --input-placeholder: #61616c;
+    --badge-bg: rgba(88, 85, 255, 0.1);
+    --badge-text: #5855ff;
+    --tag-bg: rgba(88, 85, 255, 0.06);
+    --tag-text: #5855ff;
+    --tag-border: #e6e6e6;
+    --scrollbar-thumb: rgba(0, 0, 0, 0.15);
+    --scrollbar-thumb-hover: rgba(0, 0, 0, 0.3);
+    --warning-bg: rgba(245, 158, 11, 0.08);
+    --warning-border: rgba(245, 158, 11, 0.3);
+    --warning-text: #d97706;
+    --error-text: #dc2626;
+    --radio-border: rgba(0, 0, 0, 0.2);
+    --radio-checked-color: #5855ff;
+    --accent: #5855ff;
+    --progress-track: rgba(0, 0, 0, 0.06);
+    --send-btn-bg: #5855ff;
+    --send-btn-hover-bg: #161616;
+    --send-btn-text: #ffffff;
+  }
+}
+
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+}
+
+:where(html.theme-ready body, html.theme-ready body *) {
+  transition:
+    color 180ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease;
 }
 
 button {
