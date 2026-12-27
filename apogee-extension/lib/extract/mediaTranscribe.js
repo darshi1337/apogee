@@ -273,7 +273,7 @@ export async function loadAsrPipeline({
             "WebGPU ASR initialization failed; falling back to WASM:",
             err,
           );
-          lastFallbackReason = "WebGPU could not start; fell back to WASM.";
+          lastFallbackReason = "WebGPU could not start";
         }
       }
       const wasmPipe = await createPipeline(
