@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Add DOM snapshot extraction (#929) ([969ef64](https://github.com/darshi1337/apogee/commit/969ef6442be40abeb0b328c77378aff72d22eb09))
 - Export summaries as text, HTML, PDF, CSV and Markdown with transcript and batch options (#918) (#930) ([5fd6be7](https://github.com/darshi1337/apogee/commit/5fd6be70af2dffe46ee2c133cc38c07fb2f3307f))
 - Add RTF, ODT, MDX, LaTeX, CSV, TSV, and Opus uploads (#916) (#937) ([12d13b9](https://github.com/darshi1337/apogee/commit/12d13b91570999f0b8e607ba8735529075b32870))
+- Preserve video, summary, and multi-turn context in follow-ups (#943) ([1ac701e](https://github.com/darshi1337/apogee/commit/1ac701e5c8f4a8fa38862e85b493d671e033ac72))
 
 ### Fixed
 
