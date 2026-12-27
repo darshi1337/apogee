@@ -74,35 +74,49 @@ test("loadAsrPipeline falls back to WASM when WebGPU pipeline initialization fai
   await disposeTranscriptionPipelines({ reason: "test-reset" });
 
   const calls = [];
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args);
+  const rawError = new Error("WebGPU shader compilation failed");
   const fakeAsr = Object.assign(async () => ({ chunks: [] }), {
     dispose: async () => {},
   });
 
-  const pipeline = await loadAsrPipeline({
-    modelId: "onnx-community/whisper-base",
-    runtimePreference: "auto",
-    gpu: { requestAdapter: async () => ({ name: "mock-gpu" }) },
-    configureWasmFn: () => {},
-    pipelineFactory: async (_task, modelId, options) => {
-      calls.push({ modelId, device: options.device });
-      if (options.device === "webgpu") {
-        throw new Error("WebGPU shader compilation failed");
-      }
-      return fakeAsr;
-    },
-  });
+  try {
+    const pipeline = await loadAsrPipeline({
+      modelId: "onnx-community/whisper-base",
+      runtimePreference: "auto",
+      gpu: { requestAdapter: async () => ({ name: "mock-gpu" }) },
+      configureWasmFn: () => {},
+      pipelineFactory: async (_task, modelId, options) => {
+        calls.push({ modelId, device: options.device });
+        if (options.device === "webgpu") {
+          throw rawError;
+        }
+        return fakeAsr;
+      },
+    });
 
-  assert.equal(pipeline, fakeAsr);
-  assert.deepEqual(calls, [
-    { modelId: "onnx-community/whisper-base", device: "webgpu" },
-    { modelId: "onnx-community/whisper-base", device: "wasm" },
-  ]);
+    assert.equal(pipeline, fakeAsr);
+    assert.deepEqual(calls, [
+      { modelId: "onnx-community/whisper-base", device: "webgpu" },
+      { modelId: "onnx-community/whisper-base", device: "wasm" },
+    ]);
 
-  const diag = getTranscriptionDiagnostics();
-  assert.equal(diag.activeRuntime, "wasm");
-  assert.equal(diag.modelId, "onnx-community/whisper-base");
-  assert.match(diag.fallbackReason, /WebGPU shader compilation failed/);
-  assert.equal(diag.loaded, true);
+    const diag = getTranscriptionDiagnostics();
+    assert.equal(diag.activeRuntime, "wasm");
+    assert.equal(diag.modelId, "onnx-community/whisper-base");
+    assert.equal(diag.fallbackReason, "WebGPU could not start");
+    assert.doesNotMatch(
+      diag.fallbackReason,
+      /WebGPU shader compilation failed/,
+    );
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0][1], rawError);
+    assert.equal(diag.loaded, true);
+  } finally {
+    console.warn = originalWarn;
+  }
 
   await disposeTranscriptionPipelines({ reason: "test-cleanup" });
 });
@@ -243,5 +257,36 @@ test("updateSettings and getSettings validate transcriptionModel and transcripti
     assert.equal(sanitized.transcriptionRuntime, DEFAULT_TRANSCRIPTION_RUNTIME);
   } finally {
     globalThis.chrome = prevChrome;
+  }
+});
+
+test("transcribePcm configures the ONNX wasm runtime when the caller passes no configureWasmFn (#916)", async () => {
+  const prevChrome = globalThis.chrome;
+  const prevFetch = globalThis.fetch;
+  const wasmBytes = new ArrayBuffer(8);
+  // The default path is real; only the extension URL and the bundled wasm
+  // download are stand-ins for what Node does not have.
+  globalThis.chrome = { runtime: { getURL: (path) => `test://${path}` } };
+  globalThis.fetch = async () => ({
+    ok: true,
+    arrayBuffer: async () => wasmBytes,
+  });
+  try {
+    await disposeTranscriptionPipelines({ reason: "test-setup" });
+    const speechPcm = Float32Array.from(
+      { length: 16000 },
+      (_, i) => Math.sin((2 * Math.PI * 440 * i) / 16000) * 0.2,
+    );
+    const segments = await transcribePcm(speechPcm, {
+      runtimePreference: "wasm",
+      pipelineFactory: async () => async () => ({ text: "hello" }),
+    });
+    assert.deepEqual(segments, [{ start: 0, end: 1, text: "hello" }]);
+    const env = await configureMediaWasm();
+    assert.equal(env.backends.onnx.wasm.wasmBinary, wasmBytes);
+  } finally {
+    await disposeTranscriptionPipelines({ reason: "test-cleanup" });
+    globalThis.chrome = prevChrome;
+    globalThis.fetch = prevFetch;
   }
 });

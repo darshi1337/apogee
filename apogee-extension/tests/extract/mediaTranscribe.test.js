@@ -3,9 +3,12 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   convertToMono16k,
+  decodeAudio,
   diarizeTranscriptSegments,
+  disposeTranscriptionPipelines,
   formatDiarizedTranscript,
   hasSpeechActivity,
+  inspectMediaContainer,
   isDiarizationSpeakerClass,
   resolveMediaTranscript,
   transcribePcm,
@@ -219,7 +222,7 @@ test("extension UI wires uploaded media and direct media tabs into the transcrip
   );
   assert.match(
     appSource,
-    /if \(MEDIA_MIME_TYPES\[extension\]\)\s*\{\s*const mediaResult = await transcribeMediaInput\(\{ file \}\);/,
+    /if \(MEDIA_MIME_TYPES\[extension\]\)\s*\{[\s\S]*?mediaResult = await transcribeMediaInput\(\{\s*file,\s*signal: controller\.signal,\s*\}\);/,
   );
   assert.match(
     appSource,
@@ -258,12 +261,14 @@ test("extension CSP permits network access for user-authorized media hosts witho
   assert.ok(!manifest.host_permissions.includes("*://*/*"));
 });
 
-test("transcribePcm rejects silence, quiet noise, 50 Hz hum, and white noise before ASR (#946)", async () => {
+test("transcribePcm rejects silence, quiet noise, 50/60 Hz hum, white noise, and single 20 ms bursts before ASR (#946)", async () => {
   const sampleRate = 16000;
   const silence = new Float32Array(sampleRate * 2);
   const quietNoise = new Float32Array(sampleRate * 2);
   const hum50Hz = new Float32Array(sampleRate * 2);
+  const hum60Hz = new Float32Array(sampleRate * 2);
   const whiteNoise = new Float32Array(sampleRate * 2);
+  const singleBurst = new Float32Array(sampleRate * 2);
   const speechTone = new Float32Array(sampleRate * 2);
 
   let seed = 1337;
@@ -275,18 +280,32 @@ test("transcribePcm rejects silence, quiet noise, 50 Hz hum, and white noise bef
   for (let i = 0; i < sampleRate * 2; i++) {
     quietNoise[i] = nextRand() * 0.001;
     hum50Hz[i] = Math.sin((2 * Math.PI * 50 * i) / sampleRate) * 0.25;
+    hum60Hz[i] = Math.sin((2 * Math.PI * 60 * i) / sampleRate) * 0.25;
     whiteNoise[i] = nextRand() * 0.25;
     speechTone[i] = Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 0.2;
+    if (i >= 1600 && i < 1920) {
+      singleBurst[i] = Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 0.2;
+    }
   }
 
   assert.equal(hasSpeechActivity(silence), false);
   assert.equal(hasSpeechActivity(quietNoise), false);
   assert.equal(hasSpeechActivity(hum50Hz), false);
+  assert.equal(hasSpeechActivity(hum60Hz), false);
   assert.equal(hasSpeechActivity(whiteNoise), false);
+  assert.equal(hasSpeechActivity(singleBurst), false);
   assert.equal(hasSpeechActivity(speechTone), true);
 
   let asrCalled = 0;
-  for (const nonSpeech of [silence, quietNoise, hum50Hz, whiteNoise]) {
+  await disposeTranscriptionPipelines({ reason: "test-reset" });
+  for (const nonSpeech of [
+    silence,
+    quietNoise,
+    hum50Hz,
+    hum60Hz,
+    whiteNoise,
+    singleBurst,
+  ]) {
     await assert.rejects(
       transcribePcm(nonSpeech, {
         pipelineFactory: async () => async () => {
@@ -301,4 +320,121 @@ test("transcribePcm rejects silence, quiet noise, 50 Hz hum, and white noise bef
     );
   }
   assert.equal(asrCalled, 0);
+
+  // Silent trailing window in a long clip must be skipped without calling ASR.
+  const speechThenSilence = new Float32Array(sampleRate * 50);
+  for (let i = 0; i < sampleRate * 10; i++) {
+    speechThenSilence[i] = Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 0.2;
+  }
+  const windowCalls = [];
+  await disposeTranscriptionPipelines({ reason: "test-reset" });
+  const longSegments = await transcribePcm(speechThenSilence, {
+    pipelineFactory: async () => async (audio) => {
+      windowCalls.push(audio.length);
+      return {
+        chunks: [{ timestamp: [0, 5], text: "Hello there." }],
+      };
+    },
+    configureWasmFn: async () => {},
+  });
+  assert.equal(windowCalls.length, 1);
+  assert.equal(longSegments.length, 1);
+});
+
+test("transcribePcm splits long audio into overlapping windows with condition_on_previous_text=false (#913)", async () => {
+  const longPcm = Float32Array.from(
+    { length: 16000 * 50 },
+    (_, i) => Math.sin((2 * Math.PI * 440 * i) / 16000) * 0.2,
+  ); // 50s speech-band audio (> 30s window)
+  const calls = [];
+  await disposeTranscriptionPipelines({ reason: "test-reset" });
+  const segments = await transcribePcm(longPcm, {
+    pipelineFactory: async () => async (audio, opts) => {
+      calls.push({ length: audio.length, opts });
+      if (calls.length === 1) {
+        return {
+          chunks: [
+            { timestamp: [1, 10], text: "Opening statement." },
+            { timestamp: [28, 30], text: "Overlap duplicate." },
+          ],
+        };
+      }
+      return {
+        chunks: [
+          { timestamp: [2, 5], text: "Overlap duplicate." },
+          { timestamp: [6, 18], text: "Closing statement." },
+        ],
+      };
+    },
+    configureWasmFn: async () => ({}),
+  });
+
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].length, 16000 * 30);
+  assert.equal(calls[1].length, 16000 * 25);
+  assert.equal(calls[0].opts.condition_on_previous_text, false);
+  assert.deepEqual(
+    segments.map((s) => s.text),
+    ["Opening statement.", "Overlap duplicate.", "Closing statement."],
+  );
+  assert.equal(segments[2].start, 31);
+  assert.equal(segments[2].end, 43);
+});
+
+test("decodeAudio detects unsupported containers early and falls back when primary decoder fails (#912)", async () => {
+  const aviHeader = new TextEncoder().encode("RIFF0000AVI ");
+  assert.throws(
+    () => inspectMediaContainer(aviHeader),
+    (err) => err instanceof UserFacingError && /AVI/i.test(err.message),
+  );
+
+  const prevAudio = globalThis.AudioContext;
+  const prevOffline = globalThis.OfflineAudioContext;
+  let offlineCalled = false;
+  try {
+    globalThis.AudioContext = class {
+      async decodeAudioData(buf) {
+        assert.ok(buf instanceof ArrayBuffer);
+        const err = new Error("Unsupported codec");
+        err.name = "EncodingError";
+        throw err;
+      }
+      async close() {}
+    };
+    globalThis.OfflineAudioContext = class {
+      async decodeAudioData(buf) {
+        offlineCalled = true;
+        assert.ok(buf instanceof ArrayBuffer);
+        return {
+          duration: NaN,
+          length: 16000,
+          sampleRate: 16000,
+          numberOfChannels: 1,
+          getChannelData: () => new Float32Array(16000),
+        };
+      }
+    };
+
+    const decoded = await decodeAudio(new Uint8Array([0x00, 0x01, 0x02, 0x03]));
+    assert.equal(offlineCalled, true);
+    assert.equal(decoded.sampleRate, 16000);
+    assert.equal(decoded.channels[0].length, 16000);
+
+    globalThis.OfflineAudioContext = class {
+      async decodeAudioData() {
+        const err = new Error("Unknown codec");
+        err.name = "EncodingError";
+        throw err;
+      }
+    };
+    await assert.rejects(
+      decodeAudio(new Uint8Array([0x00, 0x01, 0x02, 0x03])),
+      (err) =>
+        err instanceof UserFacingError &&
+        /Unsupported or unknown audio codec/i.test(err.message),
+    );
+  } finally {
+    globalThis.AudioContext = prevAudio;
+    globalThis.OfflineAudioContext = prevOffline;
+  }
 });

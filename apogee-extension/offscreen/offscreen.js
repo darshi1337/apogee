@@ -484,6 +484,7 @@ async function runSummarize(eng, pending, emit, signal) {
       language,
       customInstructions,
       focusKeyword: pending.focusKeyword,
+      domSnapshot: pending.domSnapshot,
       signal,
     },
     {
@@ -562,6 +563,7 @@ async function runTransformersJob(
             customInstructions,
             isSelection: pending.isSelection,
             focusKeyword: pending.focusKeyword,
+            domSnapshot: pending.domSnapshot,
             signal,
           },
           {

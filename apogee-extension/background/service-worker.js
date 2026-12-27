@@ -1,3 +1,9 @@
+import { attachTranscriptionPort } from "./transcriptionWorker.js";
+
+import {
+  getTranscriptionSettings,
+  saveTranscriptionSettings,
+} from "./transcriptionSettings.js";
 import { summarizeText } from "../lib/summarize/ollamaSummarize.js";
 import { resolveEffectiveLanguage } from "../lib/language/detectLanguage.js";
 import { streamInTargetLanguage } from "../lib/language/languageOutput.js";
@@ -594,6 +600,7 @@ async function startLocalHttpStream(
     translationEngine,
     isSelection,
     focusKeyword,
+    domSnapshot,
     apiKey,
   },
   client = OLLAMA_PROVIDER,
@@ -634,6 +641,7 @@ async function startLocalHttpStream(
 
   // Only a provider that can report its own window gets an explicit chunk size; everyone else keeps the model-name inference in getMaxChunkChars.
   let chunkTextFn;
+  let maxChunkChars;
   if (client.getContextTokens) {
     try {
       const contextTokens = await client.getContextTokens(
@@ -641,8 +649,9 @@ async function startLocalHttpStream(
         apiKey,
         model,
       );
-      const chunkChars = getMaxChunkChars(model, contextTokens);
-      chunkTextFn = (text) => chunkBySections(text, chunkChars);
+      maxChunkChars = getMaxChunkChars(model, contextTokens);
+      chunkTextFn = (text, limit) =>
+        chunkBySections(text, Math.min(maxChunkChars, limit || maxChunkChars));
     } catch (err) {
       // A window we could not read is not worth failing the job over: fall through to the name-based estimate the other providers use.
       console.error("llama.cpp context-window lookup failed:", err);
@@ -684,6 +693,8 @@ async function startLocalHttpStream(
           customInstructions,
           isSelection,
           focusKeyword,
+          domSnapshot,
+          ...(maxChunkChars ? { maxChunkChars } : {}),
           host: validHost,
           signal: stream.controller.signal,
         },
@@ -740,6 +751,7 @@ async function startTransformersStream(
     translationEngine,
     isSelection,
     focusKeyword,
+    domSnapshot,
   },
 ) {
   const { stream, finish, emitChunk } = createBufferedStream(streamId, {
@@ -786,6 +798,7 @@ async function startTransformersStream(
               customInstructions,
               isSelection,
               focusKeyword,
+              domSnapshot,
               signal: stream.controller.signal,
             },
             {
@@ -1001,6 +1014,11 @@ export async function runBackgroundSummarize(
         model,
         type: pageData.type,
         isSelection,
+        ...(!isSelection &&
+        typeof pageData.domSnapshot === "string" &&
+        pageData.domSnapshot
+          ? { domSnapshot: pageData.domSnapshot }
+          : {}),
         finalize: {
           jobId: `summary-${crypto.randomUUID()}`,
           tabId: tab.id,
@@ -1125,6 +1143,11 @@ export async function runBackgroundSummarize(
       translationEngine: settings.translationEngine,
       customInstructions: settings.customInstructions,
       isSelection,
+      ...(!isSelection &&
+      typeof pageData.domSnapshot === "string" &&
+      pageData.domSnapshot
+        ? { domSnapshot: pageData.domSnapshot }
+        : {}),
       finalize,
     };
 
@@ -1441,23 +1464,52 @@ export async function fetchBilibiliSubtitlesWithStatus({
   );
   if (listStatus) return { segments: [], status: listStatus };
 
-  const subtitles = listData?.data?.subtitle?.subtitles;
-  if (!Array.isArray(subtitles) || subtitles.length === 0)
+  const normalizeTrackUrl = (raw) => {
+    if (typeof raw !== "string") return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const url = trimmed.startsWith("//") ? `https:${trimmed}` : trimmed;
+    const host = tryParseUrl(url)?.hostname.toLowerCase();
+    if (!host || (host !== "hdslb.com" && !host.endsWith(".hdslb.com"))) {
+      return null;
+    }
+    return url;
+  };
+
+  const subtitleMeta = listData?.data?.subtitle;
+  const rawSubtitles = [
+    ...(Array.isArray(subtitleMeta?.subtitles) ? subtitleMeta.subtitles : []),
+    ...(Array.isArray(subtitleMeta?.ai_subtitles)
+      ? subtitleMeta.ai_subtitles
+      : []),
+  ];
+  const subtitles = rawSubtitles
+    .map((s) => {
+      const subtitleUrl = normalizeTrackUrl(s?.subtitle_url);
+      return subtitleUrl ? { ...s, subtitle_url: subtitleUrl } : null;
+    })
+    .filter(Boolean);
+  if (subtitles.length === 0)
     return { segments: [], status: SKIP_LOOKUP_STATUS.EMPTY };
+
+  const isAiTrack = (s) =>
+    (s.lan || "").toLowerCase().startsWith("ai-") ||
+    s.type === 1 ||
+    Number(s.ai_type) > 0;
+  const langMatches = (s, prefix) =>
+    Boolean(prefix) &&
+    (s.lan || "").toLowerCase().replace(/^ai-/, "").startsWith(prefix);
 
   const langPrefix = (preferredLang || "").split("-")[0].toLowerCase();
   const chosen =
-    subtitles.find((s) =>
-      (s.lan || "").toLowerCase().replace(/^ai-/, "").startsWith(langPrefix),
-    ) || subtitles[0];
+    subtitles.find((s) => !isAiTrack(s) && langMatches(s, langPrefix)) ||
+    subtitles.find((s) => langMatches(s, langPrefix)) ||
+    subtitles.find((s) => !isAiTrack(s)) ||
+    subtitles.find((s) => langMatches(s, "zh")) ||
+    subtitles[0];
 
-  let subUrl = chosen?.subtitle_url;
+  const subUrl = chosen?.subtitle_url;
   if (!subUrl) return { segments: [], status: SKIP_LOOKUP_STATUS.EMPTY };
-  if (subUrl.startsWith("//")) subUrl = `https:${subUrl}`;
-  const host = tryParseUrl(subUrl)?.hostname.toLowerCase();
-  if (!host) return { segments: [], status: SKIP_LOOKUP_STATUS.EMPTY };
-  if (host !== "hdslb.com" && !host.endsWith(".hdslb.com"))
-    return { segments: [], status: SKIP_LOOKUP_STATUS.EMPTY };
 
   // Subtitle track content on the hdslb.com CDN does not require session authentication, so credentials are explicitly omitted to restrict cookie scope.
   const { data: subData, status: subStatus } = await fetchJsonWithStatus(
@@ -1746,6 +1798,16 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onConnect?.addListener) {
       return;
     }
 
+    if (port.name === "cloud-transcription") {
+      if (!extensionPage) {
+        safeDisconnect(port);
+        return;
+      }
+
+      attachTranscriptionPort(port);
+      return;
+    }
+
     if (disconnectIfUnknownPort(port)) return;
     const popupPort = port;
 
@@ -1832,6 +1894,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender?.id !== chrome.runtime.id) return false;
 
   const remoteSetupAction = new Set([
+    "transcription-settings-get",
+    "transcription-settings-save",
     "remote-settings-get",
     "remote-settings-save",
     "remote-models-refresh",
@@ -2044,6 +2108,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = async () => {
     try {
       switch (message.action) {
+        case "transcription-settings-get": {
+          sendResponse(await getTranscriptionSettings());
+          break;
+        }
+        case "transcription-settings-save": {
+          sendResponse(await saveTranscriptionSettings(message.payload));
+          break;
+        }
         case "remote-settings-get": {
           sendResponse(await getRemoteSettings());
           break;
@@ -3072,6 +3144,8 @@ export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
             subview: "summary",
             url,
             streamId: null,
+            // Multi-tab writes no jobId, so retire an upload or paste flag here.
+            customJobId: null,
             summaryText: summaryResult,
             // No per-tab prompts key exists for a multi-tab synthesis; null clears
             // any stale single-tab key the merge would otherwise inherit. The
