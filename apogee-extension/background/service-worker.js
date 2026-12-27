@@ -1,3 +1,9 @@
+import { attachTranscriptionPort } from "./transcriptionWorker.js";
+
+import {
+  getTranscriptionSettings,
+  saveTranscriptionSettings,
+} from "./transcriptionSettings.js";
 import { summarizeText } from "../lib/summarize/ollamaSummarize.js";
 import { resolveEffectiveLanguage } from "../lib/language/detectLanguage.js";
 import { streamInTargetLanguage } from "../lib/language/languageOutput.js";
@@ -594,6 +600,7 @@ async function startLocalHttpStream(
     translationEngine,
     isSelection,
     focusKeyword,
+    domSnapshot,
     apiKey,
   },
   client = OLLAMA_PROVIDER,
@@ -634,6 +641,7 @@ async function startLocalHttpStream(
 
   // Only a provider that can report its own window gets an explicit chunk size; everyone else keeps the model-name inference in getMaxChunkChars.
   let chunkTextFn;
+  let maxChunkChars;
   if (client.getContextTokens) {
     try {
       const contextTokens = await client.getContextTokens(
@@ -641,8 +649,9 @@ async function startLocalHttpStream(
         apiKey,
         model,
       );
-      const chunkChars = getMaxChunkChars(model, contextTokens);
-      chunkTextFn = (text) => chunkBySections(text, chunkChars);
+      maxChunkChars = getMaxChunkChars(model, contextTokens);
+      chunkTextFn = (text, limit) =>
+        chunkBySections(text, Math.min(maxChunkChars, limit || maxChunkChars));
     } catch (err) {
       // A window we could not read is not worth failing the job over: fall through to the name-based estimate the other providers use.
       console.error("llama.cpp context-window lookup failed:", err);
@@ -684,6 +693,8 @@ async function startLocalHttpStream(
           customInstructions,
           isSelection,
           focusKeyword,
+          domSnapshot,
+          ...(maxChunkChars ? { maxChunkChars } : {}),
           host: validHost,
           signal: stream.controller.signal,
         },
@@ -740,6 +751,7 @@ async function startTransformersStream(
     translationEngine,
     isSelection,
     focusKeyword,
+    domSnapshot,
   },
 ) {
   const { stream, finish, emitChunk } = createBufferedStream(streamId, {
@@ -786,6 +798,7 @@ async function startTransformersStream(
               customInstructions,
               isSelection,
               focusKeyword,
+              domSnapshot,
               signal: stream.controller.signal,
             },
             {
@@ -1001,6 +1014,11 @@ export async function runBackgroundSummarize(
         model,
         type: pageData.type,
         isSelection,
+        ...(!isSelection &&
+        typeof pageData.domSnapshot === "string" &&
+        pageData.domSnapshot
+          ? { domSnapshot: pageData.domSnapshot }
+          : {}),
         finalize: {
           jobId: `summary-${crypto.randomUUID()}`,
           tabId: tab.id,
@@ -1125,6 +1143,11 @@ export async function runBackgroundSummarize(
       translationEngine: settings.translationEngine,
       customInstructions: settings.customInstructions,
       isSelection,
+      ...(!isSelection &&
+      typeof pageData.domSnapshot === "string" &&
+      pageData.domSnapshot
+        ? { domSnapshot: pageData.domSnapshot }
+        : {}),
       finalize,
     };
 
@@ -1765,6 +1788,16 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onConnect?.addListener) {
       return;
     }
 
+    if (port.name === "cloud-transcription") {
+      if (!extensionPage) {
+        safeDisconnect(port);
+        return;
+      }
+
+      attachTranscriptionPort(port);
+      return;
+    }
+
     if (disconnectIfUnknownPort(port)) return;
     const popupPort = port;
 
@@ -1851,6 +1884,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender?.id !== chrome.runtime.id) return false;
 
   const remoteSetupAction = new Set([
+    "transcription-settings-get",
+    "transcription-settings-save",
     "remote-settings-get",
     "remote-settings-save",
     "remote-models-refresh",
@@ -2063,6 +2098,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = async () => {
     try {
       switch (message.action) {
+        case "transcription-settings-get": {
+          sendResponse(await getTranscriptionSettings());
+          break;
+        }
+        case "transcription-settings-save": {
+          sendResponse(await saveTranscriptionSettings(message.payload));
+          break;
+        }
         case "remote-settings-get": {
           sendResponse(await getRemoteSettings());
           break;
@@ -3091,6 +3134,8 @@ export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
             subview: "summary",
             url,
             streamId: null,
+            // Multi-tab writes no jobId, so retire an upload or paste flag here.
+            customJobId: null,
             summaryText: summaryResult,
             // No per-tab prompts key exists for a multi-tab synthesis; null clears
             // any stale single-tab key the merge would otherwise inherit. The

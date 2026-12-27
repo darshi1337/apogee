@@ -41,10 +41,12 @@ async function extractPageContent() {
     [["arxiv.org"], extractArxiv],
   ];
 
+  let data = null;
+
   for (const [domains, extractor] of hostedExtractors) {
     if (domains.some(isHost)) {
-      const data = await tryExtractor(extractor);
-      if (data) return { ...data, isPdf: false };
+      data = await tryExtractor(extractor);
+      if (data) break;
     }
   }
 
@@ -60,23 +62,49 @@ async function extractPageContent() {
     extractBluesky,
   ];
 
-  for (const extractor of probingExtractors) {
-    const data = await tryExtractor(extractor);
-    if (data) return { ...data, isPdf: false };
+  if (!data) {
+    for (const extractor of probingExtractors) {
+      data = await tryExtractor(extractor);
+      if (data) break;
+    }
   }
 
-  const data = extractGeneric();
-  const mediaCandidates =
-    typeof detectEmbeddedMediaOnPage === "function"
-      ? detectEmbeddedMediaOnPage()
-      : [];
+  if (!data) {
+    data = extractGeneric();
+
+    const mediaCandidates =
+      typeof detectEmbeddedMediaOnPage === "function"
+        ? detectEmbeddedMediaOnPage()
+        : [];
+
+    if (mediaCandidates.length > 0) {
+      data = { ...data, mediaCandidates };
+    }
+  }
+
+  let domSnapshot = "";
+
+  try {
+    if (typeof extractDomSnapshot === "function") {
+      domSnapshot = extractDomSnapshot();
+    }
+  } catch (error) {
+    console.warn("Apogee DOM snapshot extraction failed:", error);
+  }
+
+  const { domSnapshot: structuredDomSnapshot, ...pageData } = data;
+
   return {
-    ...data,
-    ...(mediaCandidates.length > 0 ? { mediaCandidates } : {}),
+    ...pageData,
+    ...(structuredDomSnapshot &&
+    typeof structuredDomSnapshot === "object" &&
+    !Array.isArray(structuredDomSnapshot)
+      ? { structuredDomSnapshot }
+      : {}),
+    ...(typeof domSnapshot === "string" && domSnapshot ? { domSnapshot } : {}),
     isPdf: false,
   };
 }
-
 if (
   typeof chrome !== "undefined" &&
   chrome.runtime &&

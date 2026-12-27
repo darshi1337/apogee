@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Add transcription runtime selection, weight cache, and idle eviction (#902) ([a289af8](https://github.com/darshi1337/apogee/commit/a289af8f1d129d5ae81e4d756f54ad593b940248))
 - Add local OCR for scanned PDFs and images (#858) (#878) ([9aa4ced](https://github.com/darshi1337/apogee/commit/9aa4cedd0eaba7782095560a8bb92e4fa8247bd4))
 - Add chunked ranged decode for long audio and video (#903) ([b6b0eff](https://github.com/darshi1337/apogee/commit/b6b0eff9737ea5f01acc426c4245520cb6564991))
+- Add EPUB, PPTX, and XLSX extraction support (#921) ([ac78741](https://github.com/darshi1337/apogee/commit/ac7874177cd2a5ed8a16bead6c2eb4932e280a59))
+- Add consent-gated cloud transcription fallback (#922) ([091e157](https://github.com/darshi1337/apogee/commit/091e157305b8b88183be249585c6a46239b875ca))
+- Add filters to past summaries (#927) ([6916883](https://github.com/darshi1337/apogee/commit/6916883b8b2546eed19d175dfd00da2383773a4a))
+- Add OS-synced theme preference (#928) ([ab3f1b5](https://github.com/darshi1337/apogee/commit/ab3f1b5d7c9a24e71b9a5984818bd8725347ba2b))
+- Add DOM snapshot extraction (#929) ([969ef64](https://github.com/darshi1337/apogee/commit/969ef6442be40abeb0b328c77378aff72d22eb09))
+- Export summaries as text, HTML, PDF, CSV and Markdown with transcript and batch options (#918) (#930) ([5fd6be7](https://github.com/darshi1337/apogee/commit/5fd6be70af2dffe46ee2c133cc38c07fb2f3307f))
+- Add RTF, ODT, MDX, LaTeX, CSV, TSV, and Opus uploads (#916) (#937) ([12d13b9](https://github.com/darshi1337/apogee/commit/12d13b91570999f0b8e607ba8735529075b32870))
+- Preserve video, summary, and multi-turn context in follow-ups (#943) ([1ac701e](https://github.com/darshi1337/apogee/commit/1ac701e5c8f4a8fa38862e85b493d671e033ac72))
 
 ### Fixed
 
@@ -18,6 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Side panel refreshes on SPA route changes (#861) (#899) ([f815fd4](https://github.com/darshi1337/apogee/commit/f815fd4a7fb19f1087183d03a23e1137357ae2c1))
 - Bump reviewdog/action-actionlint (#901) ([3228189](https://github.com/darshi1337/apogee/commit/32281898836bd7a52d0a37508ffdbb2cbcb0d4cd))
 - Prevent ReDoS in feedExtract.js regexes (#931) ([e3f9d8c](https://github.com/darshi1337/apogee/commit/e3f9d8cd1888355b214189d29c945b9a11208f85))
+- Prevent stack overflow and quadratic traversal in DOCX extraction (#963) ([dcb71ea](https://github.com/darshi1337/apogee/commit/dcb71ead830cc5282a45b4a8123e829653878eb1))
+- Preserve empty cells in tab-separated tables (#939) ([0402e5d](https://github.com/darshi1337/apogee/commit/0402e5d46bc95eaf9130959799cf8078ba0c544f))
+- Handle unknown codec metadata and fallback audio decoding (#941) ([4c28705](https://github.com/darshi1337/apogee/commit/4c28705de00080ded2f94f9faed803a45226540c))
+- Chunk long audio with overlap and disable Whisper previous-text conditioning (#942) ([fab569a](https://github.com/darshi1337/apogee/commit/fab569aacea23c93b64a508676c74e7f256b436a))
 
 ## [0.3.1](https://github.com/darshi1337/apogee/compare/v0.2.5...v0.3.1) (2026-12-24)
 

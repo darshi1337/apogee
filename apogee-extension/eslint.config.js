@@ -49,6 +49,7 @@ export default [
     languageOptions: {
       globals: {
         extractGeneric: "readonly",
+        extractDomSnapshot: "readonly",
         extractGmail: "readonly",
         extractYoutube: "readonly",
         extractBilibili: "readonly",

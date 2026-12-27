@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert";
 import { cleanText } from "../../lib/summarize/cleaner.js";
+import { splitIntoSections } from "../../lib/summarize/sections.js";
 
 test("cleanText passes through already-clean text unchanged", () => {
   const input = "This is a clean summary sentence.";
@@ -37,4 +38,48 @@ test("cleanText collapses excessive newlines down to double newlines", () => {
 test("cleanText trims overall leading and trailing whitespace", () => {
   const input = "\n\n  \n  Clean text here.  \n\n  ";
   assert.strictEqual(cleanText(input), "Clean text here.");
+});
+
+test("cleanText preserves empty cells in tab-separated tables and avoids false headings", () => {
+  const table =
+    "id\tname\tphone\tcity\n" +
+    "1\tAnn Marie\t\tNew York\n" +
+    "2\tBob Lee\t555 0100\tLos Angeles";
+
+  const cleaned = cleanText(table);
+  assert.strictEqual(
+    cleaned,
+    [
+      "| id | name | phone | city |",
+      "| --- | --- | --- | --- |",
+      "| 1 | Ann Marie |  | New York |",
+      "| 2 | Bob Lee | 555 0100 | Los Angeles |",
+    ].join("\n"),
+  );
+  assert.strictEqual(splitIntoSections(cleaned), null);
+});
+
+test("cleanText escapes backslashes and pipes inside TSV cells", () => {
+  const table = "path\tnote\nC:\\dir\\\ta|b";
+  assert.strictEqual(
+    cleanText(table),
+    ["| path | note |", "| --- | --- |", "| C:\\\\dir\\\\ | a\\|b |"].join(
+      "\n",
+    ),
+  );
+});
+
+test("cleanText does not convert tab-indented lines into a Markdown table", () => {
+  const code = "\tconst a = 1;\n\tconst b = 2;";
+  assert.strictEqual(cleanText(code), "const a = 1;\nconst b = 2;");
+});
+
+test("cleanText keeps TSV tables with empty leading cells when other rows have internal tabs", () => {
+  const table = "name\tvalue\n\t10\nalpha\t20";
+  assert.strictEqual(
+    cleanText(table),
+    ["| name | value |", "| --- | --- |", "|  | 10 |", "| alpha | 20 |"].join(
+      "\n",
+    ),
+  );
 });

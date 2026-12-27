@@ -409,3 +409,246 @@ test("clicking the card expands it, clicking an action does not", async () => {
   await new Promise(setImmediate);
   assert.ok(!card.classList.contains("expanded"));
 });
+
+test("filters summaries by date and source type", async () => {
+  const entries = [
+    {
+      s: "k1",
+      t: "Article 1",
+      at: new Date("2026-01-10").getTime(),
+      type: "article",
+    },
+    {
+      s: "k2",
+      t: "Article 2",
+      at: new Date("2026-02-10").getTime(),
+      type: "wikipedia",
+    },
+    {
+      s: "k3",
+      t: "Article 3",
+      at: new Date("2026-03-10").getTime(),
+      type: "article",
+    },
+  ];
+
+  const renders = [];
+
+  const controller = createPastSummariesController({
+    readIndex: async () => entries,
+    readTexts: async () => ({}),
+    search: async () => entries,
+    renderResults: (results) => renders.push(results),
+    renderRecent: () => {},
+    clearSearchCache: () => {},
+    getFilters: () => ({
+      from: "2026-02-01",
+      to: "2026-03-31",
+      type: "article",
+      sort: "relevance",
+    }),
+  });
+
+  await controller.searchNow("test");
+
+  assert.deepStrictEqual(
+    renders.at(-1).map((entry) => entry.s),
+    ["k3"],
+  );
+});
+
+test("filters all supported source types and treats unknown types as other", async () => {
+  const types = [
+    "article",
+    "wikipedia",
+    "multi-tab",
+    "youtube",
+    "bilibili",
+    "reddit",
+    "github",
+    "gmail",
+    "stackoverflow",
+    "selection",
+  ];
+
+  const entries = [
+    ...types.map((type) => ({ s: type, t: type, type })),
+    { s: "legacy", t: "Legacy summary" },
+    { s: "unknown", t: "Unknown summary", type: "unknown" },
+  ];
+
+  for (const type of [...types, "generic"]) {
+    let rendered = [];
+
+    const controller = createPastSummariesController({
+      readIndex: async () => entries,
+      readTexts: async () => ({}),
+      search: async () => entries,
+      renderResults: (results) => {
+        rendered = results;
+      },
+      renderRecent: () => {},
+      clearSearchCache: () => {},
+      getFilters: () => ({ type, sort: "newest" }),
+    });
+
+    await controller.searchNow("test");
+
+    assert.deepStrictEqual(
+      rendered.map((entry) => entry.s).sort(),
+      type === "generic" ? ["legacy", "unknown"] : [type],
+    );
+  }
+});
+
+test("sorts summaries by oldest, newest and title", async () => {
+  const entries = [
+    { s: "old", t: "Zebra", at: 1000, type: "article" },
+    { s: "new", t: "apple", at: 3000, type: "article" },
+    { s: "middle", t: "Mango", at: 2000, type: "article" },
+  ];
+
+  let sort = "oldest";
+  const renders = [];
+
+  const controller = createPastSummariesController({
+    readIndex: async () => entries,
+    readTexts: async () => ({}),
+    search: async () => [],
+    renderResults: () => {},
+    renderRecent: (results) => renders.push(results),
+    clearSearchCache: () => {},
+    getFilters: () => ({
+      from: "",
+      to: "",
+      type: "all",
+      sort,
+    }),
+  });
+
+  await controller.searchNow("");
+  assert.deepStrictEqual(
+    renders.at(-1).map((entry) => entry.s),
+    ["old", "middle", "new"],
+  );
+
+  sort = "newest";
+  await controller.searchNow("");
+  assert.deepStrictEqual(
+    renders.at(-1).map((entry) => entry.s),
+    ["new", "middle", "old"],
+  );
+
+  sort = "title";
+  await controller.searchNow("");
+  assert.deepStrictEqual(
+    renders.at(-1).map((entry) => entry.s),
+    ["new", "middle", "old"],
+  );
+});
+
+test("browse mode falls back to newest-first when relevance is selected", async () => {
+  const entries = [
+    {
+      s: "old",
+      t: "Old",
+      at: new Date("2026-01-10T12:00:00Z").getTime(),
+      type: "article",
+    },
+    {
+      s: "new",
+      t: "New",
+      at: new Date("2026-01-12T12:00:00Z").getTime(),
+      type: "article",
+    },
+    {
+      s: "middle",
+      t: "Middle",
+      at: new Date("2026-01-11T12:00:00Z").getTime(),
+      type: "article",
+    },
+  ];
+  const renders = [];
+
+  const controller = createPastSummariesController({
+    readIndex: async () => entries,
+    readTexts: async () => ({}),
+    search: async () => [],
+    renderResults: () => {},
+    renderRecent: (results) => renders.push(results),
+    clearSearchCache: () => {},
+    getFilters: () => ({
+      from: "2026-01-01",
+      to: "",
+      type: "article",
+      sort: "relevance",
+    }),
+  });
+
+  await controller.loadRecent();
+  assert.deepStrictEqual(
+    renders.at(-1).map((entry) => entry.s),
+    ["new", "middle", "old"],
+  );
+});
+
+test("past summaries show an empty state when no cards can be rendered", () => {
+  assert.match(
+    appSource,
+    /function renderPastSummaryCards\(entries, stored\)[\s\S]*?renderedCount === 0/,
+  );
+
+  assert.match(appSource, /t\("noMatchingSummaries"\)/);
+  assert.match(appSource, /past-summaries-empty/);
+});
+
+test("past summaries section and filters stay visible only for cards or active filters", () => {
+  assert.match(
+    appSource,
+    /const showSection = renderedCount > 0 \|\| hasActivePastSummaryFilters\(\);/,
+  );
+  assert.match(
+    appSource,
+    /pastSummariesSection\.classList\.toggle\("hidden", !showSection\)/,
+  );
+  assert.match(
+    appSource,
+    /pastSummariesFilter\.classList\.toggle\("hidden", !showSection\)/,
+  );
+  assert.match(
+    appSource,
+    /filter\?\.classList\.toggle\("hidden", !showSection\)/,
+  );
+});
+
+test("loadPastSummaries updates relevance state after clearing the search box", () => {
+  const start = appSource.indexOf("async function loadPastSummaries()");
+  const end = appSource.indexOf("chrome.storage.onChanged", start);
+  assert.notStrictEqual(start, -1);
+  assert.notStrictEqual(end, -1);
+  const body = appSource.slice(start, end);
+  assert.match(body, /pastSummariesFilter\.value = ""/);
+  assert.match(body, /updateRelevanceOption\(\)/);
+});
+
+test("reset restores search, date, source and sort controls", () => {
+  const start = appSource.indexOf(
+    'pastSummariesReset?.addEventListener("click"',
+  );
+  assert.notStrictEqual(start, -1);
+  const handler = appSource.slice(start);
+  for (const expected of [
+    'pastSummariesFilter.value = ""',
+    'pastSummariesFrom.value = ""',
+    'pastSummariesTo.value = ""',
+    'pastSummariesType.value = "all"',
+    'pastSummariesSort.value = "newest"',
+    "updateRelevanceOption()",
+    "loadRecent()",
+  ]) {
+    assert.ok(
+      handler.includes(expected),
+      `reset handler should include ${expected}`,
+    );
+  }
+});

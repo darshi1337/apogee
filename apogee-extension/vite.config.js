@@ -6,7 +6,8 @@ import { ensureModelLibs } from "./scripts/model-libs.mjs";
 function copyStaticPlugin(targetBrowser) {
   return {
     name: "copy-static",
-    closeBundle() {
+    closeBundle(error) {
+      if (error) return;
       const dist = resolve(__dirname, `dist/${targetBrowser}`);
 
       const manifestPath = resolve(__dirname, "manifest.json");
@@ -66,7 +67,8 @@ function copyStaticPlugin(targetBrowser) {
 function bundleOcrAssetsPlugin(targetBrowser) {
   return {
     name: "bundle-ocr-assets",
-    closeBundle() {
+    closeBundle(error) {
+      if (error) return;
       const dist = resolve(__dirname, `dist/${targetBrowser}/assets/ocr`);
 
       mkdirSync(dist, { recursive: true });
@@ -130,8 +132,8 @@ function bundleModelLibsPlugin(targetBrowser) {
       if (targetBrowser !== "chrome") return;
       libs = await ensureModelLibs();
     },
-    closeBundle() {
-      if (targetBrowser !== "chrome") return;
+    closeBundle(error) {
+      if (error || targetBrowser !== "chrome") return;
       for (const { file, path } of libs) {
         cpSync(
           path,
@@ -152,6 +154,8 @@ export default defineConfig(({ mode }) => {
 
   const input = {
     app: resolve(__dirname, "ui/app.html"),
+    // Opened by the export dialog for PDF.
+    print: resolve(__dirname, "ui/print.html"),
     "background/service-worker": resolve(
       __dirname,
       "background/service-worker.js",

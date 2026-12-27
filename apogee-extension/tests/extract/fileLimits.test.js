@@ -14,6 +14,7 @@ import {
   MAX_UPLOAD_FILE_MB,
   assertUploadOk,
   assertUploadSizeOk,
+  assertMediaTypeOk,
   assertUploadTypeOk,
   bytesToBase64,
   readTextHead,
@@ -27,6 +28,15 @@ const supportedUploads = [
     "report.docx",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ],
+  [
+    "slides.pptx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ],
+  [
+    "workbook.xlsx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ],
+  ["book.epub", "application/epub+zip"],
   ["notes.txt", "text/plain"],
   ["notes.md", "text/markdown"],
   ["notes.md", "text/x-markdown"],
@@ -40,6 +50,25 @@ const supportedUploads = [
   ["photo.jpg", "image/jpeg"],
   ["photo.jpeg", "image/jpeg"],
   ["image.webp", "image/webp"],
+  ["memo.rtf", "text/rtf"],
+  ["memo.rtf", "application/rtf"],
+  ["memo.rtf", "text/richtext"],
+  ["memo.rtf", "application/msword"],
+  ["memo.odt", "application/vnd.oasis.opendocument.text"],
+  ["post.mdx", "text/mdx"],
+  ["post.mdx", "text/markdown"],
+  ["post.mdx", "text/x-markdown"],
+  ["post.mdx", "text/plain"],
+  ["post.mdx", "application/x-genesis-32x-rom"],
+  ["paper.tex", "text/x-tex"],
+  ["paper.tex", "application/x-tex"],
+  ["paper.tex", "text/plain"],
+  ["rows.csv", "text/csv"],
+  ["rows.csv", "application/csv"],
+  ["rows.csv", "application/vnd.ms-excel"],
+  ["rows.csv", "text/plain"],
+  ["rows.tsv", "text/tab-separated-values"],
+  ["rows.tsv", "text/plain"],
 ];
 
 test("upload type gate accepts supported extensions and MIME types (#472)", () => {
@@ -83,7 +112,7 @@ test("upload type gate rejects small unsupported binaries with a friendly messag
         assert.match(err.message, /Unsupported file type/);
         assert.match(
           err.message,
-          /PDF, DOCX, TXT, Markdown \(\.md\), JSON, HTML, PNG, JPEG, or WebP/,
+          /PDF, DOCX, TXT, Markdown \(\.md\), JSON, HTML, PNG, JPEG, WebP, RTF, ODT, MDX, LaTeX \(\.tex\), CSV, or TSV/,
         );
         return true;
       },
@@ -369,4 +398,78 @@ test("the injected PDF encoder uses the reference slice size (#500)", () => {
     BASE64_SLICE_BYTES,
     "the injected encoder and the reference copy share one slice size",
   );
+});
+
+test("media type gate accepts both MIME names browsers report for MKV (#916)", () => {
+  for (const type of ["video/matroska", "video/x-matroska", ""]) {
+    assert.equal(assertMediaTypeOk({ name: "clip.mkv", type }), ".mkv");
+  }
+});
+
+test("new document types reject a foreign MIME type and an oversize file (#916)", () => {
+  for (const [name, label] of [
+    ["a.rtf", "RTF file"],
+    ["a.odt", "ODT file"],
+    ["a.mdx", "file"],
+    ["a.tex", "file"],
+    ["a.csv", "file"],
+    ["a.tsv", "file"],
+  ]) {
+    assert.throws(
+      () => assertUploadTypeOk({ name, type: "image/png" }),
+      /Unsupported file type/,
+      name,
+    );
+    assert.throws(
+      () => assertUploadOk({ name, size: MAX_UPLOAD_FILE_BYTES + 1 }),
+      new RegExp(`This ${label} is 50 MB`),
+      name,
+    );
+  }
+});
+
+test("media type gate accepts Opus under every name browsers give it (#916)", () => {
+  for (const type of ["audio/ogg", "audio/opus", "application/ogg", ""]) {
+    assert.equal(assertMediaTypeOk({ name: "a.opus", type }), ".opus");
+  }
+});
+
+test("truncateWithNote adds the note when the caller already left content out (#916)", () => {
+  const { text, truncated } = truncateWithNote("short", 200, "file", {
+    cut: true,
+  });
+  assert.equal(truncated, true);
+  assert.match(text, /^short\n\n\[\.\.\.file content truncated/);
+  assert.deepEqual(truncateWithNote("  ", 200, "file", { cut: true }), {
+    text: "",
+    truncated: false,
+  });
+});
+
+test("readTextHead reads files that are not UTF-8 (#916)", async () => {
+  const read = async (bytes, max) =>
+    (await readTextHead(new Blob([new Uint8Array(bytes)]), max)).text;
+  const latin1 = (text) => [...Buffer.from(text, "latin1")];
+  const utf16 = (text) => [...Buffer.from(`\ufeff${text}`, "utf16le")];
+  const swapped = (text) => [
+    ...Buffer.from(`\ufeff${text}`, "utf16le").swap16(),
+  ];
+
+  assert.equal(await read(latin1("Caf\xe9 Jos\xe9")), "Café José");
+  assert.equal(await read(utf16("Héllo 世界")), "Héllo 世界");
+  assert.equal(await read(swapped("Héllo 世界")), "Héllo 世界");
+  // One damaged byte must not turn the rest of a UTF-8 file into mojibake.
+  const damaged = [...Buffer.from("Café 世界 "), 0xff];
+  assert.equal(await read(damaged), "Café 世界 \ufffd");
+  // Valid UTF-8 stays as it is, whatever it holds.
+  assert.equal(await read([...Buffer.from("\ufeffa \ufffd b")]), "a \ufffd b");
+
+  // Past the cap: still the whole allowance of characters, and the note.
+  for (const bytes of [latin1("\xe9".repeat(5000)), utf16("é".repeat(5000))]) {
+    const text = await read(bytes, 1000);
+    const [head, note] = text.split("\n\n");
+    assert.match(note, /file content truncated to the first 1000/);
+    assert.match(head, /^é+$/);
+    assert.equal(text.length, 1000);
+  }
 });
