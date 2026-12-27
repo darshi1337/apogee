@@ -457,13 +457,58 @@ test("filters summaries by date and source type", async () => {
   );
 });
 
-test("sorts summaries by oldest and newest date", async () => {
-  const entries = [
-    { s: "old", t: "Old", at: 1000, type: "article" },
-    { s: "new", t: "New", at: 3000, type: "article" },
-    { s: "middle", t: "Middle", at: 2000, type: "article" },
+test("filters all supported source types and treats unknown types as other", async () => {
+  const types = [
+    "article",
+    "wikipedia",
+    "multi-tab",
+    "youtube",
+    "bilibili",
+    "reddit",
+    "github",
+    "gmail",
+    "stackoverflow",
+    "selection",
   ];
 
+  const entries = [
+    ...types.map((type) => ({ s: type, t: type, type })),
+    { s: "legacy", t: "Legacy summary" },
+    { s: "unknown", t: "Unknown summary", type: "unknown" },
+  ];
+
+  for (const type of [...types, "generic"]) {
+    let rendered = [];
+
+    const controller = createPastSummariesController({
+      readIndex: async () => entries,
+      readTexts: async () => ({}),
+      search: async () => entries,
+      renderResults: (results) => {
+        rendered = results;
+      },
+      renderRecent: () => {},
+      clearSearchCache: () => {},
+      getFilters: () => ({ type, sort: "newest" }),
+    });
+
+    await controller.searchNow("test");
+
+    assert.deepStrictEqual(
+      rendered.map((entry) => entry.s).sort(),
+      type === "generic" ? ["legacy", "unknown"] : [type],
+    );
+  }
+});
+
+test("sorts summaries by oldest, newest and title", async () => {
+  const entries = [
+    { s: "old", t: "Zebra", at: 1000, type: "article" },
+    { s: "new", t: "apple", at: 3000, type: "article" },
+    { s: "middle", t: "Mango", at: 2000, type: "article" },
+  ];
+
+  let sort = "oldest";
   const renders = [];
 
   const controller = createPastSummariesController({
@@ -477,14 +522,54 @@ test("sorts summaries by oldest and newest date", async () => {
       from: "",
       to: "",
       type: "all",
-      sort: "oldest",
+      sort,
     }),
   });
 
   await controller.searchNow("");
-
   assert.deepStrictEqual(
     renders.at(-1).map((entry) => entry.s),
     ["old", "middle", "new"],
+  );
+
+  sort = "newest";
+  await controller.searchNow("");
+  assert.deepStrictEqual(
+    renders.at(-1).map((entry) => entry.s),
+    ["new", "middle", "old"],
+  );
+
+  sort = "title";
+  await controller.searchNow("");
+  assert.deepStrictEqual(
+    renders.at(-1).map((entry) => entry.s),
+    ["new", "middle", "old"],
+  );
+});
+
+test("past summaries show an empty state when no cards can be rendered", () => {
+  assert.match(
+    appSource,
+    /function renderPastSummaryCards\(entries, stored\)[\s\S]*?renderedCount === 0/,
+  );
+
+  assert.match(appSource, /t\("noMatchingSummaries"\)/);
+  assert.match(appSource, /past-summaries-empty/);
+});
+
+test("past summaries section and filters remain visible with no results", () => {
+  assert.match(
+    appSource,
+    /renderRecent\(entries, stored\)[\s\S]*?pastSummariesSection\.classList\.remove\("hidden"\)/,
+  );
+
+  assert.match(
+    appSource,
+    /pastSummariesFilter\.classList\.remove\("hidden"\)/,
+  );
+
+  assert.match(
+    appSource,
+    /filter\?\.classList\.remove\("hidden"\)/,
   );
 });

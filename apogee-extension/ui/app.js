@@ -327,6 +327,7 @@ const pastSummariesFrom = document.getElementById("pastSummariesFrom");
 const pastSummariesTo = document.getElementById("pastSummariesTo");
 const pastSummariesType = document.getElementById("pastSummariesType");
 const pastSummariesSort = document.getElementById("pastSummariesSort");
+const pastSummariesReset = document.getElementById("pastSummariesReset");
 const exportAllJsonBtn = document.getElementById("exportAllJsonBtn");
 const settingsBtn = document.getElementById("settingsBtn");
 const settingsBtn2 = document.getElementById("settingsBtn2");
@@ -1592,10 +1593,22 @@ async function fetchPastSummaryTexts(entries) {
 
 function renderPastSummaryCards(entries, stored) {
   pastSummariesList.innerHTML = "";
+
+  let renderedCount = 0;
+
   for (const entry of entries) {
     const text = stored[entry.s];
     if (!text) continue;
+
     pastSummariesList.appendChild(buildPastSummaryCard(entry, text));
+    renderedCount++;
+  }
+
+  if (renderedCount === 0) {
+    const emptyMessage = document.createElement("p");
+    emptyMessage.className = "past-summaries-empty";
+    emptyMessage.textContent = t("noMatchingSummaries");
+    pastSummariesList.appendChild(emptyMessage);
   }
 }
 
@@ -1617,16 +1630,15 @@ const pastSummariesController = createPastSummariesController({
     from: pastSummariesFrom?.value || "",
     to: pastSummariesTo?.value || "",
     type: pastSummariesType?.value || "all",
-    sort: pastSummariesSort?.value || "relevance",
+    sort: pastSummariesSort?.value || "newest",
   }),
   renderRecent(entries, stored) {
     renderPastSummaryCards(entries, stored);
-    const hasCards = pastSummariesList.children.length > 0;
-    pastSummariesSection.classList.toggle("hidden", !hasCards);
+
+    pastSummariesSection.classList.remove("hidden");
 
     if (pastSummariesFilter) {
-      pastSummariesFilter.value = "";
-      pastSummariesFilter.classList.toggle("hidden", !hasCards);
+      pastSummariesFilter.classList.remove("hidden");
     }
 
     for (const filter of [
@@ -1635,7 +1647,7 @@ const pastSummariesController = createPastSummariesController({
       pastSummariesType,
       pastSummariesSort,
     ]) {
-      filter?.classList.toggle("hidden", !hasCards);
+      filter?.classList.remove("hidden");
     }
   },
   renderResults(entries, stored) {
@@ -1662,11 +1674,30 @@ chrome.storage.onChanged.addListener((changes, area) => {
   loadPastSummaries().catch((err) => console.error(err));
 });
 
+function updateRelevanceOption() {
+  const relevanceOption = pastSummariesSort?.querySelector(
+    'option[value="relevance"]',
+  );
+
+  if (!relevanceOption) return;
+
+  const hasSearchQuery = Boolean(pastSummariesFilter?.value.trim());
+
+  relevanceOption.disabled = !hasSearchQuery;
+
+  if (!hasSearchQuery && pastSummariesSort.value === "relevance") {
+    pastSummariesSort.value = "newest";
+  }
+}
+
 if (pastSummariesFilter) {
   pastSummariesFilter.addEventListener("input", () => {
+    updateRelevanceOption();
     pastSummariesController.input(pastSummariesFilter.value);
   });
 }
+
+updateRelevanceOption();
 for (const filter of [
   pastSummariesFrom,
   pastSummariesTo,
@@ -1679,6 +1710,19 @@ for (const filter of [
       .catch((err) => console.error("Past summaries filter error:", err));
   });
 }
+pastSummariesReset?.addEventListener("click", () => {
+  if (pastSummariesFilter) pastSummariesFilter.value = "";
+  if (pastSummariesFrom) pastSummariesFrom.value = "";
+  if (pastSummariesTo) pastSummariesTo.value = "";
+  if (pastSummariesType) pastSummariesType.value = "all";
+  if (pastSummariesSort) pastSummariesSort.value = "newest";
+
+  updateRelevanceOption();
+
+  pastSummariesController
+    .loadRecent()
+    .catch((err) => console.error("Past summaries reset error:", err));
+});
 
 function showSummarizingContext() {
   const heading = document.querySelector(

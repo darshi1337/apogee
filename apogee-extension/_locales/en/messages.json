@@ -160,6 +160,34 @@
     "message": "Multiple pages",
     "description": "Multiple pages source filter option"
   },
+  "sourceYouTube": {
+    "message": "YouTube",
+    "description": "YouTube source filter option"
+  },
+  "sourceBilibili": {
+    "message": "Bilibili",
+    "description": "Bilibili source filter option"
+  },
+  "sourceReddit": {
+    "message": "Reddit",
+    "description": "Reddit source filter option"
+  },
+  "sourceGitHub": {
+    "message": "GitHub",
+    "description": "GitHub source filter option"
+  },
+  "sourceGmail": {
+    "message": "Gmail",
+    "description": "Gmail source filter option"
+  },
+  "sourceStackOverflow": {
+    "message": "Stack Overflow",
+    "description": "Stack Overflow source filter option"
+  },
+  "sourceSelection": {
+    "message": "Text selection",
+    "description": "Text selection source filter option"
+  },
   "sourceOther": {
     "message": "Other",
     "description": "Other source filter option"
@@ -175,6 +203,14 @@
   "sortOldest": {
     "message": "Oldest first",
     "description": "Sort summaries oldest first"
+  },
+  "sortTitle": {
+    "message": "Title (A–Z)",
+    "description": "Sort summaries alphabetically by title"
+  },
+  "resetFilters": {
+    "message": "Reset filters",
+    "description": "Reset past summaries search and filters"
   },
   "filterByTitle": {
     "message": "Filter by title…",

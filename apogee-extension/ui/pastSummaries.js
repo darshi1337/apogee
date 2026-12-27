@@ -21,7 +21,7 @@ export function createPastSummariesController({
       from = "",
       to = "",
       type = "all",
-      sort = "relevance",
+      sort = "newest",
     } = getFilters() || {};
     let filtered = entries.filter((entry) => {
       // Filter by date
@@ -45,18 +45,41 @@ export function createPastSummariesController({
       }
 
       // Filter by source type
-      if (type !== "all" && entry.type !== type) {
+      const supportedTypes = [
+        "article",
+        "wikipedia",
+        "multi-tab",
+        "youtube",
+        "bilibili",
+        "reddit",
+        "github",
+        "gmail",
+        "stackoverflow",
+        "selection",
+        "generic",
+      ];
+
+      const sourceType = supportedTypes.includes(entry.type)
+        ? entry.type
+        : "generic";
+
+      if (type !== "all" && sourceType !== type) {
         return false;
       }
-
       return true;
     });
 
-    // Sort by creation date
+    // Sort summaries
     if (sort === "newest") {
       filtered.sort((a, b) => (b.at || 0) - (a.at || 0));
     } else if (sort === "oldest") {
       filtered.sort((a, b) => (a.at || 0) - (b.at || 0));
+    } else if (sort === "title") {
+      filtered.sort((a, b) =>
+        (a.t || "").localeCompare(b.t || "", undefined, {
+          sensitivity: "base",
+        }),
+      );
     }
 
     return filtered;
@@ -102,7 +125,7 @@ export function createPastSummariesController({
     const hasActiveFilters =
       Boolean(filters.from || filters.to) ||
       (filters.type && filters.type !== "all") ||
-      (filters.sort && filters.sort !== "relevance");
+      (filters.sort && filters.sort !== "newest");
 
     const entries = hasActiveFilters
       ? cacheOrder
