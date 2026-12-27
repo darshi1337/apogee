@@ -138,3 +138,25 @@ test("extractDocxText rejects an archive claiming too many entries (#184)", asyn
   }
   await assert.rejects(extractDocxText(bytes.buffer, DOMParser), /corrupt/i);
 });
+
+test("extractDocxText handles deeply nested elements without overflowing the call stack", async () => {
+  const depth = 15000;
+  const xml =
+    `<?xml version="1.0"?><w:document><w:body><w:p>` +
+    "<w:r>".repeat(depth) +
+    "<w:t>Deep text</w:t>" +
+    "</w:r>".repeat(depth) +
+    `</w:p></w:body></w:document>`;
+  assert.equal(await extractDocxText(storedDocx(xml), DOMParser), "Deep text");
+});
+
+test("extractDocxText does not re-walk nested paragraphs quadratically", async () => {
+  const depth = 4000;
+  const xml =
+    `<?xml version="1.0"?><w:document><w:body>` +
+    "<w:p>".repeat(depth) +
+    "<w:r><w:t>Inner text</w:t></w:r>" +
+    "</w:p>".repeat(depth) +
+    `</w:body></w:document>`;
+  assert.equal(await extractDocxText(storedDocx(xml), DOMParser), "Inner text");
+});

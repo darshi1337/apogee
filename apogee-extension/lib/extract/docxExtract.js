@@ -2,34 +2,48 @@ import { UserFacingError } from "../util/userError.js";
 import { createZipReader } from "./zipExtract.js";
 import { parseXmlDocument } from "./xml.js";
 
-function paragraphText(paragraph) {
+function extractParagraph(paragraph) {
   let text = "";
+  let isHeading = false;
+  let headingChecked = false;
+  const stack = [];
+  const rootChildren = paragraph.childNodes;
+  for (let i = rootChildren.length - 1; i >= 0; i--) {
+    stack.push(rootChildren[i]);
+  }
 
-  function visit(node) {
+  while (stack.length > 0) {
+    const node = stack.pop();
+
     if (node.nodeType === 3) {
       text += node.nodeValue || "";
-      return;
+      continue;
     }
 
-    if (node.nodeType !== 1) return;
+    if (node.nodeType !== 1 || node.tagName === "w:p") continue;
+
+    if (!headingChecked && node.tagName === "w:pStyle") {
+      headingChecked = true;
+      isHeading = /^Heading\d+$/i.test(node.getAttribute("w:val") || "");
+    }
 
     if (node.tagName === "w:tab") {
       text += "\t";
-      return;
+      continue;
     }
 
     if (node.tagName === "w:br") {
       text += "\n";
-      return;
+      continue;
     }
 
-    for (const child of node.childNodes) {
-      visit(child);
+    const children = node.childNodes;
+    for (let i = children.length - 1; i >= 0; i--) {
+      stack.push(children[i]);
     }
   }
 
-  visit(paragraph);
-  return text.trim();
+  return { text: text.trim(), isHeading };
 }
 
 function extractDocumentXml(xml, Parser) {
@@ -38,14 +52,9 @@ function extractDocumentXml(xml, Parser) {
   const output = [];
 
   for (const paragraph of paragraphs) {
-    const style =
-      paragraph.getElementsByTagName("w:pStyle")[0]?.getAttribute("w:val") ||
-      "";
-    const text = paragraphText(paragraph);
-
+    const { text, isHeading } = extractParagraph(paragraph);
     if (!text) continue;
-
-    output.push(`${/^Heading\d+$/i.test(style) ? "# " : ""}${text}`);
+    output.push(`${isHeading ? "# " : ""}${text}`);
   }
 
   return output.join("\n\n").trim();
