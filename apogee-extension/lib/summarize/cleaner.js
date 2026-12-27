@@ -6,7 +6,7 @@ function formatTsvBlock(rows) {
   const parsed = rows.map((row) =>
     row
       .split("\t")
-      .map((cell) => normalizeInlineWhitespace(cell).replace(/\|/g, "\\|")),
+      .map((cell) => normalizeInlineWhitespace(cell).replace(/[\\|]/g, "\\$&")),
   );
   const colCount = Math.max(...parsed.map((cells) => cells.length));
   const formatRow = (cells) => {
@@ -33,9 +33,12 @@ export function cleanText(text) {
         j++;
       }
       if (j - i >= 2) {
-        out.push(...formatTsvBlock(lines.slice(i, j)));
-        i = j - 1;
-        continue;
+        const block = lines.slice(i, j);
+        if (block.some((row) => row.trim().includes("\t"))) {
+          out.push(...formatTsvBlock(block));
+          i = j - 1;
+          continue;
+        }
       }
     }
     out.push(normalizeInlineWhitespace(lines[i]));

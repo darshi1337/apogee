@@ -58,3 +58,28 @@ test("cleanText preserves empty cells in tab-separated tables and avoids false h
   );
   assert.strictEqual(splitIntoSections(cleaned), null);
 });
+
+test("cleanText escapes backslashes and pipes inside TSV cells", () => {
+  const table = "path\tnote\nC:\\dir\\\ta|b";
+  assert.strictEqual(
+    cleanText(table),
+    ["| path | note |", "| --- | --- |", "| C:\\\\dir\\\\ | a\\|b |"].join(
+      "\n",
+    ),
+  );
+});
+
+test("cleanText does not convert tab-indented lines into a Markdown table", () => {
+  const code = "\tconst a = 1;\n\tconst b = 2;";
+  assert.strictEqual(cleanText(code), "const a = 1;\nconst b = 2;");
+});
+
+test("cleanText keeps TSV tables with empty leading cells when other rows have internal tabs", () => {
+  const table = "name\tvalue\n\t10\nalpha\t20";
+  assert.strictEqual(
+    cleanText(table),
+    ["| name | value |", "| --- | --- |", "|  | 10 |", "| alpha | 20 |"].join(
+      "\n",
+    ),
+  );
+});
