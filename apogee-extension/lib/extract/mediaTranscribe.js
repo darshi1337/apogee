@@ -269,7 +269,11 @@ export async function loadAsrPipeline({
           activeAsrRuntime = "webgpu";
           return pipe;
         } catch (err) {
-          lastFallbackReason = `WebGPU pipeline failed (${err?.message || "unknown error"}); fell back to WASM.`;
+          console.warn(
+            "WebGPU ASR initialization failed; falling back to WASM:",
+            err,
+          );
+          lastFallbackReason = "WebGPU could not start";
         }
       }
       const wasmPipe = await createPipeline(

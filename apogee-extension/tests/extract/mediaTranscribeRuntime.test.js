@@ -74,35 +74,49 @@ test("loadAsrPipeline falls back to WASM when WebGPU pipeline initialization fai
   await disposeTranscriptionPipelines({ reason: "test-reset" });
 
   const calls = [];
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args);
+  const rawError = new Error("WebGPU shader compilation failed");
   const fakeAsr = Object.assign(async () => ({ chunks: [] }), {
     dispose: async () => {},
   });
 
-  const pipeline = await loadAsrPipeline({
-    modelId: "onnx-community/whisper-base",
-    runtimePreference: "auto",
-    gpu: { requestAdapter: async () => ({ name: "mock-gpu" }) },
-    configureWasmFn: () => {},
-    pipelineFactory: async (_task, modelId, options) => {
-      calls.push({ modelId, device: options.device });
-      if (options.device === "webgpu") {
-        throw new Error("WebGPU shader compilation failed");
-      }
-      return fakeAsr;
-    },
-  });
+  try {
+    const pipeline = await loadAsrPipeline({
+      modelId: "onnx-community/whisper-base",
+      runtimePreference: "auto",
+      gpu: { requestAdapter: async () => ({ name: "mock-gpu" }) },
+      configureWasmFn: () => {},
+      pipelineFactory: async (_task, modelId, options) => {
+        calls.push({ modelId, device: options.device });
+        if (options.device === "webgpu") {
+          throw rawError;
+        }
+        return fakeAsr;
+      },
+    });
 
-  assert.equal(pipeline, fakeAsr);
-  assert.deepEqual(calls, [
-    { modelId: "onnx-community/whisper-base", device: "webgpu" },
-    { modelId: "onnx-community/whisper-base", device: "wasm" },
-  ]);
+    assert.equal(pipeline, fakeAsr);
+    assert.deepEqual(calls, [
+      { modelId: "onnx-community/whisper-base", device: "webgpu" },
+      { modelId: "onnx-community/whisper-base", device: "wasm" },
+    ]);
 
-  const diag = getTranscriptionDiagnostics();
-  assert.equal(diag.activeRuntime, "wasm");
-  assert.equal(diag.modelId, "onnx-community/whisper-base");
-  assert.match(diag.fallbackReason, /WebGPU shader compilation failed/);
-  assert.equal(diag.loaded, true);
+    const diag = getTranscriptionDiagnostics();
+    assert.equal(diag.activeRuntime, "wasm");
+    assert.equal(diag.modelId, "onnx-community/whisper-base");
+    assert.equal(diag.fallbackReason, "WebGPU could not start");
+    assert.doesNotMatch(
+      diag.fallbackReason,
+      /WebGPU shader compilation failed/,
+    );
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0][1], rawError);
+    assert.equal(diag.loaded, true);
+  } finally {
+    console.warn = originalWarn;
+  }
 
   await disposeTranscriptionPipelines({ reason: "test-cleanup" });
 });
