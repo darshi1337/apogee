@@ -46,6 +46,11 @@ function sanitizeSettings(settings) {
   // defaults and revalidate through the shared loopback validator.
   clean.autoEngine = Boolean(clean.autoEngine);
   clean.allowKeylessFallback = Boolean(clean.allowKeylessFallback);
+  clean.identifySpeakers = Boolean(clean.identifySpeakers);
+  clean.speakerAnchors =
+    typeof clean.speakerAnchors === "string"
+      ? clean.speakerAnchors.slice(0, 1000)
+      : "";
   if (!PROVIDER_VALUES.has(clean.provider)) {
     clean.provider = DEFAULT_SETTINGS.provider;
   }

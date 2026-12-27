@@ -571,6 +571,38 @@
     "message": "Opt-in only. Requests access to https://r.jina.ai/*. When direct extraction fails on a public page, its URL (without fragments) is sent to r.jina.ai with no API key or cookies. Private hosts, sensitive sites, PDFs, and URLs with credentials are skipped.",
     "description": "Disclosure hint for opt-in keyless fallback"
   },
+  "speakerIdentityTitle": {
+    "message": "Speaker identification",
+    "description": "Speaker identification settings card title"
+  },
+  "speakerIdentityOff": {
+    "message": "Keep generic speaker labels (default)",
+    "description": "Keep Speaker 1 / Speaker 2 labels"
+  },
+  "speakerIdentityOn": {
+    "message": "Resolve speaker names from anchors and remembered mappings",
+    "description": "Enable opt-in speaker identification"
+  },
+  "speakerAnchorsLabel": {
+    "message": "Timestamp anchors",
+    "description": "Label for speaker anchor input"
+  },
+  "speakerAnchorsPlaceholder": {
+    "message": "0:12=Alice, 1:05=Bob",
+    "description": "Placeholder for speaker anchor input"
+  },
+  "speakerProfilesLabel": {
+    "message": "Reusable speaker profiles",
+    "description": "Label for reusable speaker profiles input"
+  },
+  "speakerProfilesPlaceholder": {
+    "message": "Alice, Bob",
+    "description": "Placeholder for reusable speaker profiles input"
+  },
+  "speakerIdentityHint": {
+    "message": "Local by default. Remembered mappings are keyed by the full SHA-256 hash of the raw diarized transcript and stored separately from cached transcripts.",
+    "description": "Hint explaining speaker identification privacy and hashing"
+  },
   "privacy": { "message": "Privacy", "description": "Privacy card title" },
   "saveHistoryOn": {
     "message": "Save history locally",
