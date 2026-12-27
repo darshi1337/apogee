@@ -45,6 +45,8 @@ test("detectInputKind identifies each input kind accurately", () => {
 
   assert.equal(detectInputKind({ isPdf: true }), INPUT_KINDS.DOCUMENT);
   assert.equal(detectInputKind({ title: "report.PDF" }), INPUT_KINDS.DOCUMENT);
+  assert.equal(detectInputKind({ title: "memo.ODT" }), INPUT_KINDS.DOCUMENT);
+  assert.equal(detectInputKind({ title: "memo.rtf" }), INPUT_KINDS.DOCUMENT);
   assert.equal(detectInputKind({ title: "notes.docx" }), INPUT_KINDS.DOCUMENT);
   assert.equal(
     detectInputKind({ url: "https://example.com/paper.pdf" }),

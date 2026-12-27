@@ -30,20 +30,27 @@ Read this first:
 | Failed to download PDF: 404 | The re-fetch returned an HTTP error. The number is the status the server sent. | Reload the PDF in the tab first. If the link expired, save the file locally and open it from there. |
 | This file is not a valid PDF. | pdf.js rejected the bytes. The file is corrupt, or the URL served an HTML error page instead of a PDF. | Open the URL straight to see what it actually serves. Re-download if it is cut off. |
 | This PDF is password-protected. | The document needs a password to open, and Apogee does not ask for one. | Remove the password (save an unlocked copy from your PDF viewer). Then summarize that. |
-| Couldn't pull any text out of this PDF - it might be a scanned image. | The PDF parsed cleanly but holds no text layer, so it is a scan or an image export. Apogee does no OCR. | Run the file through an OCR tool first. Then summarize the OCR copy. |
+| Couldn't pull any text out of this PDF - it might be a scanned image. | The PDF parsed cleanly but holds no text layer, so it is a scan or an image export. Apogee does not run OCR on PDFs opened in a browser tab, only on uploaded PDFs (up to 20 scanned pages). | Download the PDF and upload it to Apogee directly so built-in OCR can read it (for more than 20 scanned pages, split the file or run it through an OCR tool first). |
 
 ## Local files
 
 | Error message | Meaning | What to do |
 | --- | --- | --- |
-| Unsupported file type. Please choose a PDF, DOCX, TXT, Markdown (.md), JSON, or HTML file. | The file is not one of the types Apogee reads. Apogee checks the type before it reads any bytes. This applies to the file picker and to drag and drop. | Save or export the content as one of the listed types. Then pick the new file. |
-| This file is 60 MB, which exceeds the 50 MB limit for in-extension processing. | Apogee checks the size before it reads the file. The PDF and DOCX messages name the type, for example "This PDF is 60 MB...". | Save or export a smaller version, or split the file into parts. For a long document, paste only the part you need. |
+| Unsupported file type. Please choose a PDF, DOCX, TXT, Markdown (.md), JSON, HTML, PNG, JPEG, WebP, RTF, ODT, MDX, LaTeX (.tex), CSV, or TSV file, or a supported audio or video file. | The file is not one of the types Apogee reads. Apogee checks the type before it reads any bytes. This applies to the file picker and to drag and drop. | Save or export the content as one of the listed types. Then pick the new file. |
+| This file is 60 MB, which exceeds the 50 MB limit for in-extension processing. | Apogee checks the size before it reads the file. The PDF, DOCX, RTF, and ODT messages name the type, for example "This PDF is 60 MB...". | Save or export a smaller version, or split the file into parts. For a long document, paste only the part you need. |
 | This file is not a valid DOCX archive. / This is not a valid Word DOCX file. | The picked file is not a readable Office Open XML document. | Re-save it as `.docx`. You can also export it as PDF or plain text. |
 | This DOCX file is corrupt. | The ZIP structure or needed document entry is incomplete. | Re-download or re-save the document. Then try again. |
 | This DOCX file is password-protected. | Apogee cannot read encrypted Word archives without a password. | Remove the password. Then pick the unlocked copy. |
 | This DOCX file contains no readable text. | The document has no text paragraphs Apogee can pull out. | Export the document as PDF with a text layer. You can also copy its text into the popup. |
 | This DOCX uses an unsupported compression method. | The archive uses a ZIP compression type the browser does not support. | Re-save the document with Word or LibreOffice. Then try again. |
 | The file contains no readable text. | Apogee read the file, but the text came back empty. The file can hold only spaces, or it can be binary content with a supported extension. | Open the file to see its contents. If it holds text, paste that text into the popup instead. |
+| This CSV file is not readable text. It may be damaged or a different kind of file. | A CSV, TSV, LaTeX, or MDX file holds binary data, such as a renamed spreadsheet or image. The message names the type. | Export the content as text, or pick the original file under its own extension. |
+| This is not a valid RTF file. / This RTF file is corrupt. | The file does not start like an RTF document, or its structure is broken. | Re-save it as `.rtf`, or export it as PDF or plain text. |
+| This file is not a valid ODT archive. / This is not a valid ODT text document. / This ODT file is corrupt. | The file is not a readable OpenDocument text document. Spreadsheets and presentations are not supported. | Re-save it as `.odt`, or export it as PDF or plain text. |
+| This ODT file is password-protected. | Apogee cannot read encrypted documents without a password. | Remove the password. Then pick the unlocked copy. |
+| This ODT file contains no readable text. | The document has no text Apogee can pull out. | Export the document as PDF with a text layer. You can also copy its text into the popup. |
+| Unsupported media file type. Please choose an MP3, WAV, M4A, OGG, Opus, FLAC, WebM, MP4, MOV, or MKV file. | The name has an audio or video extension, but the browser reports a different kind of file. | Check what the file holds. Convert it to MP3, WAV, or FLAC. |
+| Couldn't decode the audio in this file. It may have no audio track, be damaged, or use a codec this browser does not support (such as ALAC or AC-3). Convert it to MP3, WAV, or FLAC and try again. | The browser could not turn the file into audio samples, so there is nothing to transcribe. | Convert it to MP3, WAV, or FLAC. Then pick the new file. |
 
 ## Local Ollama
 

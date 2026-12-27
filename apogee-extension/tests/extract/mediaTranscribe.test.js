@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   convertToMono16k,
+  decodeAudio,
   diarizeTranscriptSegments,
   formatDiarizedTranscript,
+  inspectMediaContainer,
   isDiarizationSpeakerClass,
   resolveMediaTranscript,
   transcribePcm,
@@ -218,7 +220,7 @@ test("extension UI wires uploaded media and direct media tabs into the transcrip
   );
   assert.match(
     appSource,
-    /if \(MEDIA_MIME_TYPES\[extension\]\)\s*\{\s*const mediaResult = await transcribeMediaInput\(\{ file \}\);/,
+    /if \(MEDIA_MIME_TYPES\[extension\]\)\s*\{[\s\S]*?mediaResult = await transcribeMediaInput\(\{\s*file,\s*signal: controller\.signal,\s*\}\);/,
   );
   assert.match(
     appSource,
@@ -291,4 +293,62 @@ test("transcribePcm splits long audio into overlapping windows with condition_on
   );
   assert.equal(segments[2].start, 31);
   assert.equal(segments[2].end, 43);
+});
+
+test("decodeAudio detects unsupported containers early and falls back when primary decoder fails (#912)", async () => {
+  const aviHeader = new TextEncoder().encode("RIFF0000AVI ");
+  assert.throws(
+    () => inspectMediaContainer(aviHeader),
+    (err) => err instanceof UserFacingError && /AVI/i.test(err.message),
+  );
+
+  const prevAudio = globalThis.AudioContext;
+  const prevOffline = globalThis.OfflineAudioContext;
+  let offlineCalled = false;
+  try {
+    globalThis.AudioContext = class {
+      async decodeAudioData(buf) {
+        assert.ok(buf instanceof ArrayBuffer);
+        const err = new Error("Unsupported codec");
+        err.name = "EncodingError";
+        throw err;
+      }
+      async close() {}
+    };
+    globalThis.OfflineAudioContext = class {
+      async decodeAudioData(buf) {
+        offlineCalled = true;
+        assert.ok(buf instanceof ArrayBuffer);
+        return {
+          duration: NaN,
+          length: 16000,
+          sampleRate: 16000,
+          numberOfChannels: 1,
+          getChannelData: () => new Float32Array(16000),
+        };
+      }
+    };
+
+    const decoded = await decodeAudio(new Uint8Array([0x00, 0x01, 0x02, 0x03]));
+    assert.equal(offlineCalled, true);
+    assert.equal(decoded.sampleRate, 16000);
+    assert.equal(decoded.channels[0].length, 16000);
+
+    globalThis.OfflineAudioContext = class {
+      async decodeAudioData() {
+        const err = new Error("Unknown codec");
+        err.name = "EncodingError";
+        throw err;
+      }
+    };
+    await assert.rejects(
+      decodeAudio(new Uint8Array([0x00, 0x01, 0x02, 0x03])),
+      (err) =>
+        err instanceof UserFacingError &&
+        /Unsupported or unknown audio codec/i.test(err.message),
+    );
+  } finally {
+    globalThis.AudioContext = prevAudio;
+    globalThis.OfflineAudioContext = prevOffline;
+  }
 });
