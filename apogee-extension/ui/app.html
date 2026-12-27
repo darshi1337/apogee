@@ -1650,6 +1650,62 @@
 
           <div class="settings-card">
             <div class="card-title">
+              <span class="ico" data-ico="lines" aria-hidden="true"></span>
+              <span data-i18n="speakerIdentityTitle"
+                >Speaker identification</span
+              >
+            </div>
+
+            <label class="radio-option">
+              <input type="radio" name="identifySpeakers" value="off" checked />
+              <span data-i18n="speakerIdentityOff"
+                >Keep generic speaker labels (default)</span
+              >
+            </label>
+
+            <label class="radio-option">
+              <input type="radio" name="identifySpeakers" value="on" />
+              <span data-i18n="speakerIdentityOn"
+                >Resolve speaker names from anchors and remembered
+                mappings</span
+              >
+            </label>
+
+            <label class="setting-label" for="speakerAnchorsInput">
+              <span data-i18n="speakerAnchorsLabel">Timestamp anchors</span>
+            </label>
+            <input
+              id="speakerAnchorsInput"
+              class="setting-input"
+              type="text"
+              maxlength="1000"
+              data-i18n-placeholder="speakerAnchorsPlaceholder"
+              placeholder="0:12=Alice, 1:05=Bob"
+            />
+
+            <label class="setting-label" for="speakerProfilesInput">
+              <span data-i18n="speakerProfilesLabel"
+                >Reusable speaker profiles</span
+              >
+            </label>
+            <input
+              id="speakerProfilesInput"
+              class="setting-input"
+              type="text"
+              maxlength="1000"
+              data-i18n-placeholder="speakerProfilesPlaceholder"
+              placeholder="Alice, Bob"
+            />
+
+            <p class="setting-hint" data-i18n="speakerIdentityHint">
+              Local by default. Remembered mappings are keyed by the full
+              SHA-256 hash of the raw diarized transcript and stored separately
+              from cached transcripts.
+            </p>
+          </div>
+
+          <div class="settings-card">
+            <div class="card-title">
               <span class="ico" data-ico="shield" aria-hidden="true"></span>
               <span id="privacyTitle" data-i18n="privacy">Privacy</span>
             </div>

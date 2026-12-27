@@ -42,6 +42,18 @@ import {
   isKeylessFallbackEligibleUrl,
 } from "../lib/extract/keylessFallback.js";
 import {
+  collectGenericSpeakers,
+  hashDiarizedTranscript,
+  identifySpeakersInTranscript,
+} from "../lib/extract/speakerIdentity.js";
+import {
+  clearSpeakerMappings,
+  getRememberedSpeakerMapping,
+  listSpeakerProfiles,
+  saveRememberedSpeakerMapping,
+  saveSpeakerProfiles,
+} from "../lib/storage/speakerProfiles.js";
+import {
   gateFocusKeyword,
   isFocusKeywordSupportedType,
   createKeywordPageTracker,
@@ -443,6 +455,11 @@ const sponsorBlockRadios = document.querySelectorAll(
 const keylessFallbackRadios = document.querySelectorAll(
   'input[name="allowKeylessFallback"]',
 );
+const identifySpeakersRadios = document.querySelectorAll(
+  'input[name="identifySpeakers"]',
+);
+const speakerAnchorsInput = document.getElementById("speakerAnchorsInput");
+const speakerProfilesInput = document.getElementById("speakerProfilesInput");
 const debugLogsRadios = document.querySelectorAll('input[name="debugLogs"]');
 const clearDataBtn = document.getElementById("clearDataBtn");
 const clearDataStatus = document.getElementById("clearDataStatus");
@@ -1016,6 +1033,18 @@ async function applySettingsToUI(settings) {
     `input[name="allowKeylessFallback"][value="${settings.allowKeylessFallback ? "on" : "off"}"]`,
   );
   if (keylessFallbackRadio) keylessFallbackRadio.checked = true;
+
+  const identifySpeakersRadio = document.querySelector(
+    `input[name="identifySpeakers"][value="${settings.identifySpeakers ? "on" : "off"}"]`,
+  );
+  if (identifySpeakersRadio) identifySpeakersRadio.checked = true;
+  if (speakerAnchorsInput) {
+    speakerAnchorsInput.value = settings.speakerAnchors || "";
+  }
+  if (speakerProfilesInput) {
+    const profiles = await listSpeakerProfiles();
+    speakerProfilesInput.value = profiles.join(", ");
+  }
 
   const debugLogsRadio = document.querySelector(
     `input[name="debugLogs"][value="${settings.debugLogs === true ? "on" : "off"}"]`,
@@ -4066,6 +4095,45 @@ async function transcribeMediaInput({ file = null, url = "", signal } = {}) {
     transcriptionRuntimeStatus.textContent = "";
   }
 
+  if (
+    Array.isArray(result?.segments) &&
+    collectGenericSpeakers(result.segments).length > 0
+  ) {
+    const settings = await getSettings();
+    if (settings.identifySpeakers) {
+      const profiles = await listSpeakerProfiles();
+      const rawTranscript = String(result.transcript || "");
+      const rawHash = await hashDiarizedTranscript(rawTranscript);
+      const remembered = await getRememberedSpeakerMapping(rawHash);
+      const identified = await identifySpeakersInTranscript({
+        transcript: rawTranscript,
+        segments: result.segments,
+        anchors: settings.speakerAnchors || "",
+        profiles,
+        remembered,
+      });
+      if (identified.changed) {
+        await saveRememberedSpeakerMapping(
+          identified.transcriptHash,
+          identified.labelMap,
+        );
+        result = {
+          ...result,
+          transcript: identified.transcript,
+          segments: identified.segments,
+          rawTranscript,
+          speakerIdentity: {
+            transcriptHash: identified.transcriptHash,
+            labelMap: identified.labelMap,
+            sources: identified.sources,
+            conflicts: identified.conflicts,
+            unresolved: identified.unresolved,
+          },
+        };
+      }
+    }
+  }
+
   return result;
 }
 
@@ -4638,6 +4706,23 @@ keylessFallbackRadios.forEach((radio) => {
   });
 });
 
+identifySpeakersRadios.forEach((radio) => {
+  radio.addEventListener("change", async () => {
+    await saveSettings({ identifySpeakers: radio.value === "on" });
+  });
+});
+
+speakerAnchorsInput?.addEventListener("change", async () => {
+  await saveSettings({
+    speakerAnchors: speakerAnchorsInput.value.slice(0, 1000),
+  });
+});
+
+speakerProfilesInput?.addEventListener("change", async () => {
+  const saved = await saveSpeakerProfiles(speakerProfilesInput.value);
+  speakerProfilesInput.value = saved.join(", ");
+});
+
 function syncDebugLogsRadios(on) {
   debugLogsRadios.forEach((radio) => {
     radio.checked = radio.value === (on ? "on" : "off");
@@ -4659,6 +4744,7 @@ async function clearCachedData() {
   const pages = await clearCachedPages();
   const viewStates = await clearAllViewStates();
   const auditLogs = await clearActivityAuditLog();
+  await clearSpeakerMappings();
   currentSummaryText = "";
   currentSummaryLanguage = null;
   currentTranslationEngine = null;

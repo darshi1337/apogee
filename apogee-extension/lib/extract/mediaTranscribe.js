@@ -5,9 +5,9 @@ import {
   TRANSCRIPTION_MODELS,
 } from "../constants.js";
 import { UserFacingError } from "../util/userError.js";
-import { formatSecondsAsTimestamp } from "../summarize/timestamps.js";
 import { getTransformers } from "../engines/transformersLib.js";
 import { ortWasmUrl, ortWasmBinary } from "../engines/onnxWasm.js";
+import { formatSpeakerTranscript } from "./speakerIdentity.js";
 import {
   MAX_MEDIA_AUDIO_SAMPLES,
   MAX_MEDIA_DURATION_SECONDS,
@@ -533,33 +533,10 @@ export async function diarizeTranscriptSegments(
 }
 
 export function formatDiarizedTranscript(segments) {
-  if (!Array.isArray(segments) || !segments.length) return "";
-  let lastMarked = -Infinity;
-  let lastSpeaker = null;
-  const lines = [];
-  let totalChars = 0;
-
-  for (const segment of segments) {
-    const text = String(segment.text || "").trim();
-    if (!text) continue;
-    const start = Math.max(0, Number(segment.start) || 0);
-    const speaker = segment.speaker || "Speaker unknown";
-    const needsTimestamp = start - lastMarked >= TRANSCRIPT_INTERVAL_SECONDS;
-    const speakerChanged = speaker !== lastSpeaker;
-    const prefix =
-      needsTimestamp || speakerChanged
-        ? `[${formatSecondsAsTimestamp(start)}] ${speaker}: `
-        : "";
-    if (prefix) {
-      lastMarked = start;
-      lastSpeaker = speaker;
-    }
-    const line = `${prefix}${text}`;
-    if (totalChars + line.length + 1 > MAX_MEDIA_TRANSCRIPT_CHARS) break;
-    lines.push(line);
-    totalChars += line.length + 1;
-  }
-  return lines.join("\n").trim();
+  return formatSpeakerTranscript(segments, {
+    intervalSeconds: TRANSCRIPT_INTERVAL_SECONDS,
+    maxChars: MAX_MEDIA_TRANSCRIPT_CHARS,
+  });
 }
 
 export function parseContentRange(header) {
