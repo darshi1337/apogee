@@ -2781,6 +2781,10 @@ async function summarizeActivePage() {
         language: currentSummaryLanguage,
         translationEngine: currentTranslationEngine,
       };
+      const domSnapshot =
+        pageType !== "selection" && typeof pageData.domSnapshot === "string"
+          ? pageData.domSnapshot
+          : "";
       const summarizeArgs = {
         title: pageData.title,
         url: pageData.url,
@@ -2790,6 +2794,7 @@ async function summarizeActivePage() {
         language: settings.summaryLanguage,
         translationEngine: settings.translationEngine,
         focusKeyword,
+        domSnapshot,
         finalize,
         onStats: statsHandlerFor(tokensPerSecBadgeSummary),
       };

@@ -3,7 +3,7 @@ function getCleanText(element) {
     .replace(/\s+/g, " ")
     .trim();
 }
-function extractDomSnapshot() {
+function extractStructuredDomSnapshot() {
   const headings = [...document.querySelectorAll("h1, h2, h3")];
   const paragraphs = [...document.querySelectorAll("p")];
   const links = [...document.querySelectorAll("a")];
@@ -38,7 +38,7 @@ function extractDomSnapshot() {
 }
 
 function extractGeneric() {
-  const domSnapshot = extractDomSnapshot();
+  const domSnapshot = extractStructuredDomSnapshot();
   const article = new Readability(document.cloneNode(true)).parse();
 
   const pageContent =
