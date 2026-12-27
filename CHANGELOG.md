@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Add EPUB, PPTX, and XLSX extraction support (#921) ([ac78741](https://github.com/darshi1337/apogee/commit/ac7874177cd2a5ed8a16bead6c2eb4932e280a59))
 - Add consent-gated cloud transcription fallback (#922) ([091e157](https://github.com/darshi1337/apogee/commit/091e157305b8b88183be249585c6a46239b875ca))
 - Add filters to past summaries (#927) ([6916883](https://github.com/darshi1337/apogee/commit/6916883b8b2546eed19d175dfd00da2383773a4a))
+- Add OS-synced theme preference (#928) ([ab3f1b5](https://github.com/darshi1337/apogee/commit/ab3f1b5d7c9a24e71b9a5984818bd8725347ba2b))
 
 ### Fixed
 
