@@ -20,7 +20,7 @@ Apogee uses four cooperating execution contexts. They talk to each other with st
 
 - **Inference Host**: The place where AI models run. On Chromium browsers, this is a dedicated offscreen document with WebGPU and WebAssembly support. On Firefox, models run inside the background page.
 
-- **Content Extractors**: The extension injects focused scripts into active tabs. They clean page content, parse transcripts, handle structured data, or read PDF documents. Popup-side extractors also parse dropped PDF and DOCX files without a tab.
+- **Content Extractors**: The extension injects focused scripts into active tabs. They clean page content, parse transcripts, handle structured data, or read PDF documents. Popup-side extractors also parse dropped PDF and document files without a tab.
 
 ## How It Works
 
@@ -42,7 +42,7 @@ Ask goes further than the summary itself. It never cuts long pages down to the f
 
 So questions about details buried deep in a long article, PDF, or video transcript still work. They work beyond what fits in the opening slice.
 
-Pasted text and local files use the same summarization path as a page, but they need no tab URL. Bundled `pdf.js` pulls out PDF text. The popup pulls DOCX text offline from the document ZIP/XML structure. Local inputs get a content-derived cache identity instead of a made-up web origin.
+Pasted text and local files use the same summarization path as a page, but they need no tab URL. Bundled `pdf.js` pulls out PDF text. The popup pulls DOCX and ODT text offline from the document ZIP/XML structure, and reads RTF, LaTeX, MDX, CSV, and TSV with its own parsers. Local inputs get a content-derived cache identity instead of a made-up web origin.
 
 Highlight-in-page checks the summary against the source. Click any bullet (or line, in Sentences/Paragraphs mode). Apogee finds the passage of the original page it most likely came from. It uses the same on-device retrieval Ask uses.
 
@@ -207,7 +207,7 @@ When you click a summary bullet in Chromium browsers, Apogee highlights the exac
 
 - **PDF Payload Bounds**: The pipeline checks binary PDF payloads handled as base64 in `extract-pdf` for correct string typing. It caps them at 50 MB to stop memory exhaustion attacks.
 
-- **Local File Parsing**: Extension code parses PDF and DOCX files picked or dropped into the popup. It checks DOCX ZIP entries for valid structure. It rejects encrypted archives.
+- **Local File Parsing**: Extension code parses PDF and document files picked or dropped into the popup. It checks DOCX and ODT ZIP entries for valid structure. It rejects encrypted archives.
 
   Original document bytes stay local. Extracted text can reach a remote provider after generation consent and an explicit user action. Picked files cap at 50 MB. Pasted, selected, and plain-text input caps at 100,000 characters, with a truncation note.
 

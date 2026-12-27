@@ -217,7 +217,7 @@ test("extension UI wires uploaded media and direct media tabs into the transcrip
   );
   assert.match(
     appSource,
-    /if \(MEDIA_MIME_TYPES\[extension\]\)\s*\{\s*const mediaResult = await transcribeMediaInput\(\{ file \}\);/,
+    /if \(MEDIA_MIME_TYPES\[extension\]\)\s*\{[\s\S]*?mediaResult = await transcribeMediaInput\(\{\s*file,\s*signal: controller\.signal,\s*\}\);/,
   );
   assert.match(
     appSource,

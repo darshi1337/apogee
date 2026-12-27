@@ -139,7 +139,7 @@ async function reduceTree({
 }
 
 export async function* mapReduceStream(
-  { text, model, host, signal, language },
+  { text, model, host, signal, language, maxChunkChars },
   {
     chunkTextFn,
     chatStreamFn,
@@ -151,7 +151,11 @@ export async function* mapReduceStream(
   { buildSingle, buildMap, buildReduce },
 ) {
   const cleaned = cleanText(text);
-  let chunks = chunkTextFn(cleaned, getMaxChunkChars(model));
+  const chunkChars =
+    Number.isFinite(maxChunkChars) && maxChunkChars > 0
+      ? maxChunkChars
+      : getMaxChunkChars(model);
+  let chunks = chunkTextFn(cleaned, chunkChars);
 
   const maxChunks = getMaxChunks(model);
   if (chunks.length > maxChunks) {
