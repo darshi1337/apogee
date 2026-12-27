@@ -3979,14 +3979,14 @@ async function transcribeMediaInput({ file = null, url = "", signal } = {}) {
   return result;
 }
 
-async function extractUploadedFile(file) {
+async function extractUploadedFile(file, { onNotice } = {}) {
   // Kind and size both gate before any read, so an unsupported or oversized
   // file never enters memory (#472, #184). The PDF branch below parses
   // straight from bytes (#267): the old arrayBuffer -> binary string ->
   // base64 -> decode round-trip held ~3x the file concurrently.
   const extension = uploadExtension(file.name);
   if (MEDIA_MIME_TYPES[extension]) {
-    if (activeTranscriptionController) return;
+    if (activeTranscriptionController) return null;
 
     const controller = new AbortController();
     activeTranscriptionController = controller;
@@ -4028,8 +4028,11 @@ async function extractUploadedFile(file) {
       .filter(Boolean)
       .join(" ");
 
-    await summarizeCustomContent(file.name, mediaResult.transcript, "", notice);
-    return;
+    if (!mediaResult.transcript || !mediaResult.transcript.trim()) {
+      throw new UserFacingError(t("fileHasNoText"));
+    }
+    if (notice) onNotice?.(notice);
+    return mediaResult.transcript;
   }
   assertUploadOk(file);
   const checkedExtension = extension;
@@ -4090,6 +4093,23 @@ async function extractUploadedFile(file) {
       // Intentional release: drop the buffer so it can GC before summarize.
       // eslint-disable-next-line no-useless-assignment
       arrayBuffer = null;
+    }
+  } else if (
+    [".rtf", ".odt", ".mdx", ".tex", ".csv", ".tsv"].includes(extension)
+  ) {
+    const { extractDocumentText } =
+      await import("../lib/extract/documentExtract.js");
+
+    const result = await extractDocumentText(file, extension, {
+      maxChars: MAX_EXTRACTED_TEXT_CHARS,
+    });
+
+    text = result.text;
+
+    if (result.truncated) {
+      truncationNotice = t("fileTextTruncated", [
+        String(MAX_EXTRACTED_TEXT_CHARS),
+      ]);
     }
   } else if ([".png", ".jpg", ".jpeg", ".webp"].includes(extension)) {
     const { extractUploadedImageText } =
@@ -4186,11 +4206,22 @@ async function extractUploadedFile(file) {
   return text.trim();
 }
 async function summarizeFile(file) {
-  const text = await extractUploadedFile(file);
-  await summarizeCustomContent(file.name, text);
+  let notice = "";
+  const text = await extractUploadedFile(file, {
+    onNotice: (value) => {
+      notice = value;
+    },
+  });
+  if (text === null) return;
+  if (notice) {
+    await summarizeCustomContent(file.name, text, "", notice);
+  } else {
+    await summarizeCustomContent(file.name, text);
+  }
 }
 async function extractAndCopyFile(file) {
   const content = await extractUploadedFile(file);
+  if (content === null) return;
 
   showOnlyView("summaryView");
   showSummarizingContext();
@@ -4249,6 +4280,12 @@ async function handleFile(file) {
   setFileUploadError();
 
   try {
+    // Transcription reports progress inside the summary view.
+    if (MEDIA_MIME_TYPES[uploadExtension(file.name)]) {
+      showOnlyView("summaryView");
+      showSummarizingContext();
+    }
+
     if (copyFileMode) {
       await extractAndCopyFile(file);
     } else {
@@ -4266,7 +4303,8 @@ async function handleFile(file) {
     // library string never reaches the page, it gets a plain fallback.
     setFileUploadError(toUserMessage(err, t("fileReadFailed")));
   } finally {
-    copyFileMode = false;
+    // copyFileMode is left alone: each button and drop sets it, and another
+    // picker may be open by now.
     if (fileUploadInput) fileUploadInput.value = "";
   }
 }

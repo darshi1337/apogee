@@ -80,7 +80,7 @@ PDF text extraction runs fully client-side with `pdf.js`, bundled directly into 
 
 ## Client-Side DOCX and Text Input
 
-The popup parses DOCX files picked or dropped into it locally from their ZIP/XML structure. No document-conversion service or heavy parser dep takes part. Apogee also reads text, Markdown, JSON, and HTML files locally, plus pasted text. Picked files cap at 50 MB.
+The popup parses DOCX files picked or dropped into it locally from their ZIP/XML structure. No document-conversion service or heavy parser dep takes part. Apogee also reads text, Markdown, MDX, LaTeX, JSON, HTML, CSV, TSV, RTF, and ODT files locally, plus pasted text. Picked files cap at 50 MB.
 
 Pasted, selected, or plain-text input caps at 100,000 characters. A note tells you when truncation happens. These inputs reach the selected local engine or, after separate remote generation consent and an explicit user action, the selected remote provider. Original file bytes stay local; extracted text can be transmitted.
 

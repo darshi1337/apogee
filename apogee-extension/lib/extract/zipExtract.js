@@ -10,8 +10,23 @@ const EOCD_SIGNATURE = 0x06054b50;
 const CENTRAL_SIGNATURE = 0x02014b50;
 const LOCAL_SIGNATURE = 0x04034b50;
 
-function corruptArchive() {
-  throw new UserFacingError("This archive is corrupt or unsupported.");
+function corruptArchive(label) {
+  if (label === "document") {
+    throw new UserFacingError("This archive is corrupt or unsupported.");
+  }
+  throw new UserFacingError(`This ${label} file is corrupt.`);
+}
+
+function invalidArchive(label) {
+  if (label === "document") corruptArchive(label);
+  throw new UserFacingError(`This file is not a valid ${label} archive.`);
+}
+
+function tooLargeArchive(label) {
+  const subject = label === "document" ? "document" : `${label} file`;
+  throw new UserFacingError(
+    `This ${subject} expands to an unreasonable size and cannot be processed safely.`,
+  );
 }
 
 function hasRange(bytes, offset, length) {
@@ -29,7 +44,7 @@ function readString(bytes) {
   return new TextDecoder().decode(bytes);
 }
 
-function findEndRecord(bytes, view) {
+function findEndRecord(bytes, view, label) {
   const windowSize = 22 + 65535;
   const start = Math.max(0, bytes.length - windowSize);
 
@@ -43,11 +58,11 @@ function findEndRecord(bytes, view) {
     return offset;
   }
 
-  corruptArchive();
+  invalidArchive(label);
 }
 
-function centralDirectoryEntries(bytes, view) {
-  const endOffset = findEndRecord(bytes, view);
+function centralDirectoryEntries(bytes, view, label) {
+  const endOffset = findEndRecord(bytes, view, label);
 
   const diskNumber = view.getUint16(endOffset + 4, true);
   const centralDisk = view.getUint16(endOffset + 6, true);
@@ -68,7 +83,7 @@ function centralDirectoryEntries(bytes, view) {
     !hasRange(bytes, centralOffset, centralSize) ||
     centralOffset + centralSize > endOffset
   ) {
-    corruptArchive();
+    corruptArchive(label);
   }
 
   const entries = [];
@@ -76,9 +91,9 @@ function centralDirectoryEntries(bytes, view) {
   const directoryEnd = centralOffset + centralSize;
 
   for (let index = 0; index < totalEntries; index++) {
-    if (!hasRange(bytes, cursor, 46)) corruptArchive();
+    if (!hasRange(bytes, cursor, 46)) corruptArchive(label);
     if (view.getUint32(cursor, true) !== CENTRAL_SIGNATURE) {
-      corruptArchive();
+      corruptArchive(label);
     }
 
     const flags = view.getUint16(cursor + 8, true);
@@ -101,7 +116,7 @@ function centralDirectoryEntries(bytes, view) {
       uncompressedSize === 0xffffffff ||
       localOffset === 0xffffffff
     ) {
-      corruptArchive();
+      corruptArchive(label);
     }
 
     const name = readString(
@@ -120,15 +135,15 @@ function centralDirectoryEntries(bytes, view) {
     cursor += recordLength;
   }
 
-  if (cursor !== directoryEnd) corruptArchive();
+  if (cursor !== directoryEnd) corruptArchive(label);
 
   return entries;
 }
 
-async function inflate(bytes, entry) {
+async function inflate(bytes, entry, label, budget) {
   if (typeof DecompressionStream !== "function") {
     throw new UserFacingError(
-      "This browser cannot decompress this document. Try exporting it as PDF or plain text.",
+      `This browser cannot decompress ${label === "document" ? "this document" : `${label} files`}. Try exporting it as PDF or plain text.`,
     );
   }
 
@@ -156,11 +171,10 @@ async function inflate(bytes, entry) {
       if (done) break;
 
       total += value.byteLength;
-      if (total > maxBytes) {
+      budget.left -= value.byteLength;
+      if (total > maxBytes || budget.left < 0) {
         await cancelReader(reader);
-        throw new UserFacingError(
-          "This document expands to an unreasonable size and cannot be processed safely.",
-        );
+        tooLargeArchive(label);
       }
 
       chunks.push(value);
@@ -178,7 +192,7 @@ async function inflate(bytes, entry) {
   }
 
   if (total !== entry.uncompressedSize) {
-    corruptArchive();
+    corruptArchive(label);
   }
 
   const output = new Uint8Array(total);
@@ -192,21 +206,22 @@ async function inflate(bytes, entry) {
   return output;
 }
 
-async function readEntry(bytes, view, entry) {
+async function readEntry(bytes, view, entry, label, budget) {
+  const subject = label === "document" ? "document" : `${label} file`;
   if (entry.flags & 1) {
-    throw new UserFacingError("This document is password-protected.");
+    throw new UserFacingError(`This ${subject} is password-protected.`);
   }
 
   // Reject patched data and unsupported encryption flags.
   if (entry.flags & 0x2041) {
-    corruptArchive();
+    corruptArchive(label);
   }
 
   const offset = entry.localOffset;
 
-  if (!hasRange(bytes, offset, 30)) corruptArchive();
+  if (!hasRange(bytes, offset, 30)) corruptArchive(label);
   if (view.getUint32(offset, true) !== LOCAL_SIGNATURE) {
-    corruptArchive();
+    corruptArchive(label);
   }
 
   const localFlags = view.getUint16(offset + 6, true);
@@ -215,17 +230,17 @@ async function readEntry(bytes, view, entry) {
   const extraLength = view.getUint16(offset + 28, true);
 
   if (localFlags !== entry.flags || localMethod !== entry.method) {
-    corruptArchive();
+    corruptArchive(label);
   }
 
   const start = offset + 30 + nameLength + extraLength;
   if (!hasRange(bytes, offset + 30, nameLength + extraLength)) {
-    corruptArchive();
+    corruptArchive(label);
   }
 
   const end = start + entry.compressedSize;
   if (!hasRange(bytes, start, entry.compressedSize)) {
-    corruptArchive();
+    corruptArchive(label);
   }
 
   const compressed = bytes.subarray(start, end);
@@ -235,36 +250,38 @@ async function readEntry(bytes, view, entry) {
       entry.compressedSize !== entry.uncompressedSize ||
       entry.uncompressedSize > MAX_DOCX_XML_BYTES
     ) {
-      corruptArchive();
+      corruptArchive(label);
     }
+    budget.left -= compressed.length;
+    if (budget.left < 0) tooLargeArchive(label);
 
     return compressed;
   }
 
   if (entry.method === 8) {
-    return inflate(compressed, entry);
+    return inflate(compressed, entry, label, budget);
   }
 
   throw new UserFacingError(
-    "This document uses an unsupported compression method.",
+    `This ${subject} uses an unsupported compression method.`,
   );
 }
 
-export function createZipReader(arrayBuffer) {
+export function createZipReader(arrayBuffer, { label = "document" } = {}) {
   const bytes = new Uint8Array(arrayBuffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-  const entries = centralDirectoryEntries(bytes, view);
+  const entries = centralDirectoryEntries(bytes, view, label);
 
   return {
     listEntries() {
       return entries.map(({ name }) => name);
     },
 
-    async read(name) {
+    async read(name, budget = { left: Infinity }) {
       const entry = entries.find((item) => item.name === name);
       if (!entry) return null;
-      return readEntry(bytes, view, entry);
+      return readEntry(bytes, view, entry, label, budget);
     },
   };
 }

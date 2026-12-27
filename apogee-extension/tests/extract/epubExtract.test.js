@@ -48,10 +48,10 @@ function createZip(files) {
   end.writeUInt32LE(centralBytes.length, 12);
   end.writeUInt32LE(offset, 16);
 
-  return Buffer.concat([...local, centralBytes, end]).buffer.slice(
-    Buffer.concat([...local, centralBytes, end]).byteOffset,
-    Buffer.concat([...local, centralBytes, end]).byteOffset +
-      Buffer.concat([...local, centralBytes, end]).byteLength,
+  const archive = Buffer.concat([...local, centralBytes, end]);
+  return archive.buffer.slice(
+    archive.byteOffset,
+    archive.byteOffset + archive.byteLength,
   );
 }
 
