@@ -106,12 +106,12 @@ test("app.html has no footer wordmark overlay", () => {
 
 test("app.html includes a bulk export button for past summaries (#244)", () => {
   const { document } = parseHTML(popupHtmlRaw);
-  const btn = document.getElementById("exportAllJsonBtn");
-  assert.ok(btn, "Bulk export button #exportAllJsonBtn must exist");
-  assert.strictEqual(btn.textContent.trim(), "Export all (.json)");
+  const btn = document.getElementById("exportSavedBtn");
+  assert.ok(btn, "Bulk export button #exportSavedBtn must exist");
+  assert.strictEqual(btn.textContent.trim(), "Export");
   assert.strictEqual(
     btn.getAttribute("data-i18n-aria-label"),
-    "exportAllJsonAria",
+    "exportSavedAria",
     "Bulk export button must carry an i18n aria-label key",
   );
   assert.ok(

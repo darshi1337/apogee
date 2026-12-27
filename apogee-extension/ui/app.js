@@ -21,7 +21,13 @@ import {
   resolveCandidateChain,
 } from "../lib/engines/engineRules.js";
 import { estimateTokens } from "../lib/engines/modelLimits.js";
+import {
+  MAX_HISTORY_TURNS,
+  buildFollowupContext,
+  resolveAskPageData,
+} from "../lib/summarize/askContext.js";
 import { runStreamingJob, createJobStartGate } from "./jobs.js";
+import { createThemeController } from "./theme.js";
 import { renderSummaryStream } from "./summaryStream.js";
 import { formatEffectiveConfigJSON } from "./effectiveConfig.js";
 import {
@@ -67,10 +73,12 @@ import {
 } from "../lib/util/ollamaHost.js";
 import {
   formatSummaryAsJSON,
+  exportSource,
   formatSummaryAsMarkdown,
-  formatSummariesBulkAsJSON,
-  safeExportFilename,
 } from "../lib/util/exportFormat.js";
+import { transcriptRows } from "../lib/util/transcript.js";
+import { createExportDialog } from "./exportDialog.js";
+import { openPrintTab } from "./printHandoff.js";
 import {
   formatDiagnosticSettings,
   formatDiagnosticsMarkdown,
@@ -158,6 +166,7 @@ import {
   PDF_TOO_LARGE_ERROR_MSG,
 } from "../lib/util/messages.js";
 import { initRemoteSettings } from "./remoteSettings.js";
+import { initTranscriptionSettings } from "./transcriptionSettings.js";
 import { createLlamaModelPicker } from "./llamaModelPicker.js";
 import { t, applyI18nToDom } from "../lib/util/i18n.js";
 import { safeDisconnect } from "../lib/util/streamBroadcast.js";
@@ -254,11 +263,13 @@ if (isSidePanelSurface) {
 if (typeof chrome.tabs?.onUpdated === "function") {
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     if (tabId !== activeTabId || !changeInfo.url) return;
+    activeTranscriptionController?.abort();
     activeTabUrl = changeInfo.url;
     clearKeywordOnPageChange(tabId, changeInfo.url);
     if (isSidePanelSurface && isRouteChange(activePageUrl, changeInfo.url)) {
       activePageUrl = changeInfo.url;
       currentPageData = null;
+      clearAskHistory();
       refreshSidePanelForActiveTab();
     }
   });
@@ -317,7 +328,7 @@ const timeSavedBadge = document.getElementById("timeSavedBadge");
 const tokensPerSecBadgeSummary = document.getElementById(
   "tokensPerSecBadgeSummary",
 );
-const exportJsonBtn = document.getElementById("exportJsonBtn");
+const exportBtn = document.getElementById("exportBtn");
 const copyMarkdownBtn = document.getElementById("copyMarkdownBtn");
 const copyAnswerBtn = document.getElementById("copyAnswerBtn");
 const cancelAskBtn = document.getElementById("cancelAskBtn");
@@ -325,7 +336,12 @@ const tokensPerSecBadgeAsk = document.getElementById("tokensPerSecBadgeAsk");
 const pastSummariesSection = document.getElementById("pastSummariesSection");
 const pastSummariesList = document.getElementById("pastSummariesList");
 const pastSummariesFilter = document.getElementById("pastSummariesFilter");
-const exportAllJsonBtn = document.getElementById("exportAllJsonBtn");
+const pastSummariesFrom = document.getElementById("pastSummariesFrom");
+const pastSummariesTo = document.getElementById("pastSummariesTo");
+const pastSummariesType = document.getElementById("pastSummariesType");
+const pastSummariesSort = document.getElementById("pastSummariesSort");
+const pastSummariesReset = document.getElementById("pastSummariesReset");
+const exportSavedBtn = document.getElementById("exportSavedBtn");
 const settingsBtn = document.getElementById("settingsBtn");
 const settingsBtn2 = document.getElementById("settingsBtn2");
 const openSidePanelBtns = document.querySelectorAll(".open-side-panel-btn");
@@ -356,6 +372,12 @@ const translationEngineRadios = document.querySelectorAll(
 const providerRadios = document.querySelectorAll('input[name="provider"]');
 const themeRadios = document.querySelectorAll('input[name="theme"]');
 const themeToggleBtns = document.querySelectorAll(".side-panel-theme-btn");
+const themeController = createThemeController(
+  document.documentElement,
+  window.matchMedia("(prefers-color-scheme: dark)"),
+  window.requestAnimationFrame.bind(window),
+);
+let hasAppliedTheme = false;
 const backendUrlInput = document.getElementById("backendUrlInput");
 const promptsCloseBtn = document.querySelector(".prompts-toggle");
 const togglePromptsBtn = document.getElementById("togglePromptsBtn");
@@ -475,8 +497,22 @@ if (versionText) {
 
 let currentPageData = null;
 let currentSummaryText = "";
+// Page data behind the last finished run, tagged with its text: once other text
+// is on screen, export no longer trusts the data.
+let currentSummarySource = { text: "", pageData: null };
 let currentSummaryLanguage = null;
 let currentTranslationEngine = null;
+let askHistory = [];
+let askHistoryContextKey = "";
+
+function clearAskHistory() {
+  askHistory = [];
+  askHistoryContextKey = "";
+}
+
+function getAskContextKey(pageData, summaryText) {
+  return `${pageData?.url || ""}\0${pageData?.title || ""}\0${summaryText || ""}`;
+}
 
 // Review prompt is shown only when a successfully saved summary is available.
 async function refreshReviewAsk() {
@@ -860,25 +896,9 @@ function buildLocalModelUI(selectedId, models = LOCAL_MODELS) {
 }
 
 function applyTheme(themeName) {
-  document.documentElement.classList.remove("theme-light", "theme-dark");
-  let activeTheme = themeName;
-  if (themeName === "system") {
-    const prefersDark = window.matchMedia(
-      "(prefers-color-scheme: dark)",
-    ).matches;
-    activeTheme = prefersDark ? "dark" : "light";
-  }
-  document.documentElement.classList.add(`theme-${activeTheme}`);
+  themeController.setPreference(themeName);
+  hasAppliedTheme = true;
 }
-
-window
-  .matchMedia("(prefers-color-scheme: dark)")
-  .addEventListener("change", async () => {
-    const settings = await getSettings();
-    if (settings.theme === "system") {
-      applyTheme("system");
-    }
-  });
 
 async function applySettingsToUI(settings) {
   const themeRadio = document.querySelector(
@@ -1622,19 +1642,35 @@ async function fetchPastSummaryTexts(entries) {
 
 function renderPastSummaryCards(entries, stored) {
   pastSummariesList.innerHTML = "";
+
+  let renderedCount = 0;
+
   for (const entry of entries) {
     const text = stored[entry.s];
     if (!text) continue;
+
     pastSummariesList.appendChild(buildPastSummaryCard(entry, text));
+    renderedCount++;
   }
+
+  if (renderedCount === 0) {
+    const emptyMessage = document.createElement("p");
+    emptyMessage.className = "past-summaries-empty";
+    emptyMessage.textContent = t("noMatchingSummaries");
+    pastSummariesList.appendChild(emptyMessage);
+  }
+
+  return renderedCount;
 }
 
-function showPastSummariesEmpty() {
-  pastSummariesList.querySelector(".past-summaries-empty")?.remove();
-  const msg = document.createElement("div");
-  msg.className = "past-summaries-empty";
-  msg.textContent = t("noMatchingSummaries");
-  pastSummariesList.appendChild(msg);
+function hasActivePastSummaryFilters() {
+  return Boolean(
+    pastSummariesFilter?.value.trim() ||
+    pastSummariesFrom?.value ||
+    pastSummariesTo?.value ||
+    (pastSummariesType && pastSummariesType.value !== "all") ||
+    (pastSummariesSort && pastSummariesSort.value !== "newest"),
+  );
 }
 
 const pastSummariesController = createPastSummariesController({
@@ -1643,24 +1679,42 @@ const pastSummariesController = createPastSummariesController({
   search: searchPastSummaries,
   clearSearchCache: clearPastSummariesSearchCache,
   recentCount: PAST_SUMMARIES_SHOWN,
+  getFilters: () => ({
+    from: pastSummariesFrom?.value || "",
+    to: pastSummariesTo?.value || "",
+    type: pastSummariesType?.value || "all",
+    sort: pastSummariesSort?.value || "newest",
+  }),
   renderRecent(entries, stored) {
-    renderPastSummaryCards(entries, stored);
-    const hasCards = pastSummariesList.children.length > 0;
-    pastSummariesSection.classList.toggle("hidden", !hasCards);
+    const renderedCount = renderPastSummaryCards(entries, stored);
+    const showSection = renderedCount > 0 || hasActivePastSummaryFilters();
+
+    pastSummariesSection.classList.toggle("hidden", !showSection);
+
     if (pastSummariesFilter) {
-      pastSummariesFilter.value = "";
-      pastSummariesFilter.classList.toggle("hidden", !hasCards);
+      pastSummariesFilter.classList.toggle("hidden", !showSection);
+    }
+
+    for (const filter of [
+      pastSummariesFrom,
+      pastSummariesTo,
+      pastSummariesType,
+      pastSummariesSort,
+    ]) {
+      filter?.classList.toggle("hidden", !showSection);
     }
   },
   renderResults(entries, stored) {
     renderPastSummaryCards(entries, stored);
-    if (pastSummariesList.children.length === 0) showPastSummariesEmpty();
+    pastSummariesSection.classList.remove("hidden");
+    pastSummariesFilter?.classList.remove("hidden");
   },
   onError: (err) => console.error("Past summaries filter error:", err),
 });
 
 async function loadPastSummaries() {
   if (pastSummariesFilter) pastSummariesFilter.value = "";
+  updateRelevanceOption();
   await pastSummariesController.loadRecent();
 }
 
@@ -1676,11 +1730,55 @@ chrome.storage.onChanged.addListener((changes, area) => {
   loadPastSummaries().catch((err) => console.error(err));
 });
 
+function updateRelevanceOption() {
+  const relevanceOption = pastSummariesSort?.querySelector(
+    'option[value="relevance"]',
+  );
+
+  if (!relevanceOption) return;
+
+  const hasSearchQuery = Boolean(pastSummariesFilter?.value.trim());
+
+  relevanceOption.disabled = !hasSearchQuery;
+
+  if (!hasSearchQuery && pastSummariesSort.value === "relevance") {
+    pastSummariesSort.value = "newest";
+  }
+}
+
 if (pastSummariesFilter) {
   pastSummariesFilter.addEventListener("input", () => {
+    updateRelevanceOption();
     pastSummariesController.input(pastSummariesFilter.value);
   });
 }
+
+updateRelevanceOption();
+for (const filter of [
+  pastSummariesFrom,
+  pastSummariesTo,
+  pastSummariesType,
+  pastSummariesSort,
+]) {
+  filter?.addEventListener("change", () => {
+    pastSummariesController
+      .searchNow(pastSummariesFilter?.value || "")
+      .catch((err) => console.error("Past summaries filter error:", err));
+  });
+}
+pastSummariesReset?.addEventListener("click", () => {
+  if (pastSummariesFilter) pastSummariesFilter.value = "";
+  if (pastSummariesFrom) pastSummariesFrom.value = "";
+  if (pastSummariesTo) pastSummariesTo.value = "";
+  if (pastSummariesType) pastSummariesType.value = "all";
+  if (pastSummariesSort) pastSummariesSort.value = "newest";
+
+  updateRelevanceOption();
+
+  pastSummariesController
+    .loadRecent()
+    .catch((err) => console.error("Past summaries reset error:", err));
+});
 
 function showSummarizingContext() {
   const heading = document.querySelector(
@@ -1938,7 +2036,7 @@ function statsHandlerFor(badge) {
 function setSummaryCopyButtonsVisible(hasText) {
   copyMarkdownBtn?.classList.toggle("hidden", !hasText);
   resummarizeBtn?.classList.toggle("hidden", !hasText);
-  exportJsonBtn?.classList.toggle("hidden", !hasText);
+  exportBtn?.classList.toggle("hidden", !hasText);
 }
 
 async function copyToClipboard(text, btn) {
@@ -1959,7 +2057,7 @@ async function copyToClipboard(text, btn) {
   return true;
 }
 
-// Shared download step for the single and bulk JSON exports.
+// Shared download step for the file exports.
 function downloadTextFile({ filename, text, mimeType = "application/json" }) {
   const blob = new Blob([text], { type: mimeType });
   const objectUrl = URL.createObjectURL(blob);
@@ -1972,70 +2070,101 @@ function downloadTextFile({ filename, text, mimeType = "application/json" }) {
   URL.revokeObjectURL(objectUrl);
 }
 
-// Bulk export (#244): one JSON file holding every past summary in
-// cacheOrder, oldest first. Entries without stored text are skipped, and
-// the source URL stays empty — cache keys hold a one-way hash of it.
-exportAllJsonBtn?.addEventListener("click", async () => {
-  try {
-    const cacheOrder = await sweepExpiredSummaries();
-    const stored = await chrome.storage.local.get(
-      cacheOrder.flatMap((entry) => [entry?.s, entry?.p].filter(Boolean)),
-    );
+function currentExportPageData() {
+  return currentSummarySource.text === currentSummaryText
+    ? currentSummarySource.pageData
+    : null;
+}
 
-    const items = [];
-    for (const entry of cacheOrder) {
-      const text = entry?.s ? stored[entry.s] : "";
-      if (!text) continue;
-      items.push(pastSummaryToExportItem(entry, text, stored));
-    }
-    if (items.length === 0) return;
+// A reopened upload or paste has no page data left and must not borrow the tab's.
+function customRunData(text) {
+  const live = currentSummarySource.pageData;
+  return live?.custom && currentSummarySource.text === text
+    ? live
+    : { custom: { title: "", url: "" } };
+}
 
-    downloadTextFile({
-      filename: "apogee-summaries.json",
-      text: formatSummariesBulkAsJSON(items),
-    });
-  } catch (err) {
-    console.error("Export all summaries error:", err);
-  }
+// Job ids are unique per run, so a later run retires the flag by itself.
+function isCustomRunState(state) {
+  return Boolean(state.customJobId) && state.customJobId === state.jobId;
+}
+
+const exportDialog = createExportDialog({
+  dialog: document.getElementById("exportDialog"),
+  t,
+  announce,
+  deliver: ({ format, filename, text, mimeType }) =>
+    format === "pdf"
+      ? openPrintTab(chrome, text)
+      : downloadTextFile({ filename, text, mimeType }),
 });
 
-exportJsonBtn?.addEventListener("click", async () => {
+// Every past summary in cacheOrder, oldest first (#244). Entries without stored
+// text are skipped, and the source URL stays empty — cache keys hold a one-way
+// hash of it.
+async function loadSavedExport() {
+  const cacheOrder = await sweepExpiredSummaries();
+  const stored = await chrome.storage.local.get(
+    cacheOrder.flatMap((entry) => [entry?.s, entry?.p].filter(Boolean)),
+  );
+
+  const items = [];
+  for (const entry of cacheOrder) {
+    const text = entry?.s ? stored[entry.s] : "";
+    if (!text) continue;
+    items.push({
+      ...pastSummaryToExportItem(entry, text, stored),
+      date: entry.at ? new Date(entry.at).toISOString() : "",
+      stored: true,
+      label: entry.t || firstLineOf(text),
+    });
+  }
+  return { items };
+}
+
+async function loadCurrentExport() {
+  // Read before the first await, so a tab switch cannot mix two summaries.
+  const summary = currentSummaryText;
+  const pageData = currentExportPageData();
+  const plain =
+    currentSummarySource.text === summary && currentSummarySource.plain;
+  const promptsKey = currentPromptsCacheKey;
+  const language = currentSummaryLanguage;
+
   const [tab] = await chrome.tabs.query({
     active: true,
     currentWindow: true,
   });
-
   const settings = await getSettings();
+  const { title, url } = exportSource(pageData, tab);
+  const prompts = promptsKey ? await chrome.storage.local.get(promptsKey) : {};
 
-  const title = currentPageData?.title || tab?.title || "";
-  const url = currentPageData?.url || tab?.url || "";
-
-  const prompts = currentPromptsCacheKey
-    ? await chrome.storage.local.get(currentPromptsCacheKey)
-    : {};
-
-  const suggestedQuestions = Array.isArray(prompts[currentPromptsCacheKey])
-    ? prompts[currentPromptsCacheKey]
-    : [];
-
-  const json = formatSummaryAsJSON({
+  const item = {
     title,
     url,
     model: getModelForSettings(settings),
     format: settings.responseFormat,
-    language: currentSummaryLanguage || settings.summaryLanguage,
-    summary: currentSummaryText,
-    suggestedQuestions,
-  });
+    language: language || settings.summaryLanguage,
+    summary,
+    suggestedQuestions: Array.isArray(prompts[promptsKey])
+      ? prompts[promptsKey]
+      : [],
+    date: new Date().toISOString(),
+    plain,
+  };
+  return { items: [item], rows: transcriptRows(pageData) };
+}
 
-  downloadTextFile({
-    filename: `${safeExportFilename(title)}.json`,
-    text: json,
-  });
-});
+exportSavedBtn?.addEventListener("click", () =>
+  exportDialog.open({ batch: true, load: loadSavedExport }),
+);
+
+exportBtn?.addEventListener("click", () =>
+  exportDialog.open({ load: loadCurrentExport }),
+);
 
 copyMarkdownBtn?.addEventListener("click", async () => {
-  if (currentPageData?.isExtractedFile) {
+  if (currentExportPageData()?.isExtractedFile) {
     await copyToClipboard(currentSummaryText, copyMarkdownBtn);
     return;
   }
@@ -2043,8 +2172,7 @@ copyMarkdownBtn?.addEventListener("click", async () => {
     active: true,
     currentWindow: true,
   });
-  const title = currentPageData?.title || tab?.title || "";
-  const url = currentPageData?.url || tab?.url || "";
+  const { title, url } = exportSource(currentExportPageData(), tab);
   const markdown = formatSummaryAsMarkdown({
     title,
     url,
@@ -2061,6 +2189,12 @@ resummarizeBtn?.addEventListener("click", () => summarizeActivePage());
 
 // One controller per stream slot keeps the cancel button, active stream id,
 // and the hide race in one place. A stale job cannot hide a newer job's button.
+let activeTranscriptionController = null;
+
+window.addEventListener("pagehide", () => {
+  activeTranscriptionController?.abort();
+});
+
 function createCancelControl(btn, getActiveId, setActiveId) {
   const show = (streamId) => {
     setActiveId(streamId);
@@ -2075,6 +2209,13 @@ function createCancelControl(btn, getActiveId, setActiveId) {
     modelProgress?.classList.add("hidden");
   };
   btn?.addEventListener("click", () => {
+    if (btn === cancelSummarizeBtn && activeTranscriptionController) {
+      btn.disabled = true;
+      btn.textContent = t("cancelling");
+      activeTranscriptionController.abort();
+      return;
+    }
+
     const streamId = getActiveId();
     if (!streamId) return;
     btn.disabled = true;
@@ -2343,6 +2484,7 @@ function returnToAskAfterCancel(tabId) {
 // blank success. Callers add their own announce / badge / persistence.
 function showEmptySummaryFault() {
   currentSummaryText = "";
+  clearAskHistory();
   renderError(summaryText, EMPTY_SUMMARY_MESSAGE);
   setSummaryCopyButtonsVisible(false);
 }
@@ -2399,6 +2541,7 @@ async function consumeSummaryStream(
     pageType = "",
     selectionText = "",
     focusKeyword = "",
+    customRun = false,
   },
 ) {
   // A job supplies the page context captured when it started, so a tab
@@ -2424,6 +2567,11 @@ async function consumeSummaryStream(
   if (isCurrent()) {
     if (hasSummary) {
       currentSummaryText = text;
+      clearAskHistory();
+      currentSummarySource = {
+        text,
+        pageData: customRun ? customRunData(text) : context.pageData,
+      };
       makeSummaryPassagesFocusable();
       showSummaryContext();
       setSummaryCopyButtonsVisible(true);
@@ -2501,6 +2649,8 @@ async function extractAndCopyPage() {
     summaryText.textContent = content;
     currentSummaryText = content;
     currentPageData = result;
+    // Raw page text, not Markdown. Not on pageData: a later summary reuses it.
+    currentSummarySource = { text: content, pageData: result, plain: true };
 
     setSummaryCopyButtonsVisible(!!content.trim());
     updateExtractorChip(result);
@@ -2728,6 +2878,10 @@ async function summarizeActivePage() {
         language: currentSummaryLanguage,
         translationEngine: currentTranslationEngine,
       };
+      const domSnapshot =
+        pageType !== "selection" && typeof pageData.domSnapshot === "string"
+          ? pageData.domSnapshot
+          : "";
       const summarizeArgs = {
         title: pageData.title,
         url: pageData.url,
@@ -2737,6 +2891,7 @@ async function summarizeActivePage() {
         language: settings.summaryLanguage,
         translationEngine: settings.translationEngine,
         focusKeyword,
+        domSnapshot,
         finalize,
         onStats: statsHandlerFor(tokensPerSecBadgeSummary),
       };
@@ -2831,6 +2986,12 @@ async function consumeAnswerStream(stream, { tab, question }) {
   else renderError(answerBox, EMPTY_ANSWER_MESSAGE);
 
   currentAnswerText = cleanModelOutput(fullText);
+  if (started && currentAnswerText) {
+    askHistory.push({ question, answer: currentAnswerText });
+    if (askHistory.length > MAX_HISTORY_TURNS) {
+      askHistory = askHistory.slice(-MAX_HISTORY_TURNS);
+    }
+  }
   copyAnswerBtn.classList.toggle("hidden", !started);
   announce(started ? t("answerReady") : EMPTY_ANSWER_MESSAGE);
 
@@ -2873,27 +3034,25 @@ async function submitQuestion(question) {
       question: trimmed,
       answerText: "",
     });
-    let pageData;
-    try {
-      pageData = await getPageData(tab);
-    } catch (error) {
-      if (!currentSummaryText) {
-        console.warn("Could not read page for Ask context:", error);
-      }
-    }
-    if (!pageData) {
-      pageData = {
-        title: tab.title || t("generalQuestion"),
-        url: tab.url,
-        content:
-          currentSummaryText ||
-          "No page context is available. Answer the user's question using general knowledge.",
-      };
-    }
+    const pageData = await resolveAskPageData({
+      tab,
+      currentPageData,
+      currentSummaryText,
+      getPageDataFn: getPageData,
+    });
     currentPageData = pageData;
+    const nextAskKey = getAskContextKey(pageData, currentSummaryText);
+    if (askHistoryContextKey !== nextAskKey) {
+      askHistory = [];
+      askHistoryContextKey = nextAskKey;
+    }
 
     const settings = await getSettings();
-    const content = pageData.content || currentSummaryText;
+    const content = buildFollowupContext({
+      sourceContent: pageData.content || currentSummaryText,
+      currentSummaryText,
+      conversationHistory: askHistory,
+    });
     if (!content) {
       throw new Error("Could not extract enough page content to answer.");
     }
@@ -3081,6 +3240,16 @@ function updateConnectionUI(connected) {
 }
 
 function showOnlyView(view) {
+  if (view !== "summaryView") {
+    activeTranscriptionController?.abort();
+
+    const notice = document.getElementById("transcriptionNotice");
+    if (notice) {
+      notice.textContent = "";
+      notice.classList.add("hidden");
+    }
+  }
+
   resetRemoteQuestionsAction();
   homeView.classList.toggle("hidden", view !== "homeView");
   summaryView.classList.toggle("hidden", view !== "summaryView");
@@ -3123,6 +3292,7 @@ async function updateSummarizeShortcutHint() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  void initTranscriptionSettings();
   void initRemoteSettings({
     onChange: async (provider) => {
       const settings = await getSettings();
@@ -3187,6 +3357,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Unsummarized tabs fall through to home; summarized tabs re-render
     // their saved summary plus suggested prompts.
     async function restoreTabView(tab, settings) {
+      if (tab?.id !== activeTabId || (tab?.url && tab.url !== activePageUrl)) {
+        activeTranscriptionController?.abort();
+
+        const notice = document.getElementById("transcriptionNotice");
+        if (notice) {
+          notice.textContent = "";
+          notice.classList.add("hidden");
+        }
+      }
+
       const epoch = ++tabViewEpoch;
       const stale = () => epoch !== tabViewEpoch;
       activeTabId = tab?.id;
@@ -3268,6 +3448,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     ? state.selectionText || ""
                     : "",
                   focusKeyword: state.focusKeyword || "",
+                  customRun: isCustomRunState(state),
                 },
               );
             } catch (error) {
@@ -3393,6 +3574,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                 return;
               }
               currentSummaryText = cleanModelOutput(state.summaryText);
+              if (isCustomRunState(state)) {
+                currentSummarySource = {
+                  text: currentSummaryText,
+                  pageData: customRunData(currentSummaryText),
+                };
+              }
               setMarkdownHtml(summaryText, cleanModelOutput(state.summaryText));
               makeSummaryPassagesFocusable();
               setSummaryCopyButtonsVisible(!!state.summaryText.trim());
@@ -3489,6 +3676,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     restoreTabViewFn = restoreTabView;
   } catch (error) {
+    if (!hasAppliedTheme) applyTheme("system");
     console.error(error);
   }
 });
@@ -3545,7 +3733,12 @@ document.getElementById("askBtn")?.addEventListener("click", async () => {
   });
 });
 
-async function summarizeCustomContent(title, content, url = "") {
+async function summarizeCustomContent(
+  title,
+  content,
+  url = "",
+  transcriptionNotice = "",
+) {
   const startToken = summaryStartGate.tryStart();
   if (!startToken) return;
   let startedStreamId = null;
@@ -3569,8 +3762,16 @@ async function summarizeCustomContent(title, content, url = "") {
       announce(t("pastedTextTruncated", [MAX_PASTED_CHARS.toLocaleString()]));
     }
     content = capped.text;
-    currentPageData = { type: "article", content };
+    currentPageData = { type: "article", content, custom: { title, url } };
+    clearAskHistory();
     showOnlyView("summaryView");
+
+    const notice = document.getElementById("transcriptionNotice");
+
+    if (notice) {
+      notice.textContent = transcriptionNotice;
+      notice.classList.toggle("hidden", !transcriptionNotice);
+    }
     showSummarizingContext();
     setLoadingIndicator(summaryText, randomSummarizeVerb());
 
@@ -3630,6 +3831,7 @@ async function summarizeCustomContent(title, content, url = "") {
             url: tab.url,
             streamId,
             jobId,
+            customJobId: jobId,
             summaryText: "",
             timeSaved: timeSavedInputsFor({ type: "article", content }),
             promptsCacheKey: execution?.promptsCacheKey || promptsCacheKey,
@@ -3759,45 +3961,138 @@ function setFileUploadError(message = "") {
   fileUploadError.classList.toggle("hidden", !message);
 }
 
-async function transcribeMediaInput({ file = null, url = "" } = {}) {
-  const { resolveMediaTranscript } =
-    await import("../lib/extract/mediaTranscribe.js");
+async function transcribeMediaInput({ file = null, url = "", signal } = {}) {
   const settings = await getSettings();
   const modelId = settings.transcriptionModel;
   const runtimePreference = settings.transcriptionRuntime;
-  setLoadingIndicator(
-    summaryText,
-    t("transcriptionLoading", [runtimePreference]),
-  );
-  const result = await resolveMediaTranscript({
-    file,
-    url,
-    modelId,
-    runtimePreference,
-  });
-  const runtimeLabel = result?.runtime
-    ? result.runtime.toUpperCase()
-    : runtimePreference.toUpperCase();
-  const statusText = result?.fallbackReason
-    ? t("transcriptionDoneFallback", [runtimeLabel, result.fallbackReason])
-    : t("transcriptionDone", [runtimeLabel]);
-  if (transcriptionRuntimeStatus) {
-    transcriptionRuntimeStatus.textContent = statusText;
+
+  let result;
+
+  signal?.throwIfAborted();
+
+  if (!file) {
+    const { resolveMediaTranscript } =
+      await import("../lib/extract/mediaTranscribe.js");
+
+    setLoadingIndicator(
+      summaryText,
+      t("transcriptionLoading", [runtimePreference]),
+    );
+
+    result = await resolveMediaTranscript({
+      file,
+      url,
+      modelId,
+      runtimePreference,
+    });
+  } else {
+    const { transcribeWithUserConsent } =
+      await import("./transcriptionWorkflow.js");
+
+    const selectedProvider = document.getElementById(
+      "transcriptionPreferredProvider",
+    )?.value;
+
+    const preferredProvider = ["local", "openai", "groq"].includes(
+      selectedProvider,
+    )
+      ? selectedProvider
+      : "local";
+
+    result = await transcribeWithUserConsent({
+      file,
+      url,
+      preferredProvider,
+      modelId,
+      runtimePreference,
+      signal,
+
+      onStatus(message) {
+        setLoadingIndicator(summaryText, message);
+        announce(message);
+      },
+    });
   }
-  setLoadingIndicator(summaryText, statusText);
+
+  signal?.throwIfAborted();
+
+  if (result.fallbackNotes?.length) {
+    announce(result.fallbackNotes.join(" "));
+  }
+
+  if (result?.runtime) {
+    const runtimeLabel = result.runtime.toUpperCase();
+
+    const statusText = result.fallbackReason
+      ? t("transcriptionDoneFallback", [runtimeLabel, result.fallbackReason])
+      : t("transcriptionDone", [runtimeLabel]);
+
+    if (transcriptionRuntimeStatus) {
+      transcriptionRuntimeStatus.textContent = statusText;
+    }
+
+    setLoadingIndicator(summaryText, statusText);
+  } else if (transcriptionRuntimeStatus) {
+    transcriptionRuntimeStatus.textContent = "";
+  }
+
   return result;
 }
 
-async function extractUploadedFile(file) {
+async function extractUploadedFile(file, { onNotice } = {}) {
   // Kind and size both gate before any read, so an unsupported or oversized
   // file never enters memory (#472, #184). The PDF branch below parses
   // straight from bytes (#267): the old arrayBuffer -> binary string ->
   // base64 -> decode round-trip held ~3x the file concurrently.
   const extension = uploadExtension(file.name);
   if (MEDIA_MIME_TYPES[extension]) {
-    const mediaResult = await transcribeMediaInput({ file });
-    await summarizeCustomContent(file.name, mediaResult.transcript);
-    return;
+    if (activeTranscriptionController) return null;
+
+    const controller = new AbortController();
+    activeTranscriptionController = controller;
+
+    showOnlyView("summaryView");
+    cancelSummarizeBtn.textContent = t("cancel");
+    cancelSummarizeBtn.disabled = false;
+    cancelSummarizeBtn.classList.remove("hidden");
+
+    let mediaResult;
+
+    try {
+      mediaResult = await transcribeMediaInput({
+        file,
+        signal: controller.signal,
+      });
+
+      controller.signal.throwIfAborted();
+    } finally {
+      if (activeTranscriptionController === controller) {
+        activeTranscriptionController = null;
+        cancelSummarizeBtn.classList.add("hidden");
+      }
+    }
+    const cloudProviderLabels = {
+      "cloud-transcription:openai": "OpenAI",
+      "cloud-transcription:groq": "Groq",
+    };
+    const sourceLabel =
+      mediaResult.source === "on-device-transcription"
+        ? t("transcriptionSourceLocal")
+        : cloudProviderLabels[mediaResult.source]
+          ? t("transcriptionSourceCloud", [
+              cloudProviderLabels[mediaResult.source],
+            ])
+          : "";
+
+    const notice = [...(mediaResult.fallbackNotes || []), sourceLabel]
+      .filter(Boolean)
+      .join(" ");
+
+    if (!mediaResult.transcript || !mediaResult.transcript.trim()) {
+      throw new UserFacingError(t("fileHasNoText"));
+    }
+    if (notice) onNotice?.(notice);
+    return mediaResult.transcript;
   }
   assertUploadOk(file);
   const checkedExtension = extension;
@@ -3859,6 +4154,23 @@ async function extractUploadedFile(file) {
       // eslint-disable-next-line no-useless-assignment
       arrayBuffer = null;
     }
+  } else if (
+    [".rtf", ".odt", ".mdx", ".tex", ".csv", ".tsv"].includes(extension)
+  ) {
+    const { extractDocumentText } =
+      await import("../lib/extract/documentExtract.js");
+
+    const result = await extractDocumentText(file, extension, {
+      maxChars: MAX_EXTRACTED_TEXT_CHARS,
+    });
+
+    text = result.text;
+
+    if (result.truncated) {
+      truncationNotice = t("fileTextTruncated", [
+        String(MAX_EXTRACTED_TEXT_CHARS),
+      ]);
+    }
   } else if ([".png", ".jpg", ".jpeg", ".webp"].includes(extension)) {
     const { extractUploadedImageText } =
       await import("../lib/extract/ocrExtract.js");
@@ -3873,6 +4185,66 @@ async function extractUploadedFile(file) {
       truncationNotice = t("fileTextTruncated", [
         String(MAX_EXTRACTED_TEXT_CHARS),
       ]);
+    }
+  } else if (extension === ".pptx") {
+    let arrayBuffer = await file.arrayBuffer();
+    try {
+      assertUploadSizeOk(arrayBuffer.byteLength, "PPTX file");
+      const { extractPptxText } = await import("../lib/extract/pptxExtract.js");
+      const capped = truncateWithNote(
+        await extractPptxText(arrayBuffer),
+        MAX_EXTRACTED_TEXT_CHARS,
+        "PPTX file",
+      );
+      text = capped.text;
+      if (capped.truncated) {
+        truncationNotice = t("fileTextTruncated", [
+          String(MAX_EXTRACTED_TEXT_CHARS),
+        ]);
+      }
+    } finally {
+      // eslint-disable-next-line no-useless-assignment
+      arrayBuffer = null;
+    }
+  } else if (extension === ".xlsx") {
+    let arrayBuffer = await file.arrayBuffer();
+    try {
+      assertUploadSizeOk(arrayBuffer.byteLength, "XLSX file");
+      const { extractXlsxText } = await import("../lib/extract/xlsxExtract.js");
+      const capped = truncateWithNote(
+        await extractXlsxText(arrayBuffer),
+        MAX_EXTRACTED_TEXT_CHARS,
+        "XLSX file",
+      );
+      text = capped.text;
+      if (capped.truncated) {
+        truncationNotice = t("fileTextTruncated", [
+          String(MAX_EXTRACTED_TEXT_CHARS),
+        ]);
+      }
+    } finally {
+      // eslint-disable-next-line no-useless-assignment
+      arrayBuffer = null;
+    }
+  } else if (extension === ".epub") {
+    let arrayBuffer = await file.arrayBuffer();
+    try {
+      assertUploadSizeOk(arrayBuffer.byteLength, "EPUB file");
+      const { extractEpubText } = await import("../lib/extract/epubExtract.js");
+      const capped = truncateWithNote(
+        await extractEpubText(arrayBuffer),
+        MAX_EXTRACTED_TEXT_CHARS,
+        "EPUB file",
+      );
+      text = capped.text;
+      if (capped.truncated) {
+        truncationNotice = t("fileTextTruncated", [
+          String(MAX_EXTRACTED_TEXT_CHARS),
+        ]);
+      }
+    } finally {
+      // eslint-disable-next-line no-useless-assignment
+      arrayBuffer = null;
     }
   } else {
     // Plain-text branch (txt/md/json/html): stream only the head of the file
@@ -3894,11 +4266,22 @@ async function extractUploadedFile(file) {
   return text.trim();
 }
 async function summarizeFile(file) {
-  const text = await extractUploadedFile(file);
-  await summarizeCustomContent(file.name, text);
+  let notice = "";
+  const text = await extractUploadedFile(file, {
+    onNotice: (value) => {
+      notice = value;
+    },
+  });
+  if (text === null) return;
+  if (notice) {
+    await summarizeCustomContent(file.name, text, "", notice);
+  } else {
+    await summarizeCustomContent(file.name, text);
+  }
 }
 async function extractAndCopyFile(file) {
   const content = await extractUploadedFile(file);
+  if (content === null) return;
 
   showOnlyView("summaryView");
   showSummarizingContext();
@@ -3910,6 +4293,11 @@ async function extractAndCopyFile(file) {
     title: file.name,
     content,
     isExtractedFile: true,
+  };
+  currentSummarySource = {
+    text: content,
+    pageData: currentPageData,
+    plain: true,
   };
 
   setSummaryCopyButtonsVisible(true);
@@ -3923,7 +4311,7 @@ async function extractAndCopyFile(file) {
   }
 
   resummarizeBtn?.classList.add("hidden");
-  exportJsonBtn?.classList.add("hidden");
+  exportBtn?.classList.add("hidden");
 
   announce(t("textExtracted"));
 
@@ -3952,19 +4340,31 @@ async function handleFile(file) {
   setFileUploadError();
 
   try {
+    // Transcription reports progress inside the summary view.
+    if (MEDIA_MIME_TYPES[uploadExtension(file.name)]) {
+      showOnlyView("summaryView");
+      showSummarizingContext();
+    }
+
     if (copyFileMode) {
       await extractAndCopyFile(file);
     } else {
       await summarizeFile(file);
     }
   } catch (err) {
+    if (err?.name === "AbortError") {
+      showOnlyView("homeView");
+      return;
+    }
+
     console.error("File read failed:", err);
     showOnlyView("homeView");
     // User-facing messages already name the problem; a raw browser or
     // library string never reaches the page, it gets a plain fallback.
     setFileUploadError(toUserMessage(err, t("fileReadFailed")));
   } finally {
-    copyFileMode = false;
+    // copyFileMode is left alone: each button and drop sets it, and another
+    // picker may be open by now.
     if (fileUploadInput) fileUploadInput.value = "";
   }
 }

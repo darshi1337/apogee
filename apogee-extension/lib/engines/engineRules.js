@@ -59,6 +59,8 @@ export function detectInputKind({
     isPdf ||
     lowerTitle.endsWith(".pdf") ||
     lowerTitle.endsWith(".docx") ||
+    lowerTitle.endsWith(".odt") ||
+    lowerTitle.endsWith(".rtf") ||
     urlPath.endsWith(".pdf")
   ) {
     return INPUT_KINDS.DOCUMENT;
