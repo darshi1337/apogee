@@ -333,7 +333,7 @@ export async function transcribePcm(
     runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
     gpu,
     pipelineFactory = null,
-    configureWasmFn = null,
+    configureWasmFn,
   } = {},
 ) {
   const transcriber = await loadAsrPipeline({
@@ -580,7 +580,7 @@ async function decodeAudio(rawBytes) {
   } catch (error) {
     if (error instanceof UserFacingError) throw error;
     throw new UserFacingError(
-      "This audio/video format could not be decoded by the browser. Try MP3, WAV, M4A, or MP4.",
+      "Couldn't decode the audio in this file. It may have no audio track, be damaged, or use a codec this browser does not support (such as ALAC or AC-3). Convert it to MP3, WAV, or FLAC and try again.",
       { cause: error },
     );
   } finally {
