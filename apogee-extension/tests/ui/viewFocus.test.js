@@ -40,6 +40,7 @@ test("view changes move keyboard focus to a visible control", () => {
   const showOnlyView = runInNewContext(`(view) => {${body}}`, {
     ...views,
     document,
+    activeTranscriptionController: null,
     resetRemoteQuestionsAction() {},
     setFileUploadError() {},
   });

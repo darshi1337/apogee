@@ -26,6 +26,8 @@ const dispatch = (action, payload) =>
 test("worker denies remote setup and generation actions from content scripts and foreign extensions", () => {
   let replies = 0;
   for (const action of [
+    "transcription-settings-get",
+    "transcription-settings-save",
     "remote-settings-get",
     "remote-settings-save",
     "remote-models-refresh",

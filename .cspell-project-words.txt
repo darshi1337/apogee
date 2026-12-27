@@ -1,5 +1,6 @@
 adbkit
 advertised
+ALAC
 console
 Console
 credentials
@@ -80,3 +81,4 @@ HARPA
 Kagi
 Mixtral
 MITNC
+Groq

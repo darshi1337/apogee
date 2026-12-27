@@ -235,3 +235,30 @@ test("updateSettings and getSettings validate transcriptionModel and transcripti
     globalThis.chrome = prevChrome;
   }
 });
+
+test("transcribePcm configures the ONNX wasm runtime when the caller passes no configureWasmFn (#916)", async () => {
+  const prevChrome = globalThis.chrome;
+  const prevFetch = globalThis.fetch;
+  const wasmBytes = new ArrayBuffer(8);
+  // The default path is real; only the extension URL and the bundled wasm
+  // download are stand-ins for what Node does not have.
+  globalThis.chrome = { runtime: { getURL: (path) => `test://${path}` } };
+  globalThis.fetch = async () => ({
+    ok: true,
+    arrayBuffer: async () => wasmBytes,
+  });
+  try {
+    await disposeTranscriptionPipelines({ reason: "test-setup" });
+    const segments = await transcribePcm(new Float32Array(16000), {
+      runtimePreference: "wasm",
+      pipelineFactory: async () => async () => ({ text: "hello" }),
+    });
+    assert.deepEqual(segments, [{ start: 0, end: 1, text: "hello" }]);
+    const env = await configureMediaWasm();
+    assert.equal(env.backends.onnx.wasm.wasmBinary, wasmBytes);
+  } finally {
+    await disposeTranscriptionPipelines({ reason: "test-cleanup" });
+    globalThis.chrome = prevChrome;
+    globalThis.fetch = prevFetch;
+  }
+});

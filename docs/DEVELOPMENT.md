@@ -115,7 +115,7 @@ The `lib/` folder holds plain JavaScript logic split into clean functional folde
 
 #### `lib/extract/` (Text Extraction Routers)
 
-- **What it holds**: `pageExtraction.js` (tab extraction router). `pdfExtract.js` (client-side PDF parsing with pdf.js). `docxExtract.js` (dep-free DOCX ZIP/XML parsing). `selection.js` (selected-text capture and length gating). `fileLimits.js` (upload and payload size caps).
+- **What it holds**: `pageExtraction.js` (tab extraction router). `pdfExtract.js` (client-side PDF parsing with pdf.js). `docxExtract.js` (dep-free DOCX ZIP/XML parsing). `documentExtract.js` (dispatch for the other document types: `rtfExtract.js`, `odtExtract.js`, `latexExtract.js`, `mdxExtract.js`, `tableExtract.js` for CSV and TSV). `selection.js` (selected-text capture and length gating). `fileLimits.js` (upload and payload size caps).
 
 - **How to contribute**: Add routing rules for new extractors or improve fallback text extraction for complex page layouts.
 
@@ -173,13 +173,15 @@ The `lib/` folder holds plain JavaScript logic split into clean functional folde
 
 - **What it holds**: `app.js` renders the shared popup and side-panel interface (Home, Summary, Ask, local file upload, Past Summaries search, Settings views). `app.html`, `app.css`, and `icons.js` (inline SVG icons) support it. `mock.js` stands in for `chrome` in non-extension contexts.
 
-  Nine modules carry the testable logic:
+  Eleven modules carry the testable logic:
 
   - `jobs.js` owns the streaming-job runner (`runStreamingJob`) and the pre-stream double-click gate (`createJobStartGate`): start, view state, cancel, consume, and engine fallback.
   - `focusKeyword.js` handles keyword gating and page-change tracking.
   - `cappedInputs.js` handles input caps, counters, and autosave wiring.
   - `llamaModelPicker.js` handles the router-mode model list and field sync.
   - `effectiveConfig.js` builds the redacted configuration download.
+  - `exportDialog.js` drives the export dialog.
+  - `printHandoff.js` passes a PDF export to the `print.html` tab, which prints it.
   - `pastSummaries.js` owns past-summary search, debounce, and rendering.
   - `promptsContext.js` resolves summary and suggested-prompt cache keys.
   - `remoteSettings.js` wires the remote catalog and generation consent controls.
