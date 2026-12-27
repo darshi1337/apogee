@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Add OS-synced theme preference (#928) ([ab3f1b5](https://github.com/darshi1337/apogee/commit/ab3f1b5d7c9a24e71b9a5984818bd8725347ba2b))
 - Add DOM snapshot extraction (#929) ([969ef64](https://github.com/darshi1337/apogee/commit/969ef6442be40abeb0b328c77378aff72d22eb09))
 - Export summaries as text, HTML, PDF, CSV and Markdown with transcript and batch options (#918) (#930) ([5fd6be7](https://github.com/darshi1337/apogee/commit/5fd6be70af2dffe46ee2c133cc38c07fb2f3307f))
+- Add RTF, ODT, MDX, LaTeX, CSV, TSV, and Opus uploads (#916) (#937) ([12d13b9](https://github.com/darshi1337/apogee/commit/12d13b91570999f0b8e607ba8735529075b32870))
 
 ### Fixed
 
