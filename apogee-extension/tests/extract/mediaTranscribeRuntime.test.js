@@ -161,7 +161,12 @@ test("idle eviction disposes loaded pipelines and reloads on demand", async () =
       runtimePreference: "wasm",
       idleTimeoutMs: 25,
       decodeAudioFn: async () => ({
-        channels: [new Float32Array(16000)],
+        channels: [
+          Float32Array.from(
+            { length: 16000 },
+            (_, i) => Math.sin((2 * Math.PI * 440 * i) / 16000) * 0.2,
+          ),
+        ],
         sampleRate: 16000,
       }),
       transcribeFn: (pcm, opts) =>
@@ -193,7 +198,12 @@ test("idle eviction disposes loaded pipelines and reloads on demand", async () =
       runtimePreference: "wasm",
       idleTimeoutMs: 0,
       decodeAudioFn: async () => ({
-        channels: [new Float32Array(16000)],
+        channels: [
+          Float32Array.from(
+            { length: 16000 },
+            (_, i) => Math.sin((2 * Math.PI * 440 * i) / 16000) * 0.2,
+          ),
+        ],
         sampleRate: 16000,
       }),
       transcribeFn: (pcm, opts) =>
@@ -263,7 +273,11 @@ test("transcribePcm configures the ONNX wasm runtime when the caller passes no c
   });
   try {
     await disposeTranscriptionPipelines({ reason: "test-setup" });
-    const segments = await transcribePcm(new Float32Array(16000), {
+    const speechPcm = Float32Array.from(
+      { length: 16000 },
+      (_, i) => Math.sin((2 * Math.PI * 440 * i) / 16000) * 0.2,
+    );
+    const segments = await transcribePcm(speechPcm, {
       runtimePreference: "wasm",
       pipelineFactory: async () => async () => ({ text: "hello" }),
     });

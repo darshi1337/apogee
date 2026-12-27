@@ -330,6 +330,56 @@ async function loadDiarizationModel() {
   return diarizationPromise;
 }
 
+const SPEECH_FRAME_SAMPLES = 320; // 20 ms at 16 kHz
+const MIN_SPEECH_FRAME_RMS = 0.005;
+const MIN_SPEECH_HP_RATIO = 0.08;
+const MAX_SPEECH_HP_RATIO = 1.15;
+const MIN_SPEECH_ZCR = 0.015;
+const MAX_SPEECH_ZCR = 0.38;
+const MIN_ACTIVE_SPEECH_FRAMES = 3; // 60 ms at 20 ms/frame
+
+export function hasSpeechActivity(pcm16k) {
+  if (!pcm16k || pcm16k.length === 0) return false;
+  const frameLen = Math.min(SPEECH_FRAME_SAMPLES, pcm16k.length);
+  const frameCount = Math.ceil(pcm16k.length / frameLen);
+  const minActive = Math.min(MIN_ACTIVE_SPEECH_FRAMES, frameCount);
+  let activeFrames = 0;
+
+  for (let start = 0; start < pcm16k.length; start += frameLen) {
+    const end = Math.min(start + frameLen, pcm16k.length);
+    const len = end - start;
+    if (len < 16) continue;
+    let sumSq = 0;
+    let hpSumSq = 0;
+    let crossings = 0;
+    let prev = pcm16k[start];
+    for (let i = start; i < end; i++) {
+      const sample = pcm16k[i];
+      sumSq += sample * sample;
+      const diff = sample - prev;
+      hpSumSq += diff * diff;
+      if ((sample >= 0 && prev < 0) || (sample < 0 && prev >= 0)) {
+        crossings++;
+      }
+      prev = sample;
+    }
+    const rms = Math.sqrt(sumSq / len);
+    if (rms < MIN_SPEECH_FRAME_RMS) continue;
+    const hpRatio = Math.sqrt(hpSumSq / len) / rms;
+    const zcr = crossings / len;
+    if (
+      hpRatio >= MIN_SPEECH_HP_RATIO &&
+      hpRatio <= MAX_SPEECH_HP_RATIO &&
+      zcr >= MIN_SPEECH_ZCR &&
+      zcr <= MAX_SPEECH_ZCR
+    ) {
+      activeFrames++;
+      if (activeFrames >= minActive) return true;
+    }
+  }
+  return false;
+}
+
 export const ASR_WINDOW_SECONDS = 30;
 const ASR_OVERLAP_SECONDS = 5;
 
@@ -367,6 +417,9 @@ export async function transcribePcm(
     configureWasmFn,
   } = {},
 ) {
+  if (!hasSpeechActivity(pcm16k)) {
+    throw new UserFacingError("No speech was detected in this media.");
+  }
   const transcriber = await loadAsrPipeline({
     modelId,
     runtimePreference,
@@ -408,6 +461,10 @@ export async function transcribePcm(
     const windowDuration = slice.length / TARGET_ASR_SAMPLE_RATE;
     const isFirst = offset === 0;
     const isLast = endSample >= pcm16k.length;
+    if (!hasSpeechActivity(slice)) {
+      if (isLast) break;
+      continue;
+    }
     const keepStart = isFirst ? 0 : offsetSeconds + halfOverlap;
     const keepEnd = isLast
       ? Infinity
