@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Add RTF, ODT, MDX, LaTeX, CSV, TSV, and Opus uploads (#916) (#937) ([12d13b9](https://github.com/darshi1337/apogee/commit/12d13b91570999f0b8e607ba8735529075b32870))
 - Preserve video, summary, and multi-turn context in follow-ups (#943) ([1ac701e](https://github.com/darshi1337/apogee/commit/1ac701e5c8f4a8fa38862e85b493d671e033ac72))
 - Support AI-generated Chinese captions and ai_subtitles (#944) ([ceb61c7](https://github.com/darshi1337/apogee/commit/ceb61c71b3cb1f2e89ee0d7509dbda83cd9fd9c3))
+- Add opt-in keyless fallback for blocked pages (#945) ([980dfab](https://github.com/darshi1337/apogee/commit/980dfabb1e443b32ac6375e4320000d9f308056f))
 
 ### Fixed
 
