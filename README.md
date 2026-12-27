@@ -89,7 +89,7 @@ The table below compares Apogee with common cloud-based AI extensions and the di
 
 - **Social Threads**: Apogee parses Bluesky, Reddit, Hacker News, Mastodon, Lemmy, Discourse, and other discussion sites into structured Markdown. It keeps author, score, and reply order.
 
-- **Local documents and text**: Pick or drag files into the popup, or paste text directly. Supported types include PDF, DOCX, TXT, Markdown, JSON, HTML, and audio or video files. Apogee transcribes audio and video files on your device with speaker labels.
+- **Local documents and text**: Pick or drag files into the popup, or paste text directly. Supported types include PDF, DOCX, TXT, Markdown, JSON, HTML, and audio or video files. Apogee transcribes audio and video files on your device by default, with speaker labels. Optional cloud transcription supports OpenAI and Groq for uploaded media and requires explicit provider-specific consent before each upload.
 
 - **Ask Q&A with Smart Retrieval**: Apogee matches passages locally. You can ask about long documents without losing context.
 

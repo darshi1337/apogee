@@ -26,6 +26,12 @@ Apogee makes only a small set of outbound network requests:
 
 - **Direct Media URL Transcription**: When you explicitly summarize a supported direct audio/video file URL (for example, an MP3 or MP4), Apogee fetches that file from the URL in the extension page. If the current tab grant does not cover the media host, Apogee requests a one-site runtime grant for that hostname before downloading. The request uses `GET`, omits cookies (`credentials: "omit"`), disables cache, rejects redirects, and stops at the 100 MB file limit. Audio decoding, transcription, and speaker diarization run locally in the browser; the original media bytes are not sent to a transcription service. Only the resulting transcript is passed to the selected summarization engine, which follows the existing local/remote generation consent rules. Local transcription is limited to 10 minutes.
 
+- **Optional Cloud Transcription**: Uploaded media is transcribed locally by default. Cloud transcription is disabled by default and requires a saved provider credential, browser permission, provider-specific consent, and explicit approval before each upload.
+
+  Approved uploads send the original media file, filename, model identifier, and matching API credential to the selected provider at `https://api.openai.com/v1/audio/transcriptions` or `https://api.groq.com/openai/v1/audio/transcriptions`. Uploads are limited to 25 MiB.
+
+  Credentials remain in extension-local storage, which is not encrypted at rest. Revoking consent prevents future uploads and aborts active requests but cannot recall transmitted data. Providers handle uploaded media under their own privacy policies. Direct media URL transcription remains local-only.
+
 - **Podcast and Feed Transcripts**: Apogee fetches the feed XML when you summarize an RSS or Atom feed or a podcast episode page. It also fetches any published transcript files (JSON, WebVTT, SRT, or plain text) from the feed host and the transcript hosts. Requests use `GET` with cookies omitted. If no published transcript exists, Apogee falls back to the show notes or to local media transcription.
 
 - **Social Video Media Download**: On tweet, broadcast, and Loom pages, Apogee downloads the media URL when you choose the media source. It then transcribes the media locally like a direct media file. The same runtime host grant and generation consent rules apply.
