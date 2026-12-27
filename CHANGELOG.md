@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Preserve video, summary, and multi-turn context in follow-ups (#943) ([1ac701e](https://github.com/darshi1337/apogee/commit/1ac701e5c8f4a8fa38862e85b493d671e033ac72))
 - Support AI-generated Chinese captions and ai_subtitles (#944) ([ceb61c7](https://github.com/darshi1337/apogee/commit/ceb61c71b3cb1f2e89ee0d7509dbda83cd9fd9c3))
 - Add opt-in keyless fallback for blocked pages (#945) ([980dfab](https://github.com/darshi1337/apogee/commit/980dfabb1e443b32ac6375e4320000d9f308056f))
+- Identify speaker names in diarized transcripts (#854) (#948) ([cdd7243](https://github.com/darshi1337/apogee/commit/cdd7243403239286a7990760a77c6f4b10621d93))
 
 ### Fixed
 
