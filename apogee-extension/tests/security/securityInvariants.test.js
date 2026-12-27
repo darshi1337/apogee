@@ -359,6 +359,7 @@ const EXPECTED_OPTIONAL_HOST_PERMISSIONS = [
   "*://*.googlevideo.com/*",
   "*://*.bsky.app/*",
   "https://sponsor.ajay.app/*",
+  "https://r.jina.ai/*",
 ];
 
 const EXPECTED_CSP_CONNECT_SRC = [
@@ -373,6 +374,7 @@ const EXPECTED_CSP_CONNECT_SRC = [
   "https://*.huggingface.co",
   "https://*.hf.co",
   "https://sponsor.ajay.app",
+  "https://r.jina.ai",
   "https://api.bilibili.com",
   "https://*.hdslb.com",
   "https://public.api.bsky.app",
