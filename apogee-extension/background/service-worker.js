@@ -1464,23 +1464,52 @@ export async function fetchBilibiliSubtitlesWithStatus({
   );
   if (listStatus) return { segments: [], status: listStatus };
 
-  const subtitles = listData?.data?.subtitle?.subtitles;
-  if (!Array.isArray(subtitles) || subtitles.length === 0)
+  const normalizeTrackUrl = (raw) => {
+    if (typeof raw !== "string") return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const url = trimmed.startsWith("//") ? `https:${trimmed}` : trimmed;
+    const host = tryParseUrl(url)?.hostname.toLowerCase();
+    if (!host || (host !== "hdslb.com" && !host.endsWith(".hdslb.com"))) {
+      return null;
+    }
+    return url;
+  };
+
+  const subtitleMeta = listData?.data?.subtitle;
+  const rawSubtitles = [
+    ...(Array.isArray(subtitleMeta?.subtitles) ? subtitleMeta.subtitles : []),
+    ...(Array.isArray(subtitleMeta?.ai_subtitles)
+      ? subtitleMeta.ai_subtitles
+      : []),
+  ];
+  const subtitles = rawSubtitles
+    .map((s) => {
+      const subtitleUrl = normalizeTrackUrl(s?.subtitle_url);
+      return subtitleUrl ? { ...s, subtitle_url: subtitleUrl } : null;
+    })
+    .filter(Boolean);
+  if (subtitles.length === 0)
     return { segments: [], status: SKIP_LOOKUP_STATUS.EMPTY };
+
+  const isAiTrack = (s) =>
+    (s.lan || "").toLowerCase().startsWith("ai-") ||
+    s.type === 1 ||
+    Number(s.ai_type) > 0;
+  const langMatches = (s, prefix) =>
+    Boolean(prefix) &&
+    (s.lan || "").toLowerCase().replace(/^ai-/, "").startsWith(prefix);
 
   const langPrefix = (preferredLang || "").split("-")[0].toLowerCase();
   const chosen =
-    subtitles.find((s) =>
-      (s.lan || "").toLowerCase().replace(/^ai-/, "").startsWith(langPrefix),
-    ) || subtitles[0];
+    subtitles.find((s) => !isAiTrack(s) && langMatches(s, langPrefix)) ||
+    subtitles.find((s) => langMatches(s, langPrefix)) ||
+    subtitles.find((s) => !isAiTrack(s)) ||
+    subtitles.find((s) => langMatches(s, "zh")) ||
+    subtitles[0];
 
-  let subUrl = chosen?.subtitle_url;
+  const subUrl = chosen?.subtitle_url;
   if (!subUrl) return { segments: [], status: SKIP_LOOKUP_STATUS.EMPTY };
-  if (subUrl.startsWith("//")) subUrl = `https:${subUrl}`;
-  const host = tryParseUrl(subUrl)?.hostname.toLowerCase();
-  if (!host) return { segments: [], status: SKIP_LOOKUP_STATUS.EMPTY };
-  if (host !== "hdslb.com" && !host.endsWith(".hdslb.com"))
-    return { segments: [], status: SKIP_LOOKUP_STATUS.EMPTY };
 
   // Subtitle track content on the hdslb.com CDN does not require session authentication, so credentials are explicitly omitted to restrict cookie scope.
   const { data: subData, status: subStatus } = await fetchJsonWithStatus(
