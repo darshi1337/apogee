@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump reviewdog/action-actionlint (#901) ([3228189](https://github.com/darshi1337/apogee/commit/32281898836bd7a52d0a37508ffdbb2cbcb0d4cd))
 - Prevent ReDoS in feedExtract.js regexes (#931) ([e3f9d8c](https://github.com/darshi1337/apogee/commit/e3f9d8cd1888355b214189d29c945b9a11208f85))
 - Prevent stack overflow and quadratic traversal in DOCX extraction (#963) ([dcb71ea](https://github.com/darshi1337/apogee/commit/dcb71ead830cc5282a45b4a8123e829653878eb1))
+- Preserve empty cells in tab-separated tables (#939) ([0402e5d](https://github.com/darshi1337/apogee/commit/0402e5d46bc95eaf9130959799cf8078ba0c544f))
 
 ## [0.3.1](https://github.com/darshi1337/apogee/compare/v0.2.5...v0.3.1) (2026-12-24)
 
