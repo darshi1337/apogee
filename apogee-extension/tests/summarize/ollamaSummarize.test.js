@@ -543,3 +543,94 @@ test("summarizeText (long article, Transformers.js model) keeps every chunk and 
     `bullet count upper bound should be capped at 14, got ${maxBullets}`,
   );
 });
+
+test("summarizeText includes domSnapshot in single, map, and reduce prompts and shrinks chunkChars", async () => {
+  const snapshot = "[HEADING] Architecture\n- Key section";
+  const singlePrompts = [];
+  const requestedLimits = [];
+  await collectAsync(
+    summarizeText(
+      {
+        text: "Short article body.",
+        title: "Article",
+        url: "https://example.com",
+        mode: "bullets",
+        domSnapshot: snapshot,
+        maxChunkChars: 10000,
+      },
+      {
+        chunkTextFn: (text, limit) => {
+          requestedLimits.push(limit);
+          return [text];
+        },
+        chatStreamFn: async function* (_host, _model, prompt) {
+          singlePrompts.push(prompt);
+          yield "summary";
+        },
+      },
+    ),
+  );
+  assert.strictEqual(singlePrompts.length, 1);
+  assert.match(singlePrompts[0], /SUPPLEMENTARY DOM SNAPSHOT/);
+  assert.ok(
+    requestedLimits[0] < 10000,
+    `expected chunkChars < 10000, got ${requestedLimits[0]}`,
+  );
+
+  const mapReducePrompts = [];
+  await collectAsync(
+    summarizeText(
+      {
+        text: "Part one. Part two.",
+        title: "Long Article",
+        url: "https://example.com",
+        mode: "bullets",
+        domSnapshot: snapshot,
+        maxChunkChars: 10000,
+      },
+      {
+        chunkTextFn: () => ["Part one.", "Part two."],
+        chatStreamFn: async function* (_host, _model, prompt) {
+          mapReducePrompts.push(prompt);
+          yield "- note";
+        },
+      },
+    ),
+  );
+  assert.strictEqual(mapReducePrompts.length, 3);
+  for (const prompt of mapReducePrompts) {
+    assert.match(prompt, /SUPPLEMENTARY DOM SNAPSHOT/);
+  }
+});
+
+test("summarizeText omits domSnapshot for discussion and selection summaries", async () => {
+  const snapshot = "[HEADING] Should not appear";
+  for (const overrides of [
+    { type: "reddit" },
+    { type: "article", isSelection: true },
+  ]) {
+    const prompts = [];
+    await collectAsync(
+      summarizeText(
+        {
+          text: "Some body text.",
+          title: "Item",
+          url: "https://example.com",
+          mode: "bullets",
+          domSnapshot: snapshot,
+          maxChunkChars: 10000,
+          ...overrides,
+        },
+        {
+          chunkTextFn: (text) => [text],
+          chatStreamFn: async function* (_host, _model, prompt) {
+            prompts.push(prompt);
+            yield "ok";
+          },
+        },
+      ),
+    );
+    assert.strictEqual(prompts.length, 1);
+    assert.doesNotMatch(prompts[0], /SUPPLEMENTARY DOM SNAPSHOT/);
+  }
+});

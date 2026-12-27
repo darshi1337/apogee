@@ -22,6 +22,7 @@ import {
 } from "../lib/engines/engineRules.js";
 import { estimateTokens } from "../lib/engines/modelLimits.js";
 import { runStreamingJob, createJobStartGate } from "./jobs.js";
+import { createThemeController } from "./theme.js";
 import { renderSummaryStream } from "./summaryStream.js";
 import { formatEffectiveConfigJSON } from "./effectiveConfig.js";
 import {
@@ -156,6 +157,7 @@ import {
   PDF_TOO_LARGE_ERROR_MSG,
 } from "../lib/util/messages.js";
 import { initRemoteSettings } from "./remoteSettings.js";
+import { initTranscriptionSettings } from "./transcriptionSettings.js";
 import { createLlamaModelPicker } from "./llamaModelPicker.js";
 import { t, applyI18nToDom } from "../lib/util/i18n.js";
 import { safeDisconnect } from "../lib/util/streamBroadcast.js";
@@ -252,6 +254,7 @@ if (isSidePanelSurface) {
 if (typeof chrome.tabs?.onUpdated === "function") {
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     if (tabId !== activeTabId || !changeInfo.url) return;
+    activeTranscriptionController?.abort();
     activeTabUrl = changeInfo.url;
     clearKeywordOnPageChange(tabId, changeInfo.url);
     if (isSidePanelSurface && isRouteChange(activePageUrl, changeInfo.url)) {
@@ -323,6 +326,11 @@ const tokensPerSecBadgeAsk = document.getElementById("tokensPerSecBadgeAsk");
 const pastSummariesSection = document.getElementById("pastSummariesSection");
 const pastSummariesList = document.getElementById("pastSummariesList");
 const pastSummariesFilter = document.getElementById("pastSummariesFilter");
+const pastSummariesFrom = document.getElementById("pastSummariesFrom");
+const pastSummariesTo = document.getElementById("pastSummariesTo");
+const pastSummariesType = document.getElementById("pastSummariesType");
+const pastSummariesSort = document.getElementById("pastSummariesSort");
+const pastSummariesReset = document.getElementById("pastSummariesReset");
 const exportSavedBtn = document.getElementById("exportSavedBtn");
 const settingsBtn = document.getElementById("settingsBtn");
 const settingsBtn2 = document.getElementById("settingsBtn2");
@@ -354,6 +362,12 @@ const translationEngineRadios = document.querySelectorAll(
 const providerRadios = document.querySelectorAll('input[name="provider"]');
 const themeRadios = document.querySelectorAll('input[name="theme"]');
 const themeToggleBtns = document.querySelectorAll(".side-panel-theme-btn");
+const themeController = createThemeController(
+  document.documentElement,
+  window.matchMedia("(prefers-color-scheme: dark)"),
+  window.requestAnimationFrame.bind(window),
+);
+let hasAppliedTheme = false;
 const backendUrlInput = document.getElementById("backendUrlInput");
 const promptsCloseBtn = document.querySelector(".prompts-toggle");
 const togglePromptsBtn = document.getElementById("togglePromptsBtn");
@@ -858,25 +872,9 @@ function buildLocalModelUI(selectedId, models = LOCAL_MODELS) {
 }
 
 function applyTheme(themeName) {
-  document.documentElement.classList.remove("theme-light", "theme-dark");
-  let activeTheme = themeName;
-  if (themeName === "system") {
-    const prefersDark = window.matchMedia(
-      "(prefers-color-scheme: dark)",
-    ).matches;
-    activeTheme = prefersDark ? "dark" : "light";
-  }
-  document.documentElement.classList.add(`theme-${activeTheme}`);
+  themeController.setPreference(themeName);
+  hasAppliedTheme = true;
 }
-
-window
-  .matchMedia("(prefers-color-scheme: dark)")
-  .addEventListener("change", async () => {
-    const settings = await getSettings();
-    if (settings.theme === "system") {
-      applyTheme("system");
-    }
-  });
 
 async function applySettingsToUI(settings) {
   const themeRadio = document.querySelector(
@@ -1591,19 +1589,35 @@ async function fetchPastSummaryTexts(entries) {
 
 function renderPastSummaryCards(entries, stored) {
   pastSummariesList.innerHTML = "";
+
+  let renderedCount = 0;
+
   for (const entry of entries) {
     const text = stored[entry.s];
     if (!text) continue;
+
     pastSummariesList.appendChild(buildPastSummaryCard(entry, text));
+    renderedCount++;
   }
+
+  if (renderedCount === 0) {
+    const emptyMessage = document.createElement("p");
+    emptyMessage.className = "past-summaries-empty";
+    emptyMessage.textContent = t("noMatchingSummaries");
+    pastSummariesList.appendChild(emptyMessage);
+  }
+
+  return renderedCount;
 }
 
-function showPastSummariesEmpty() {
-  pastSummariesList.querySelector(".past-summaries-empty")?.remove();
-  const msg = document.createElement("div");
-  msg.className = "past-summaries-empty";
-  msg.textContent = t("noMatchingSummaries");
-  pastSummariesList.appendChild(msg);
+function hasActivePastSummaryFilters() {
+  return Boolean(
+    pastSummariesFilter?.value.trim() ||
+    pastSummariesFrom?.value ||
+    pastSummariesTo?.value ||
+    (pastSummariesType && pastSummariesType.value !== "all") ||
+    (pastSummariesSort && pastSummariesSort.value !== "newest"),
+  );
 }
 
 const pastSummariesController = createPastSummariesController({
@@ -1612,24 +1626,42 @@ const pastSummariesController = createPastSummariesController({
   search: searchPastSummaries,
   clearSearchCache: clearPastSummariesSearchCache,
   recentCount: PAST_SUMMARIES_SHOWN,
+  getFilters: () => ({
+    from: pastSummariesFrom?.value || "",
+    to: pastSummariesTo?.value || "",
+    type: pastSummariesType?.value || "all",
+    sort: pastSummariesSort?.value || "newest",
+  }),
   renderRecent(entries, stored) {
-    renderPastSummaryCards(entries, stored);
-    const hasCards = pastSummariesList.children.length > 0;
-    pastSummariesSection.classList.toggle("hidden", !hasCards);
+    const renderedCount = renderPastSummaryCards(entries, stored);
+    const showSection = renderedCount > 0 || hasActivePastSummaryFilters();
+
+    pastSummariesSection.classList.toggle("hidden", !showSection);
+
     if (pastSummariesFilter) {
-      pastSummariesFilter.value = "";
-      pastSummariesFilter.classList.toggle("hidden", !hasCards);
+      pastSummariesFilter.classList.toggle("hidden", !showSection);
+    }
+
+    for (const filter of [
+      pastSummariesFrom,
+      pastSummariesTo,
+      pastSummariesType,
+      pastSummariesSort,
+    ]) {
+      filter?.classList.toggle("hidden", !showSection);
     }
   },
   renderResults(entries, stored) {
     renderPastSummaryCards(entries, stored);
-    if (pastSummariesList.children.length === 0) showPastSummariesEmpty();
+    pastSummariesSection.classList.remove("hidden");
+    pastSummariesFilter?.classList.remove("hidden");
   },
   onError: (err) => console.error("Past summaries filter error:", err),
 });
 
 async function loadPastSummaries() {
   if (pastSummariesFilter) pastSummariesFilter.value = "";
+  updateRelevanceOption();
   await pastSummariesController.loadRecent();
 }
 
@@ -1645,11 +1677,55 @@ chrome.storage.onChanged.addListener((changes, area) => {
   loadPastSummaries().catch((err) => console.error(err));
 });
 
+function updateRelevanceOption() {
+  const relevanceOption = pastSummariesSort?.querySelector(
+    'option[value="relevance"]',
+  );
+
+  if (!relevanceOption) return;
+
+  const hasSearchQuery = Boolean(pastSummariesFilter?.value.trim());
+
+  relevanceOption.disabled = !hasSearchQuery;
+
+  if (!hasSearchQuery && pastSummariesSort.value === "relevance") {
+    pastSummariesSort.value = "newest";
+  }
+}
+
 if (pastSummariesFilter) {
   pastSummariesFilter.addEventListener("input", () => {
+    updateRelevanceOption();
     pastSummariesController.input(pastSummariesFilter.value);
   });
 }
+
+updateRelevanceOption();
+for (const filter of [
+  pastSummariesFrom,
+  pastSummariesTo,
+  pastSummariesType,
+  pastSummariesSort,
+]) {
+  filter?.addEventListener("change", () => {
+    pastSummariesController
+      .searchNow(pastSummariesFilter?.value || "")
+      .catch((err) => console.error("Past summaries filter error:", err));
+  });
+}
+pastSummariesReset?.addEventListener("click", () => {
+  if (pastSummariesFilter) pastSummariesFilter.value = "";
+  if (pastSummariesFrom) pastSummariesFrom.value = "";
+  if (pastSummariesTo) pastSummariesTo.value = "";
+  if (pastSummariesType) pastSummariesType.value = "all";
+  if (pastSummariesSort) pastSummariesSort.value = "newest";
+
+  updateRelevanceOption();
+
+  pastSummariesController
+    .loadRecent()
+    .catch((err) => console.error("Past summaries reset error:", err));
+});
 
 function showSummarizingContext() {
   const heading = document.querySelector(
@@ -2060,6 +2136,12 @@ resummarizeBtn?.addEventListener("click", () => summarizeActivePage());
 
 // One controller per stream slot keeps the cancel button, active stream id,
 // and the hide race in one place. A stale job cannot hide a newer job's button.
+let activeTranscriptionController = null;
+
+window.addEventListener("pagehide", () => {
+  activeTranscriptionController?.abort();
+});
+
 function createCancelControl(btn, getActiveId, setActiveId) {
   const show = (streamId) => {
     setActiveId(streamId);
@@ -2074,6 +2156,13 @@ function createCancelControl(btn, getActiveId, setActiveId) {
     modelProgress?.classList.add("hidden");
   };
   btn?.addEventListener("click", () => {
+    if (btn === cancelSummarizeBtn && activeTranscriptionController) {
+      btn.disabled = true;
+      btn.textContent = t("cancelling");
+      activeTranscriptionController.abort();
+      return;
+    }
+
     const streamId = getActiveId();
     if (!streamId) return;
     btn.disabled = true;
@@ -2734,6 +2823,10 @@ async function summarizeActivePage() {
         language: currentSummaryLanguage,
         translationEngine: currentTranslationEngine,
       };
+      const domSnapshot =
+        pageType !== "selection" && typeof pageData.domSnapshot === "string"
+          ? pageData.domSnapshot
+          : "";
       const summarizeArgs = {
         title: pageData.title,
         url: pageData.url,
@@ -2743,6 +2836,7 @@ async function summarizeActivePage() {
         language: settings.summaryLanguage,
         translationEngine: settings.translationEngine,
         focusKeyword,
+        domSnapshot,
         finalize,
         onStats: statsHandlerFor(tokensPerSecBadgeSummary),
       };
@@ -3087,6 +3181,16 @@ function updateConnectionUI(connected) {
 }
 
 function showOnlyView(view) {
+  if (view !== "summaryView") {
+    activeTranscriptionController?.abort();
+
+    const notice = document.getElementById("transcriptionNotice");
+    if (notice) {
+      notice.textContent = "";
+      notice.classList.add("hidden");
+    }
+  }
+
   resetRemoteQuestionsAction();
   homeView.classList.toggle("hidden", view !== "homeView");
   summaryView.classList.toggle("hidden", view !== "summaryView");
@@ -3129,6 +3233,7 @@ async function updateSummarizeShortcutHint() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  void initTranscriptionSettings();
   void initRemoteSettings({
     onChange: async (provider) => {
       const settings = await getSettings();
@@ -3193,6 +3298,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Unsummarized tabs fall through to home; summarized tabs re-render
     // their saved summary plus suggested prompts.
     async function restoreTabView(tab, settings) {
+      if (tab?.id !== activeTabId || (tab?.url && tab.url !== activePageUrl)) {
+        activeTranscriptionController?.abort();
+
+        const notice = document.getElementById("transcriptionNotice");
+        if (notice) {
+          notice.textContent = "";
+          notice.classList.add("hidden");
+        }
+      }
+
       const epoch = ++tabViewEpoch;
       const stale = () => epoch !== tabViewEpoch;
       activeTabId = tab?.id;
@@ -3502,6 +3617,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     restoreTabViewFn = restoreTabView;
   } catch (error) {
+    if (!hasAppliedTheme) applyTheme("system");
     console.error(error);
   }
 });
@@ -3558,7 +3674,12 @@ document.getElementById("askBtn")?.addEventListener("click", async () => {
   });
 });
 
-async function summarizeCustomContent(title, content, url = "") {
+async function summarizeCustomContent(
+  title,
+  content,
+  url = "",
+  transcriptionNotice = "",
+) {
   const startToken = summaryStartGate.tryStart();
   if (!startToken) return;
   let startedStreamId = null;
@@ -3584,6 +3705,13 @@ async function summarizeCustomContent(title, content, url = "") {
     content = capped.text;
     currentPageData = { type: "article", content, custom: { title, url } };
     showOnlyView("summaryView");
+
+    const notice = document.getElementById("transcriptionNotice");
+
+    if (notice) {
+      notice.textContent = transcriptionNotice;
+      notice.classList.toggle("hidden", !transcriptionNotice);
+    }
     showSummarizingContext();
     setLoadingIndicator(summaryText, randomSummarizeVerb());
 
@@ -3773,32 +3901,81 @@ function setFileUploadError(message = "") {
   fileUploadError.classList.toggle("hidden", !message);
 }
 
-async function transcribeMediaInput({ file = null, url = "" } = {}) {
-  const { resolveMediaTranscript } =
-    await import("../lib/extract/mediaTranscribe.js");
+async function transcribeMediaInput({ file = null, url = "", signal } = {}) {
   const settings = await getSettings();
   const modelId = settings.transcriptionModel;
   const runtimePreference = settings.transcriptionRuntime;
-  setLoadingIndicator(
-    summaryText,
-    t("transcriptionLoading", [runtimePreference]),
-  );
-  const result = await resolveMediaTranscript({
-    file,
-    url,
-    modelId,
-    runtimePreference,
-  });
-  const runtimeLabel = result?.runtime
-    ? result.runtime.toUpperCase()
-    : runtimePreference.toUpperCase();
-  const statusText = result?.fallbackReason
-    ? t("transcriptionDoneFallback", [runtimeLabel, result.fallbackReason])
-    : t("transcriptionDone", [runtimeLabel]);
-  if (transcriptionRuntimeStatus) {
-    transcriptionRuntimeStatus.textContent = statusText;
+
+  let result;
+
+  signal?.throwIfAborted();
+
+  if (!file) {
+    const { resolveMediaTranscript } =
+      await import("../lib/extract/mediaTranscribe.js");
+
+    setLoadingIndicator(
+      summaryText,
+      t("transcriptionLoading", [runtimePreference]),
+    );
+
+    result = await resolveMediaTranscript({
+      file,
+      url,
+      modelId,
+      runtimePreference,
+    });
+  } else {
+    const { transcribeWithUserConsent } =
+      await import("./transcriptionWorkflow.js");
+
+    const selectedProvider = document.getElementById(
+      "transcriptionPreferredProvider",
+    )?.value;
+
+    const preferredProvider = ["local", "openai", "groq"].includes(
+      selectedProvider,
+    )
+      ? selectedProvider
+      : "local";
+
+    result = await transcribeWithUserConsent({
+      file,
+      url,
+      preferredProvider,
+      modelId,
+      runtimePreference,
+      signal,
+
+      onStatus(message) {
+        setLoadingIndicator(summaryText, message);
+        announce(message);
+      },
+    });
   }
-  setLoadingIndicator(summaryText, statusText);
+
+  signal?.throwIfAborted();
+
+  if (result.fallbackNotes?.length) {
+    announce(result.fallbackNotes.join(" "));
+  }
+
+  if (result?.runtime) {
+    const runtimeLabel = result.runtime.toUpperCase();
+
+    const statusText = result.fallbackReason
+      ? t("transcriptionDoneFallback", [runtimeLabel, result.fallbackReason])
+      : t("transcriptionDone", [runtimeLabel]);
+
+    if (transcriptionRuntimeStatus) {
+      transcriptionRuntimeStatus.textContent = statusText;
+    }
+
+    setLoadingIndicator(summaryText, statusText);
+  } else if (transcriptionRuntimeStatus) {
+    transcriptionRuntimeStatus.textContent = "";
+  }
+
   return result;
 }
 
@@ -3809,8 +3986,49 @@ async function extractUploadedFile(file) {
   // base64 -> decode round-trip held ~3x the file concurrently.
   const extension = uploadExtension(file.name);
   if (MEDIA_MIME_TYPES[extension]) {
-    const mediaResult = await transcribeMediaInput({ file });
-    await summarizeCustomContent(file.name, mediaResult.transcript);
+    if (activeTranscriptionController) return;
+
+    const controller = new AbortController();
+    activeTranscriptionController = controller;
+
+    showOnlyView("summaryView");
+    cancelSummarizeBtn.textContent = t("cancel");
+    cancelSummarizeBtn.disabled = false;
+    cancelSummarizeBtn.classList.remove("hidden");
+
+    let mediaResult;
+
+    try {
+      mediaResult = await transcribeMediaInput({
+        file,
+        signal: controller.signal,
+      });
+
+      controller.signal.throwIfAborted();
+    } finally {
+      if (activeTranscriptionController === controller) {
+        activeTranscriptionController = null;
+        cancelSummarizeBtn.classList.add("hidden");
+      }
+    }
+    const cloudProviderLabels = {
+      "cloud-transcription:openai": "OpenAI",
+      "cloud-transcription:groq": "Groq",
+    };
+    const sourceLabel =
+      mediaResult.source === "on-device-transcription"
+        ? t("transcriptionSourceLocal")
+        : cloudProviderLabels[mediaResult.source]
+          ? t("transcriptionSourceCloud", [
+              cloudProviderLabels[mediaResult.source],
+            ])
+          : "";
+
+    const notice = [...(mediaResult.fallbackNotes || []), sourceLabel]
+      .filter(Boolean)
+      .join(" ");
+
+    await summarizeCustomContent(file.name, mediaResult.transcript, "", notice);
     return;
   }
   assertUploadOk(file);
@@ -3887,6 +4105,66 @@ async function extractUploadedFile(file) {
       truncationNotice = t("fileTextTruncated", [
         String(MAX_EXTRACTED_TEXT_CHARS),
       ]);
+    }
+  } else if (extension === ".pptx") {
+    let arrayBuffer = await file.arrayBuffer();
+    try {
+      assertUploadSizeOk(arrayBuffer.byteLength, "PPTX file");
+      const { extractPptxText } = await import("../lib/extract/pptxExtract.js");
+      const capped = truncateWithNote(
+        await extractPptxText(arrayBuffer),
+        MAX_EXTRACTED_TEXT_CHARS,
+        "PPTX file",
+      );
+      text = capped.text;
+      if (capped.truncated) {
+        truncationNotice = t("fileTextTruncated", [
+          String(MAX_EXTRACTED_TEXT_CHARS),
+        ]);
+      }
+    } finally {
+      // eslint-disable-next-line no-useless-assignment
+      arrayBuffer = null;
+    }
+  } else if (extension === ".xlsx") {
+    let arrayBuffer = await file.arrayBuffer();
+    try {
+      assertUploadSizeOk(arrayBuffer.byteLength, "XLSX file");
+      const { extractXlsxText } = await import("../lib/extract/xlsxExtract.js");
+      const capped = truncateWithNote(
+        await extractXlsxText(arrayBuffer),
+        MAX_EXTRACTED_TEXT_CHARS,
+        "XLSX file",
+      );
+      text = capped.text;
+      if (capped.truncated) {
+        truncationNotice = t("fileTextTruncated", [
+          String(MAX_EXTRACTED_TEXT_CHARS),
+        ]);
+      }
+    } finally {
+      // eslint-disable-next-line no-useless-assignment
+      arrayBuffer = null;
+    }
+  } else if (extension === ".epub") {
+    let arrayBuffer = await file.arrayBuffer();
+    try {
+      assertUploadSizeOk(arrayBuffer.byteLength, "EPUB file");
+      const { extractEpubText } = await import("../lib/extract/epubExtract.js");
+      const capped = truncateWithNote(
+        await extractEpubText(arrayBuffer),
+        MAX_EXTRACTED_TEXT_CHARS,
+        "EPUB file",
+      );
+      text = capped.text;
+      if (capped.truncated) {
+        truncationNotice = t("fileTextTruncated", [
+          String(MAX_EXTRACTED_TEXT_CHARS),
+        ]);
+      }
+    } finally {
+      // eslint-disable-next-line no-useless-assignment
+      arrayBuffer = null;
     }
   } else {
     // Plain-text branch (txt/md/json/html): stream only the head of the file
@@ -3977,6 +4255,11 @@ async function handleFile(file) {
       await summarizeFile(file);
     }
   } catch (err) {
+    if (err?.name === "AbortError") {
+      showOnlyView("homeView");
+      return;
+    }
+
     console.error("File read failed:", err);
     showOnlyView("homeView");
     // User-facing messages already name the problem; a raw browser or
