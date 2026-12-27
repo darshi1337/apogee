@@ -124,6 +124,94 @@
     "message": "Past Summaries",
     "description": "Past summaries heading"
   },
+  "searchPastSummaries": {
+    "message": "Search titles and content…",
+    "description": "Search past summaries by title or content"
+  },
+  "filterFrom": {
+    "message": "From",
+    "description": "Start date filter label"
+  },
+  "filterTo": {
+    "message": "To",
+    "description": "End date filter label"
+  },
+  "filterSource": {
+    "message": "Source",
+    "description": "Summary source type filter label"
+  },
+  "filterSort": {
+    "message": "Sort",
+    "description": "Summary sorting label"
+  },
+  "allSources": {
+    "message": "All sources",
+    "description": "Show summaries from all source types"
+  },
+  "sourceWebPage": {
+    "message": "Web page",
+    "description": "Web page source filter option"
+  },
+  "sourceWikipedia": {
+    "message": "Wikipedia",
+    "description": "Wikipedia source filter option"
+  },
+  "sourceMultiplePages": {
+    "message": "Multiple pages",
+    "description": "Multiple pages source filter option"
+  },
+  "sourceYouTube": {
+    "message": "YouTube",
+    "description": "YouTube source filter option"
+  },
+  "sourceBilibili": {
+    "message": "Bilibili",
+    "description": "Bilibili source filter option"
+  },
+  "sourceReddit": {
+    "message": "Reddit",
+    "description": "Reddit source filter option"
+  },
+  "sourceGitHub": {
+    "message": "GitHub",
+    "description": "GitHub source filter option"
+  },
+  "sourceGmail": {
+    "message": "Gmail",
+    "description": "Gmail source filter option"
+  },
+  "sourceStackOverflow": {
+    "message": "Stack Overflow",
+    "description": "Stack Overflow source filter option"
+  },
+  "sourceSelection": {
+    "message": "Text selection",
+    "description": "Text selection source filter option"
+  },
+  "sourceOther": {
+    "message": "Other",
+    "description": "Other source filter option"
+  },
+  "sortRelevance": {
+    "message": "Relevance",
+    "description": "Sort summaries by relevance"
+  },
+  "sortNewest": {
+    "message": "Newest first",
+    "description": "Sort summaries newest first"
+  },
+  "sortOldest": {
+    "message": "Oldest first",
+    "description": "Sort summaries oldest first"
+  },
+  "sortTitle": {
+    "message": "Title (A–Z)",
+    "description": "Sort summaries alphabetically by title"
+  },
+  "resetFilters": {
+    "message": "Reset filters",
+    "description": "Reset past summaries search and filters"
+  },
   "filterByTitle": {
     "message": "Filter by title…",
     "description": "Past summaries filter placeholder"

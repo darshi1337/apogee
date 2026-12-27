@@ -323,6 +323,11 @@ const tokensPerSecBadgeAsk = document.getElementById("tokensPerSecBadgeAsk");
 const pastSummariesSection = document.getElementById("pastSummariesSection");
 const pastSummariesList = document.getElementById("pastSummariesList");
 const pastSummariesFilter = document.getElementById("pastSummariesFilter");
+const pastSummariesFrom = document.getElementById("pastSummariesFrom");
+const pastSummariesTo = document.getElementById("pastSummariesTo");
+const pastSummariesType = document.getElementById("pastSummariesType");
+const pastSummariesSort = document.getElementById("pastSummariesSort");
+const pastSummariesReset = document.getElementById("pastSummariesReset");
 const exportAllJsonBtn = document.getElementById("exportAllJsonBtn");
 const settingsBtn = document.getElementById("settingsBtn");
 const settingsBtn2 = document.getElementById("settingsBtn2");
@@ -1588,19 +1593,35 @@ async function fetchPastSummaryTexts(entries) {
 
 function renderPastSummaryCards(entries, stored) {
   pastSummariesList.innerHTML = "";
+
+  let renderedCount = 0;
+
   for (const entry of entries) {
     const text = stored[entry.s];
     if (!text) continue;
+
     pastSummariesList.appendChild(buildPastSummaryCard(entry, text));
+    renderedCount++;
   }
+
+  if (renderedCount === 0) {
+    const emptyMessage = document.createElement("p");
+    emptyMessage.className = "past-summaries-empty";
+    emptyMessage.textContent = t("noMatchingSummaries");
+    pastSummariesList.appendChild(emptyMessage);
+  }
+
+  return renderedCount;
 }
 
-function showPastSummariesEmpty() {
-  pastSummariesList.querySelector(".past-summaries-empty")?.remove();
-  const msg = document.createElement("div");
-  msg.className = "past-summaries-empty";
-  msg.textContent = t("noMatchingSummaries");
-  pastSummariesList.appendChild(msg);
+function hasActivePastSummaryFilters() {
+  return Boolean(
+    pastSummariesFilter?.value.trim() ||
+    pastSummariesFrom?.value ||
+    pastSummariesTo?.value ||
+    (pastSummariesType && pastSummariesType.value !== "all") ||
+    (pastSummariesSort && pastSummariesSort.value !== "newest"),
+  );
 }
 
 const pastSummariesController = createPastSummariesController({
@@ -1609,24 +1630,42 @@ const pastSummariesController = createPastSummariesController({
   search: searchPastSummaries,
   clearSearchCache: clearPastSummariesSearchCache,
   recentCount: PAST_SUMMARIES_SHOWN,
+  getFilters: () => ({
+    from: pastSummariesFrom?.value || "",
+    to: pastSummariesTo?.value || "",
+    type: pastSummariesType?.value || "all",
+    sort: pastSummariesSort?.value || "newest",
+  }),
   renderRecent(entries, stored) {
-    renderPastSummaryCards(entries, stored);
-    const hasCards = pastSummariesList.children.length > 0;
-    pastSummariesSection.classList.toggle("hidden", !hasCards);
+    const renderedCount = renderPastSummaryCards(entries, stored);
+    const showSection = renderedCount > 0 || hasActivePastSummaryFilters();
+
+    pastSummariesSection.classList.toggle("hidden", !showSection);
+
     if (pastSummariesFilter) {
-      pastSummariesFilter.value = "";
-      pastSummariesFilter.classList.toggle("hidden", !hasCards);
+      pastSummariesFilter.classList.toggle("hidden", !showSection);
+    }
+
+    for (const filter of [
+      pastSummariesFrom,
+      pastSummariesTo,
+      pastSummariesType,
+      pastSummariesSort,
+    ]) {
+      filter?.classList.toggle("hidden", !showSection);
     }
   },
   renderResults(entries, stored) {
     renderPastSummaryCards(entries, stored);
-    if (pastSummariesList.children.length === 0) showPastSummariesEmpty();
+    pastSummariesSection.classList.remove("hidden");
+    pastSummariesFilter?.classList.remove("hidden");
   },
   onError: (err) => console.error("Past summaries filter error:", err),
 });
 
 async function loadPastSummaries() {
   if (pastSummariesFilter) pastSummariesFilter.value = "";
+  updateRelevanceOption();
   await pastSummariesController.loadRecent();
 }
 
@@ -1642,11 +1681,55 @@ chrome.storage.onChanged.addListener((changes, area) => {
   loadPastSummaries().catch((err) => console.error(err));
 });
 
+function updateRelevanceOption() {
+  const relevanceOption = pastSummariesSort?.querySelector(
+    'option[value="relevance"]',
+  );
+
+  if (!relevanceOption) return;
+
+  const hasSearchQuery = Boolean(pastSummariesFilter?.value.trim());
+
+  relevanceOption.disabled = !hasSearchQuery;
+
+  if (!hasSearchQuery && pastSummariesSort.value === "relevance") {
+    pastSummariesSort.value = "newest";
+  }
+}
+
 if (pastSummariesFilter) {
   pastSummariesFilter.addEventListener("input", () => {
+    updateRelevanceOption();
     pastSummariesController.input(pastSummariesFilter.value);
   });
 }
+
+updateRelevanceOption();
+for (const filter of [
+  pastSummariesFrom,
+  pastSummariesTo,
+  pastSummariesType,
+  pastSummariesSort,
+]) {
+  filter?.addEventListener("change", () => {
+    pastSummariesController
+      .searchNow(pastSummariesFilter?.value || "")
+      .catch((err) => console.error("Past summaries filter error:", err));
+  });
+}
+pastSummariesReset?.addEventListener("click", () => {
+  if (pastSummariesFilter) pastSummariesFilter.value = "";
+  if (pastSummariesFrom) pastSummariesFrom.value = "";
+  if (pastSummariesTo) pastSummariesTo.value = "";
+  if (pastSummariesType) pastSummariesType.value = "all";
+  if (pastSummariesSort) pastSummariesSort.value = "newest";
+
+  updateRelevanceOption();
+
+  pastSummariesController
+    .loadRecent()
+    .catch((err) => console.error("Past summaries reset error:", err));
+});
 
 function showSummarizingContext() {
   const heading = document.querySelector(
