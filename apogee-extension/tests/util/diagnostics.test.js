@@ -186,7 +186,7 @@ test("formatDiagnosticsMarkdown: marks defaults with _\\(default\\)_ and escapes
     { "extra|note": "a\\b|c" },
     [],
   );
-  assert.match(md, /\| theme \| dark _\(default\)_ \|/);
+  assert.match(md, /\| theme \| system _\(default\)_ \|/);
   const providerRow = md.split("\n").find((l) => l.includes("| provider |"));
   assert.ok(providerRow);
   assert.doesNotMatch(providerRow, /_\(default\)_/);

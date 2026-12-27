@@ -514,3 +514,53 @@ test("Firefox remote readiness checks optional generation permissions locally", 
     delete globalThis.chrome;
   }
 });
+
+test("every provider adapter forwards string domSnapshot and omits empty or non-string values", async () => {
+  const sent = [];
+  globalThis.chrome = {
+    runtime: {
+      sendMessage: (message, callback) => {
+        sent.push(message);
+        callback({ streamId: "stream-id" });
+      },
+    },
+  };
+  try {
+    for (const type of Object.values(PROVIDERS)) {
+      sent.length = 0;
+      const provider = getProvider(settings({ provider: type }));
+      await provider.summarize({
+        title: "Title",
+        url: "https://example.com",
+        content: "Body",
+        mode: "bullets",
+        type: "article",
+        domSnapshot: "[HEADING] Overview",
+      });
+      assert.strictEqual(sent.length, 1, type);
+      assert.strictEqual(
+        sent[0].payload.domSnapshot,
+        "[HEADING] Overview",
+        `${type} should forward string domSnapshot`,
+      );
+
+      for (const bad of ["", null, undefined, { headings: [] }]) {
+        sent.length = 0;
+        await provider.summarize({
+          title: "Title",
+          url: "https://example.com",
+          content: "Body",
+          mode: "bullets",
+          type: "article",
+          domSnapshot: bad,
+        });
+        assert.ok(
+          !Object.hasOwn(sent[0].payload, "domSnapshot"),
+          `${type} should omit invalid/empty domSnapshot`,
+        );
+      }
+    }
+  } finally {
+    delete globalThis.chrome;
+  }
+});

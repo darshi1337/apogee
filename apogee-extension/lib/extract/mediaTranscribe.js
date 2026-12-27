@@ -333,7 +333,7 @@ export async function transcribePcm(
     runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
     gpu,
     pipelineFactory = null,
-    configureWasmFn = null,
+    configureWasmFn,
   } = {},
 ) {
   const transcriber = await loadAsrPipeline({
@@ -671,10 +671,10 @@ export async function decodeAudio(rawBytes, { fallbackDecodeFn = null } = {}) {
 
   const reason =
     primaryError?.name === "EncodingError"
-      ? "Unsupported or unknown audio codec in this container."
-      : "This audio/video format could not be decoded by the browser.";
+      ? "Couldn't decode the audio in this file (unsupported or unknown audio codec in this container)."
+      : "Couldn't decode the audio in this file. It may have no audio track, be damaged, or use a codec this browser does not support (such as ALAC or AC-3).";
   throw new UserFacingError(
-    `${reason} Try MP3, WAV, M4A, or AAC-encoded MP4.`,
+    `${reason} Convert it to MP3, WAV, or FLAC and try again.`,
     { cause: primaryError },
   );
 }

@@ -12,6 +12,7 @@ import { detectPrimaryLanguage } from "../language/detectLanguage.js";
 import { chatStream } from "../engines/ollamaClient.js";
 import { mapReduceStream } from "./mapReduce.js";
 import { summarizeYoutube } from "./youtubeSummarize.js";
+import { planDomSnapshot } from "./domSnapshot.js";
 
 const POST_CONTEXT_EXCERPT_CHARS = 800;
 
@@ -40,6 +41,8 @@ export async function* summarizeText(
     customInstructions,
     isSelection = false,
     focusKeyword = "",
+    domSnapshot = "",
+    maxChunkChars,
   },
   {
     chunkTextFn = chunkBySections,
@@ -71,6 +74,10 @@ export async function* summarizeText(
 
   const isDiscussion = isDiscussionType(type);
   const buildPrompt = isDiscussion ? buildDiscussionPrompt : buildSummaryPrompt;
+  const { snapshot: boundedSnapshot, chunkChars } =
+    isDiscussion || isSelection
+      ? { snapshot: "", chunkChars: maxChunkChars }
+      : planDomSnapshot(domSnapshot, { model, maxChunkChars });
 
   const postExcerpt = isDiscussion ? discussionPostExcerpt(text) : "";
   const withPostContext = (chunk, i) =>
@@ -82,7 +89,7 @@ export async function* summarizeText(
     mode === "bullets" ? buildScaledBulletsStyle(partials.length) : undefined;
 
   yield* mapReduceStream(
-    { text, model, host, signal, language },
+    { text, model, host, signal, language, maxChunkChars: chunkChars },
     {
       chunkTextFn,
       chatStreamFn,
@@ -102,6 +109,7 @@ export async function* summarizeText(
             undefined,
             isSelection,
             focusKeyword,
+            boundedSnapshot,
           ),
           customInstructions,
         ),
@@ -117,7 +125,14 @@ export async function* summarizeText(
               focusKeyword,
             )
         : (chunk, i, total) =>
-            buildExtractNotesPrompt(title, chunk, i, total, focusKeyword),
+            buildExtractNotesPrompt(
+              title,
+              chunk,
+              i,
+              total,
+              focusKeyword,
+              boundedSnapshot,
+            ),
       buildReduce: isDiscussion
         ? (partials) =>
             withCustomInstructions(
@@ -141,6 +156,7 @@ export async function* summarizeText(
                 mode,
                 scaledFor(partials),
                 focusKeyword,
+                boundedSnapshot,
               ),
               customInstructions,
             ),
