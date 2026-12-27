@@ -760,6 +760,16 @@ test("persistSummary saves without a vector or embedder by default", async () =>
   });
 });
 
+test("persistSummary saves the page type in the index entry", async () => {
+  const data = installFakeStorage();
+
+  await persistSummary("k1", "p1", "summary text", "Title 1", null, {
+    pageType: "wikipedia",
+  });
+
+  assert.strictEqual(data.cacheOrder[0].type, "wikipedia");
+});
+
 test("persistSummary never calls an embedder supplied in options", async (t) => {
   const data = installFakeStorage();
   const embedTextsFn = t.mock.fn(async () => [[0.1, 0.2, 0.3]]);

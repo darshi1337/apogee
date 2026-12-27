@@ -1610,14 +1610,18 @@ function renderPastSummaryCards(entries, stored) {
     emptyMessage.textContent = t("noMatchingSummaries");
     pastSummariesList.appendChild(emptyMessage);
   }
+
+  return renderedCount;
 }
 
-function showPastSummariesEmpty() {
-  pastSummariesList.querySelector(".past-summaries-empty")?.remove();
-  const msg = document.createElement("div");
-  msg.className = "past-summaries-empty";
-  msg.textContent = t("noMatchingSummaries");
-  pastSummariesList.appendChild(msg);
+function hasActivePastSummaryFilters() {
+  return Boolean(
+    pastSummariesFilter?.value.trim() ||
+    pastSummariesFrom?.value ||
+    pastSummariesTo?.value ||
+    (pastSummariesType && pastSummariesType.value !== "all") ||
+    (pastSummariesSort && pastSummariesSort.value !== "newest"),
+  );
 }
 
 const pastSummariesController = createPastSummariesController({
@@ -1633,12 +1637,13 @@ const pastSummariesController = createPastSummariesController({
     sort: pastSummariesSort?.value || "newest",
   }),
   renderRecent(entries, stored) {
-    renderPastSummaryCards(entries, stored);
+    const renderedCount = renderPastSummaryCards(entries, stored);
+    const showSection = renderedCount > 0 || hasActivePastSummaryFilters();
 
-    pastSummariesSection.classList.remove("hidden");
+    pastSummariesSection.classList.toggle("hidden", !showSection);
 
     if (pastSummariesFilter) {
-      pastSummariesFilter.classList.remove("hidden");
+      pastSummariesFilter.classList.toggle("hidden", !showSection);
     }
 
     for (const filter of [
@@ -1647,18 +1652,20 @@ const pastSummariesController = createPastSummariesController({
       pastSummariesType,
       pastSummariesSort,
     ]) {
-      filter?.classList.remove("hidden");
+      filter?.classList.toggle("hidden", !showSection);
     }
   },
   renderResults(entries, stored) {
     renderPastSummaryCards(entries, stored);
-    if (pastSummariesList.children.length === 0) showPastSummariesEmpty();
+    pastSummariesSection.classList.remove("hidden");
+    pastSummariesFilter?.classList.remove("hidden");
   },
   onError: (err) => console.error("Past summaries filter error:", err),
 });
 
 async function loadPastSummaries() {
   if (pastSummariesFilter) pastSummariesFilter.value = "";
+  updateRelevanceOption();
   await pastSummariesController.loadRecent();
 }
 

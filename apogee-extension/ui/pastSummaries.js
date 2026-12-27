@@ -16,13 +16,14 @@ export function createPastSummariesController({
   let timeout = null;
   let snapshot = null;
 
-  function applyFilters(entries) {
+  function applyFilters(entries, sortOverride) {
     const {
       from = "",
       to = "",
       type = "all",
       sort = "newest",
     } = getFilters() || {};
+    const effectiveSort = sortOverride ?? sort;
     let filtered = entries.filter((entry) => {
       // Filter by date
       if (from || to) {
@@ -70,11 +71,11 @@ export function createPastSummariesController({
     });
 
     // Sort summaries
-    if (sort === "newest") {
+    if (effectiveSort === "newest") {
       filtered.sort((a, b) => (b.at || 0) - (a.at || 0));
-    } else if (sort === "oldest") {
+    } else if (effectiveSort === "oldest") {
       filtered.sort((a, b) => (a.at || 0) - (b.at || 0));
-    } else if (sort === "title") {
+    } else if (effectiveSort === "title") {
       filtered.sort((a, b) =>
         (a.t || "").localeCompare(b.t || "", undefined, {
           sensitivity: "base",
@@ -121,17 +122,18 @@ export function createPastSummariesController({
     if (signal.aborted) return;
 
     const filters = getFilters() || {};
+    const browseSort = filters.sort === "relevance" ? "newest" : filters.sort;
 
     const hasActiveFilters =
       Boolean(filters.from || filters.to) ||
       (filters.type && filters.type !== "all") ||
-      (filters.sort && filters.sort !== "newest");
+      (browseSort && browseSort !== "newest");
 
     const entries = hasActiveFilters
       ? cacheOrder
       : cacheOrder.slice(-recentCount).reverse();
 
-    const filtered = applyFilters(entries);
+    const filtered = applyFilters(entries, browseSort);
     const stored = await readTexts(filtered);
 
     if (signal.aborted) return;

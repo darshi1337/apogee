@@ -547,6 +547,51 @@ test("sorts summaries by oldest, newest and title", async () => {
   );
 });
 
+test("browse mode falls back to newest-first when relevance is selected", async () => {
+  const entries = [
+    {
+      s: "old",
+      t: "Old",
+      at: new Date("2026-01-10T12:00:00Z").getTime(),
+      type: "article",
+    },
+    {
+      s: "new",
+      t: "New",
+      at: new Date("2026-01-12T12:00:00Z").getTime(),
+      type: "article",
+    },
+    {
+      s: "middle",
+      t: "Middle",
+      at: new Date("2026-01-11T12:00:00Z").getTime(),
+      type: "article",
+    },
+  ];
+  const renders = [];
+
+  const controller = createPastSummariesController({
+    readIndex: async () => entries,
+    readTexts: async () => ({}),
+    search: async () => [],
+    renderResults: () => {},
+    renderRecent: (results) => renders.push(results),
+    clearSearchCache: () => {},
+    getFilters: () => ({
+      from: "2026-01-01",
+      to: "",
+      type: "article",
+      sort: "relevance",
+    }),
+  });
+
+  await controller.loadRecent();
+  assert.deepStrictEqual(
+    renders.at(-1).map((entry) => entry.s),
+    ["new", "middle", "old"],
+  );
+});
+
 test("past summaries show an empty state when no cards can be rendered", () => {
   assert.match(
     appSource,
@@ -557,19 +602,53 @@ test("past summaries show an empty state when no cards can be rendered", () => {
   assert.match(appSource, /past-summaries-empty/);
 });
 
-test("past summaries section and filters remain visible with no results", () => {
+test("past summaries section and filters stay visible only for cards or active filters", () => {
   assert.match(
     appSource,
-    /renderRecent\(entries, stored\)[\s\S]*?pastSummariesSection\.classList\.remove\("hidden"\)/,
+    /const showSection = renderedCount > 0 \|\| hasActivePastSummaryFilters\(\);/,
   );
+  assert.match(
+    appSource,
+    /pastSummariesSection\.classList\.toggle\("hidden", !showSection\)/,
+  );
+  assert.match(
+    appSource,
+    /pastSummariesFilter\.classList\.toggle\("hidden", !showSection\)/,
+  );
+  assert.match(
+    appSource,
+    /filter\?\.classList\.toggle\("hidden", !showSection\)/,
+  );
+});
 
-  assert.match(
-    appSource,
-    /pastSummariesFilter\.classList\.remove\("hidden"\)/,
-  );
+test("loadPastSummaries updates relevance state after clearing the search box", () => {
+  const start = appSource.indexOf("async function loadPastSummaries()");
+  const end = appSource.indexOf("chrome.storage.onChanged", start);
+  assert.notStrictEqual(start, -1);
+  assert.notStrictEqual(end, -1);
+  const body = appSource.slice(start, end);
+  assert.match(body, /pastSummariesFilter\.value = ""/);
+  assert.match(body, /updateRelevanceOption\(\)/);
+});
 
-  assert.match(
-    appSource,
-    /filter\?\.classList\.remove\("hidden"\)/,
+test("reset restores search, date, source and sort controls", () => {
+  const start = appSource.indexOf(
+    'pastSummariesReset?.addEventListener("click"',
   );
+  assert.notStrictEqual(start, -1);
+  const handler = appSource.slice(start);
+  for (const expected of [
+    'pastSummariesFilter.value = ""',
+    'pastSummariesFrom.value = ""',
+    'pastSummariesTo.value = ""',
+    'pastSummariesType.value = "all"',
+    'pastSummariesSort.value = "newest"',
+    "updateRelevanceOption()",
+    "loadRecent()",
+  ]) {
+    assert.ok(
+      handler.includes(expected),
+      `reset handler should include ${expected}`,
+    );
+  }
 });
