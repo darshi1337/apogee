@@ -2736,8 +2736,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 const SUMMARIZE_CONTEXT_MENU_ID = "apogee-summarize";
 const SUMMARIZE_SELECTION_CONTEXT_MENU_ID = "apogee-summarize-selection";
 const SUMMARIZE_TABS_CONTEXT_MENU_ID = "apogee-summarize-tabs";
+export const SUMMARIZE_LINK_OR_MEDIA_CONTEXT_MENU_ID =
+  "apogee-summarize-link-or-media";
 
-function setupContextMenus() {
+export function setupContextMenus() {
   if (typeof chrome === "undefined" || !chrome.contextMenus) return;
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
@@ -2749,6 +2751,11 @@ function setupContextMenus() {
       id: SUMMARIZE_SELECTION_CONTEXT_MENU_ID,
       title: "Summarize selection",
       contexts: ["selection"],
+    });
+    chrome.contextMenus.create({
+      id: SUMMARIZE_LINK_OR_MEDIA_CONTEXT_MENU_ID,
+      title: "Summarize link or media with Apogee",
+      contexts: ["link", "image", "audio", "video"],
     });
     chrome.contextMenus.create({
       id: SUMMARIZE_TABS_CONTEXT_MENU_ID,
@@ -3210,45 +3217,91 @@ export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
   }
 }
 
+export async function handleContextMenuClick(
+  info,
+  tab,
+  {
+    runSummarizeFn = runBackgroundSummarize,
+    requestPermFn = requestHostPermissions,
+    openTabFn = (opts) => chrome.tabs?.create?.(opts),
+    notifyFailedFn = notifyJobFailed,
+  } = {},
+) {
+  if (info.menuItemId === SUMMARIZE_CONTEXT_MENU_ID) {
+    if (!tab) return;
+    runSummarizeFn(tab, { notifyOnFinish: true }).catch((err) =>
+      notifyFailedFn(err),
+    );
+  } else if (info.menuItemId === SUMMARIZE_SELECTION_CONTEXT_MENU_ID) {
+    if (!tab) return;
+    runSummarizeFn(tab, {
+      notifyOnFinish: true,
+      selectionText: info.selectionText,
+    }).catch((err) => notifyFailedFn(err));
+  } else if (info.menuItemId === SUMMARIZE_LINK_OR_MEDIA_CONTEXT_MENU_ID) {
+    try {
+      const targetUrl = info.linkUrl || info.srcUrl || "";
+      const parsed = tryParseUrl(targetUrl);
+      if (
+        !parsed ||
+        (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+      ) {
+        throw new UserFacingError(
+          "Only HTTP(S) links and media URLs can be summarized from the context menu.",
+        );
+      }
+      const origins = siteOriginsForUrl(targetUrl);
+      if (origins.length > 0) {
+        const granted = await requestPermFn(origins);
+        if (!granted) {
+          throw new UserFacingError(
+            "Apogee needs permission to access that link or media URL.",
+          );
+        }
+      }
+      const createdTab = (await openTabFn({
+        url: targetUrl,
+        active: false,
+      })) || {
+        id: tab?.id,
+        url: targetUrl,
+        title: info.linkText || targetUrl,
+      };
+      await runSummarizeFn(createdTab, { notifyOnFinish: true });
+    } catch (error) {
+      notifyFailedFn(error);
+    }
+  } else if (info.menuItemId === SUMMARIZE_TABS_CONTEXT_MENU_ID) {
+    try {
+      // Must run before the first await so the click gesture is intact.
+      const granted = await requestSelectedTabAccess();
+      if (!granted) {
+        throw new UserFacingError(
+          "Apogee needs permission to read the selected tabs. Choose Allow when the browser asks, then try the multi-tab summary again.",
+        );
+      }
+      let targetTabs = [tab];
+      if (typeof chrome.tabs?.query === "function") {
+        const highlighted = await chrome.tabs.query({
+          highlighted: true,
+          currentWindow: true,
+        });
+        if (highlighted && highlighted.length > 0) {
+          targetTabs = highlighted;
+        }
+      }
+      await summarizeMultiTab(targetTabs);
+    } catch (error) {
+      notifyFailedFn(error);
+    }
+  }
+}
+
 if (
   typeof chrome !== "undefined" &&
   chrome.contextMenus?.onClicked?.addListener
 ) {
-  chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-    if (info.menuItemId === SUMMARIZE_CONTEXT_MENU_ID) {
-      if (!tab) return;
-      runBackgroundSummarize(tab, { notifyOnFinish: true }).catch((err) =>
-        notifyJobFailed(err),
-      );
-    } else if (info.menuItemId === SUMMARIZE_SELECTION_CONTEXT_MENU_ID) {
-      if (!tab) return;
-      runBackgroundSummarize(tab, {
-        notifyOnFinish: true,
-        selectionText: info.selectionText,
-      }).catch((err) => notifyJobFailed(err));
-    } else if (info.menuItemId === SUMMARIZE_TABS_CONTEXT_MENU_ID) {
-      try {
-        // Must run before the first await so the click gesture is intact.
-        const granted = await requestSelectedTabAccess();
-        if (!granted) {
-          throw new UserFacingError(
-            "Apogee needs permission to read the selected tabs. Choose Allow when the browser asks, then try the multi-tab summary again.",
-          );
-        }
-        let targetTabs = [tab];
-        if (typeof chrome.tabs?.query === "function") {
-          const highlighted = await chrome.tabs.query({
-            highlighted: true,
-            currentWindow: true,
-          });
-          if (highlighted && highlighted.length > 0) {
-            targetTabs = highlighted;
-          }
-        }
-        await summarizeMultiTab(targetTabs);
-      } catch (error) {
-        notifyJobFailed(error);
-      }
-    }
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    void handleContextMenuClick(info, tab);
   });
 }
