@@ -137,6 +137,63 @@ async function injectExtractors(tabId, expectedVersion) {
   });
 }
 
+export async function waitForRenderedDom(
+  tabId,
+  settleMs = 300,
+  maxWaitMs = 1500,
+) {
+  if (
+    typeof chrome === "undefined" ||
+    !chrome.scripting?.executeScript ||
+    tabId == null
+  ) {
+    return false;
+  }
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    func: (settle, maxWait) =>
+      new Promise((resolve) => {
+        const deadline = setTimeout(resolve, maxWait);
+        let settleTimer = null;
+        const finish = () => {
+          clearTimeout(deadline);
+          if (settleTimer) clearTimeout(settleTimer);
+          observer.disconnect();
+          resolve(true);
+        };
+        const bump = () => {
+          if (settleTimer) clearTimeout(settleTimer);
+          settleTimer = setTimeout(finish, settle);
+        };
+        const observer = new MutationObserver(bump);
+        if (document.body) {
+          observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+          });
+        }
+        bump();
+      }),
+    args: [settleMs, maxWaitMs],
+  });
+  return true;
+}
+
+export async function prepareOptInLocalRendering(
+  tab,
+  { allowLocalJsRendering = false, waitFn = waitForRenderedDom } = {},
+) {
+  if (!allowLocalJsRendering || tab?.id == null) {
+    return false;
+  }
+  try {
+    return await waitFn(tab.id);
+  } catch {
+    return false;
+  }
+}
+
 export async function extractFromActiveTab(tab) {
   const tabId = tab.id;
 

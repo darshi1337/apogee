@@ -1650,6 +1650,28 @@
 
           <div class="settings-card">
             <div class="card-title">
+              <span class="ico" data-ico="zap" aria-hidden="true"></span>
+              <span>JS-heavy page rendering</span>
+            </div>
+
+            <label class="radio-option">
+              <input
+                type="radio"
+                name="allowLocalJsRendering"
+                value="off"
+                checked
+              />
+              <span>Standard extraction only (default)</span>
+            </label>
+
+            <label class="radio-option">
+              <input type="radio" name="allowLocalJsRendering" value="on" />
+              <span>Wait for dynamic JS rendering on SPA/article pages</span>
+            </label>
+          </div>
+
+          <div class="settings-card">
+            <div class="card-title">
               <span class="ico" data-ico="lines" aria-hidden="true"></span>
               <span data-i18n="speakerIdentityTitle"
                 >Speaker identification</span

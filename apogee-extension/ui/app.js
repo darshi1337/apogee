@@ -135,6 +135,7 @@ import {
   extractFromActiveTab,
   extractPdfContent,
   ensureTabUrl,
+  prepareOptInLocalRendering,
 } from "../lib/extract/pageExtraction.js";
 import {
   assertUploadOk,
@@ -454,6 +455,9 @@ const sponsorBlockRadios = document.querySelectorAll(
 );
 const keylessFallbackRadios = document.querySelectorAll(
   'input[name="allowKeylessFallback"]',
+);
+const localJsRenderingRadios = document.querySelectorAll(
+  'input[name="allowLocalJsRendering"]',
 );
 const identifySpeakersRadios = document.querySelectorAll(
   'input[name="identifySpeakers"]',
@@ -1034,6 +1038,11 @@ async function applySettingsToUI(settings) {
   );
   if (keylessFallbackRadio) keylessFallbackRadio.checked = true;
 
+  const localJsRenderingRadio = document.querySelector(
+    `input[name="allowLocalJsRendering"][value="${settings.allowLocalJsRendering ? "on" : "off"}"]`,
+  );
+  if (localJsRenderingRadio) localJsRenderingRadio.checked = true;
+
   const identifySpeakersRadio = document.querySelector(
     `input[name="identifySpeakers"][value="${settings.identifySpeakers ? "on" : "off"}"]`,
   );
@@ -1246,6 +1255,10 @@ async function getPageData(tab) {
   if (tab?.url) {
     await ensurePermissionsOrThrow(tab.url);
   }
+  const settingsForExtract = await getSettings();
+  await prepareOptInLocalRendering(tab, {
+    allowLocalJsRendering: settingsForExtract.allowLocalJsRendering,
+  });
   let resolvedPageData = null;
   let directError = null;
   let isPdfPage = false;
@@ -4709,6 +4722,12 @@ keylessFallbackRadios.forEach((radio) => {
 identifySpeakersRadios.forEach((radio) => {
   radio.addEventListener("change", async () => {
     await saveSettings({ identifySpeakers: radio.value === "on" });
+  });
+});
+
+localJsRenderingRadios.forEach((radio) => {
+  radio.addEventListener("change", async () => {
+    await saveSettings({ allowLocalJsRendering: radio.value === "on" });
   });
 });
 
