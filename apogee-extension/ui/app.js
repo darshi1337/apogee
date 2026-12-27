@@ -22,6 +22,7 @@ import {
 } from "../lib/engines/engineRules.js";
 import { estimateTokens } from "../lib/engines/modelLimits.js";
 import {
+  MAX_HISTORY_TURNS,
   buildFollowupContext,
   resolveAskPageData,
 } from "../lib/summarize/askContext.js";
@@ -264,6 +265,7 @@ if (typeof chrome.tabs?.onUpdated === "function") {
     if (isSidePanelSurface && isRouteChange(activePageUrl, changeInfo.url)) {
       activePageUrl = changeInfo.url;
       currentPageData = null;
+      clearAskHistory();
       refreshSidePanelForActiveTab();
     }
   });
@@ -494,6 +496,16 @@ let currentSummarySource = { text: "", pageData: null };
 let currentSummaryLanguage = null;
 let currentTranslationEngine = null;
 let askHistory = [];
+let askHistoryContextKey = "";
+
+function clearAskHistory() {
+  askHistory = [];
+  askHistoryContextKey = "";
+}
+
+function getAskContextKey(pageData, summaryText) {
+  return `${pageData?.url || ""}\0${pageData?.title || ""}\0${summaryText || ""}`;
+}
 
 // Review prompt is shown only when a successfully saved summary is available.
 async function refreshReviewAsk() {
@@ -2436,7 +2448,7 @@ function returnToAskAfterCancel(tabId) {
 // blank success. Callers add their own announce / badge / persistence.
 function showEmptySummaryFault() {
   currentSummaryText = "";
-  askHistory = [];
+  clearAskHistory();
   renderError(summaryText, EMPTY_SUMMARY_MESSAGE);
   setSummaryCopyButtonsVisible(false);
 }
@@ -2519,6 +2531,7 @@ async function consumeSummaryStream(
   if (isCurrent()) {
     if (hasSummary) {
       currentSummaryText = text;
+      clearAskHistory();
       currentSummarySource = {
         text,
         pageData: customRun ? customRunData(text) : context.pageData,
@@ -2939,6 +2952,9 @@ async function consumeAnswerStream(stream, { tab, question }) {
   currentAnswerText = cleanModelOutput(fullText);
   if (started && currentAnswerText) {
     askHistory.push({ question, answer: currentAnswerText });
+    if (askHistory.length > MAX_HISTORY_TURNS) {
+      askHistory = askHistory.slice(-MAX_HISTORY_TURNS);
+    }
   }
   copyAnswerBtn.classList.toggle("hidden", !started);
   announce(started ? t("answerReady") : EMPTY_ANSWER_MESSAGE);
@@ -2989,6 +3005,11 @@ async function submitQuestion(question) {
       getPageDataFn: getPageData,
     });
     currentPageData = pageData;
+    const nextAskKey = getAskContextKey(pageData, currentSummaryText);
+    if (askHistoryContextKey !== nextAskKey) {
+      askHistory = [];
+      askHistoryContextKey = nextAskKey;
+    }
 
     const settings = await getSettings();
     const content = buildFollowupContext({
@@ -3706,6 +3727,7 @@ async function summarizeCustomContent(
     }
     content = capped.text;
     currentPageData = { type: "article", content, custom: { title, url } };
+    clearAskHistory();
     showOnlyView("summaryView");
 
     const notice = document.getElementById("transcriptionNotice");

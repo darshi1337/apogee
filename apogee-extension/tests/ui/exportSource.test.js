@@ -155,6 +155,7 @@ function harness() {
     "setLinkifyOriginFromUrl",
     "updateExtractorChip",
     "setTimeSavedBadgeLabel",
+    "clearAskHistory",
   ]) {
     context[name] = noop;
   }
