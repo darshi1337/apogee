@@ -101,7 +101,11 @@ test("loadAsrPipeline falls back to WASM when WebGPU pipeline initialization fai
   const diag = getTranscriptionDiagnostics();
   assert.equal(diag.activeRuntime, "wasm");
   assert.equal(diag.modelId, "onnx-community/whisper-base");
-  assert.match(diag.fallbackReason, /WebGPU shader compilation failed/);
+  assert.equal(
+    diag.fallbackReason,
+    "WebGPU could not start; fell back to WASM.",
+  );
+  assert.doesNotMatch(diag.fallbackReason, /WebGPU shader compilation failed/);
   assert.equal(diag.loaded, true);
 
   await disposeTranscriptionPipelines({ reason: "test-cleanup" });
