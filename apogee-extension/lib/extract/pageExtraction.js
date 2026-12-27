@@ -109,6 +109,7 @@ async function injectExtractors(tabId, expectedVersion) {
       "/content/extractors/video.js",
       "/content/extractors/youtube.js",
       "/content/extractors/bilibili.js",
+      "/content/extractors/chinesePodcast.js",
       "/content/extractors/gmail.js",
       "/content/extractors/hackernews.js",
       "/content/extractors/reddit.js",

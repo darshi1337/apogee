@@ -31,6 +31,10 @@ async function extractPageContent() {
   const hostedExtractors = [
     [["youtube.com", "youtu.be"], extractYoutube],
     [["bilibili.com"], extractBilibili],
+    [
+      ["xiaoyuzhoufm.com", "himalaya.com", "qingting.fm", "ximalaya.com"],
+      extractChinesePodcast,
+    ],
     [["mail.google.com"], extractGmail],
     [["news.ycombinator.com"], extractHackerNews],
     [["reddit.com"], extractReddit],
