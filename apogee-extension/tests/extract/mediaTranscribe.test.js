@@ -5,8 +5,10 @@ import {
   convertToMono16k,
   diarizeTranscriptSegments,
   formatDiarizedTranscript,
+  hasSpeechActivity,
   isDiarizationSpeakerClass,
   resolveMediaTranscript,
+  transcribePcm,
 } from "../../lib/extract/mediaTranscribe.js";
 import {
   MAX_MEDIA_DURATION_SECONDS,
@@ -254,4 +256,49 @@ test("extension CSP permits network access for user-authorized media hosts witho
   assert.match(csp, /connect-src[^;]*\bhttp:/);
   assert.ok(manifest.optional_host_permissions.includes("*://*/*"));
   assert.ok(!manifest.host_permissions.includes("*://*/*"));
+});
+
+test("transcribePcm rejects silence, quiet noise, 50 Hz hum, and white noise before ASR (#946)", async () => {
+  const sampleRate = 16000;
+  const silence = new Float32Array(sampleRate * 2);
+  const quietNoise = new Float32Array(sampleRate * 2);
+  const hum50Hz = new Float32Array(sampleRate * 2);
+  const whiteNoise = new Float32Array(sampleRate * 2);
+  const speechTone = new Float32Array(sampleRate * 2);
+
+  let seed = 1337;
+  const nextRand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed / 0xffffffff) * 2 - 1;
+  };
+
+  for (let i = 0; i < sampleRate * 2; i++) {
+    quietNoise[i] = nextRand() * 0.001;
+    hum50Hz[i] = Math.sin((2 * Math.PI * 50 * i) / sampleRate) * 0.25;
+    whiteNoise[i] = nextRand() * 0.25;
+    speechTone[i] = Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 0.2;
+  }
+
+  assert.equal(hasSpeechActivity(silence), false);
+  assert.equal(hasSpeechActivity(quietNoise), false);
+  assert.equal(hasSpeechActivity(hum50Hz), false);
+  assert.equal(hasSpeechActivity(whiteNoise), false);
+  assert.equal(hasSpeechActivity(speechTone), true);
+
+  let asrCalled = 0;
+  for (const nonSpeech of [silence, quietNoise, hum50Hz, whiteNoise]) {
+    await assert.rejects(
+      transcribePcm(nonSpeech, {
+        pipelineFactory: async () => async () => {
+          asrCalled++;
+          return { text: "Thank you." };
+        },
+        configureWasmFn: async () => {},
+      }),
+      (err) =>
+        err instanceof UserFacingError &&
+        /No speech was detected in this media/i.test(err.message),
+    );
+  }
+  assert.equal(asrCalled, 0);
 });

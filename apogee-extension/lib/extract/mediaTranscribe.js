@@ -326,6 +326,50 @@ async function loadDiarizationModel() {
   return diarizationPromise;
 }
 
+const SPEECH_FRAME_SAMPLES = 320; // 20 ms at 16 kHz
+const MIN_SPEECH_FRAME_RMS = 0.005;
+const MIN_SPEECH_HP_RATIO = 0.08;
+const MAX_SPEECH_HP_RATIO = 1.15;
+const MIN_SPEECH_ZCR = 0.015;
+const MAX_SPEECH_ZCR = 0.38;
+
+export function hasSpeechActivity(pcm16k) {
+  if (!pcm16k || pcm16k.length === 0) return false;
+  const frameLen = Math.min(SPEECH_FRAME_SAMPLES, pcm16k.length);
+  for (let start = 0; start < pcm16k.length; start += frameLen) {
+    const end = Math.min(start + frameLen, pcm16k.length);
+    const len = end - start;
+    if (len < 16) continue;
+    let sumSq = 0;
+    let hpSumSq = 0;
+    let crossings = 0;
+    let prev = pcm16k[start];
+    for (let i = start; i < end; i++) {
+      const sample = pcm16k[i];
+      sumSq += sample * sample;
+      const diff = sample - prev;
+      hpSumSq += diff * diff;
+      if ((sample >= 0 && prev < 0) || (sample < 0 && prev >= 0)) {
+        crossings++;
+      }
+      prev = sample;
+    }
+    const rms = Math.sqrt(sumSq / len);
+    if (rms < MIN_SPEECH_FRAME_RMS) continue;
+    const hpRatio = Math.sqrt(hpSumSq / len) / rms;
+    const zcr = crossings / len;
+    if (
+      hpRatio >= MIN_SPEECH_HP_RATIO &&
+      hpRatio <= MAX_SPEECH_HP_RATIO &&
+      zcr >= MIN_SPEECH_ZCR &&
+      zcr <= MAX_SPEECH_ZCR
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function transcribePcm(
   pcm16k,
   {
@@ -336,6 +380,9 @@ export async function transcribePcm(
     configureWasmFn = null,
   } = {},
 ) {
+  if (!hasSpeechActivity(pcm16k)) {
+    throw new UserFacingError("No speech was detected in this media.");
+  }
   const transcriber = await loadAsrPipeline({
     modelId,
     runtimePreference,
@@ -348,6 +395,7 @@ export async function transcribePcm(
     return_timestamps: true,
     chunk_length_s: 30,
     stride_length_s: 5,
+    no_speech_threshold: 0.6,
   });
   const chunks = Array.isArray(result?.chunks) ? result.chunks : [];
   const segments = chunks
