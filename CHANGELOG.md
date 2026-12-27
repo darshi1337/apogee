@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Add local OCR for scanned PDFs and images (#858) (#878) ([9aa4ced](https://github.com/darshi1337/apogee/commit/9aa4cedd0eaba7782095560a8bb92e4fa8247bd4))
 - Add chunked ranged decode for long audio and video (#903) ([b6b0eff](https://github.com/darshi1337/apogee/commit/b6b0eff9737ea5f01acc426c4245520cb6564991))
 - Add EPUB, PPTX, and XLSX extraction support (#921) ([ac78741](https://github.com/darshi1337/apogee/commit/ac7874177cd2a5ed8a16bead6c2eb4932e280a59))
+- Add consent-gated cloud transcription fallback (#922) ([091e157](https://github.com/darshi1337/apogee/commit/091e157305b8b88183be249585c6a46239b875ca))
 
 ### Fixed
 
