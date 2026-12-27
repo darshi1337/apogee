@@ -7,6 +7,7 @@ import {
   formatDiarizedTranscript,
   isDiarizationSpeakerClass,
   resolveMediaTranscript,
+  transcribePcm,
 } from "../../lib/extract/mediaTranscribe.js";
 import {
   MAX_MEDIA_DURATION_SECONDS,
@@ -254,4 +255,40 @@ test("extension CSP permits network access for user-authorized media hosts witho
   assert.match(csp, /connect-src[^;]*\bhttp:/);
   assert.ok(manifest.optional_host_permissions.includes("*://*/*"));
   assert.ok(!manifest.host_permissions.includes("*://*/*"));
+});
+
+test("transcribePcm splits long audio into overlapping windows with condition_on_previous_text=false (#913)", async () => {
+  const longPcm = new Float32Array(16000 * 50); // 50s audio (> 30s window)
+  const calls = [];
+  const segments = await transcribePcm(longPcm, {
+    pipelineFactory: async () => async (audio, opts) => {
+      calls.push({ length: audio.length, opts });
+      if (calls.length === 1) {
+        return {
+          chunks: [
+            { timestamp: [1, 10], text: "Opening statement." },
+            { timestamp: [28, 30], text: "Overlap duplicate." },
+          ],
+        };
+      }
+      return {
+        chunks: [
+          { timestamp: [2, 5], text: "Overlap duplicate." },
+          { timestamp: [6, 18], text: "Closing statement." },
+        ],
+      };
+    },
+    configureWasmFn: async () => ({}),
+  });
+
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].length, 16000 * 30);
+  assert.equal(calls[1].length, 16000 * 25);
+  assert.equal(calls[0].opts.condition_on_previous_text, false);
+  assert.deepEqual(
+    segments.map((s) => s.text),
+    ["Opening statement.", "Overlap duplicate.", "Closing statement."],
+  );
+  assert.equal(segments[2].start, 31);
+  assert.equal(segments[2].end, 43);
 });
