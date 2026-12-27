@@ -390,6 +390,7 @@ const EXPECTED_FETCH_FILES = [
   "lib/engines/ollamaClient.js",
   "lib/engines/onnxWasm.js",
   "lib/engines/remoteClient.js",
+  "lib/extract/keylessFallback.js",
   "lib/extract/mediaTranscribe.js",
   "lib/extract/pageExtraction.js",
 ];

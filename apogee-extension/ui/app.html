@@ -1347,6 +1347,36 @@
 
           <div class="settings-card">
             <div class="card-title">
+              <span class="ico" data-ico="globe" aria-hidden="true"></span>
+              <span>Blocked page fallback</span>
+            </div>
+
+            <label class="radio-option">
+              <input
+                type="radio"
+                name="allowKeylessFallback"
+                value="off"
+                checked
+              />
+              <span>Direct extraction only (default)</span>
+            </label>
+
+            <label class="radio-option">
+              <input type="radio" name="allowKeylessFallback" value="on" />
+              <span
+                >Allow third-party keyless fallback (r.jina.ai) when
+                blocked</span
+              >
+            </label>
+            <p class="setting-hint">
+              Opt-in only. When direct extraction fails on a public page, its
+              URL is sent to r.jina.ai (no API key required) to fetch readable
+              text.
+            </p>
+          </div>
+
+          <div class="settings-card">
+            <div class="card-title">
               <span class="ico" data-ico="shield" aria-hidden="true"></span>
               <span id="privacyTitle" data-i18n="privacy">Privacy</span>
             </div>

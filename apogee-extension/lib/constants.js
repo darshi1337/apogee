@@ -258,5 +258,6 @@ export const DEFAULT_SETTINGS = {
   saveHistory: true,
   privateHosts: "",
   useSponsorBlock: true,
+  allowKeylessFallback: false,
   debugLogs: false,
 };

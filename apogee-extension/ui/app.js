@@ -31,6 +31,10 @@ import {
   savedSummaryRestorePlan,
 } from "./promptsContext.js";
 import {
+  fetchKeylessFallbackPage,
+  isKeylessFallbackEligibleUrl,
+} from "../lib/extract/keylessFallback.js";
+import {
   gateFocusKeyword,
   isFocusKeywordSupportedType,
   createKeywordPageTracker,
@@ -409,6 +413,9 @@ const saveHistoryRadios = document.querySelectorAll(
 );
 const sponsorBlockRadios = document.querySelectorAll(
   'input[name="useSponsorBlock"]',
+);
+const keylessFallbackRadios = document.querySelectorAll(
+  'input[name="allowKeylessFallback"]',
 );
 const debugLogsRadios = document.querySelectorAll('input[name="debugLogs"]');
 const clearDataBtn = document.getElementById("clearDataBtn");
@@ -981,6 +988,11 @@ async function applySettingsToUI(settings) {
   );
   if (sponsorBlockRadio) sponsorBlockRadio.checked = true;
 
+  const keylessFallbackRadio = document.querySelector(
+    `input[name="allowKeylessFallback"][value="${settings.allowKeylessFallback ? "on" : "off"}"]`,
+  );
+  if (keylessFallbackRadio) keylessFallbackRadio.checked = true;
+
   const debugLogsRadio = document.querySelector(
     `input[name="debugLogs"][value="${settings.debugLogs === true ? "on" : "off"}"]`,
   );
@@ -1130,12 +1142,15 @@ function updateExtractorChip(pageData) {
   for (const { chip, iconEl, labelEl } of chips) {
     if (!chip) continue;
     if (info) {
+      const label = pageData?.extractedViaThirdParty
+        ? `Third-party fallback (${pageData.fallbackProvider || "r.jina.ai"})`
+        : info.label;
       if (iconEl) iconEl.innerHTML = ICONS[info.icon] || "";
       // Icon-only chip: keep the label accessible but don't render text.
       if (labelEl) labelEl.classList.add("hidden");
-      chip.setAttribute("title", info.label);
-      chip.setAttribute("aria-label", info.label);
-      chip.dataset.label = info.label;
+      chip.setAttribute("title", pageData?.disclosure || label);
+      chip.setAttribute("aria-label", label);
+      chip.dataset.label = label;
       chip.classList.remove("hidden");
     } else {
       chip.classList.add("hidden");
@@ -1168,10 +1183,31 @@ async function getPageData(tab) {
   if (tab?.url) {
     await ensurePermissionsOrThrow(tab.url);
   }
-  const pageData = await extractFromActiveTab(tab);
-  if (pageData?.isPdf) {
-    pageData.content = await extractPdfContent(tab);
+  let resolvedPageData = null;
+  let directError = null;
+  try {
+    const pageData = await extractFromActiveTab(tab);
+    if (pageData?.isPdf) {
+      pageData.content = await extractPdfContent(tab);
+    }
+    resolvedPageData = pageData;
+  } catch (error) {
+    directError = error;
   }
+  if (
+    !resolvedPageData?.content &&
+    tab?.url &&
+    isKeylessFallbackEligibleUrl(tab.url)
+  ) {
+    const settings = await getSettings();
+    if (settings.allowKeylessFallback) {
+      resolvedPageData = await fetchKeylessFallbackPage(tab.url);
+    }
+  }
+  if (!resolvedPageData && directError) {
+    throw directError;
+  }
+  const pageData = resolvedPageData;
   if (pageData) {
     currentPageData = pageData;
     updateExtractorChip(pageData);
@@ -4150,6 +4186,12 @@ historyWipeDeleteBtn?.addEventListener("click", async () => {
 sponsorBlockRadios.forEach((radio) => {
   radio.addEventListener("change", async () => {
     await saveSettings({ useSponsorBlock: radio.value === "on" });
+  });
+});
+
+keylessFallbackRadios.forEach((radio) => {
+  radio.addEventListener("change", async () => {
+    await saveSettings({ allowKeylessFallback: radio.value === "on" });
   });
 });
 
