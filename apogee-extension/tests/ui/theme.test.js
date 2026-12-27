@@ -75,6 +75,54 @@ test("manual Light and Dark ignore OS changes; returning to System follows them"
   assert.equal(activeTheme(classes), "dark");
 });
 
+test("invalid preferences are rejected without changing the applied theme", () => {
+  const { classes, controller, frames } = createHarness(false);
+
+  controller.setPreference("light");
+  assert.equal(activeTheme(classes), "light");
+
+  for (const invalid of [
+    "invalid",
+    "",
+    null,
+    undefined,
+    0,
+    "LIGHT",
+    "Dark",
+    "SYSTEM",
+  ]) {
+    assert.throws(
+      () => controller.setPreference(invalid),
+      TypeError,
+      `expected ${String(invalid)} to be rejected`,
+    );
+    assert.equal(activeTheme(classes), "light");
+    assert.equal(frames.length, 1);
+  }
+
+  frames[0]();
+  assert.equal(classes.has("theme-ready"), true);
+});
+
+test("theme-ready is scheduled once across repeated preference changes", () => {
+  const { classes, controller, frames } = createHarness(true);
+
+  controller.setPreference("light");
+  controller.setPreference("dark");
+  controller.setPreference("system");
+
+  assert.equal(frames.length, 1);
+  assert.equal(activeTheme(classes), "dark");
+  assert.equal(classes.has("theme-ready"), false);
+
+  frames[0]();
+  assert.equal(classes.has("theme-ready"), true);
+
+  controller.setPreference("light");
+  controller.setPreference("dark");
+  assert.equal(frames.length, 1);
+});
+
 test("theme transitions retain the existing reduced-motion override", async () => {
   const css = await readFile(
     new URL("../../ui/app.css", import.meta.url),
@@ -84,4 +132,17 @@ test("theme transitions retain the existing reduced-motion override", async () =
   assert.match(css, /background-color 180ms ease/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /transition-duration:\s*0\.01ms !important/);
+});
+
+test("initial theme renders from prefers-color-scheme without hiding the page", async () => {
+  const css = await readFile(
+    new URL("../../ui/app.css", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(
+    css,
+    /html:not\(\.theme-ready\) body\s*\{[^}]*visibility:\s*hidden/s,
+  );
+  assert.match(css, /@media\s*\(prefers-color-scheme:\s*light\)/);
+  assert.match(css, /:root:not\(\.theme-dark\):not\(\.theme-light\)/);
 });
