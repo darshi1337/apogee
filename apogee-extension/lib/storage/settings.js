@@ -13,9 +13,13 @@ import {
 } from "../engines/remoteModels.js";
 
 const PROVIDER_VALUES = new Set(Object.values(PROVIDERS));
+const THEME_VALUES = new Set(["system", "light", "dark"]);
 
 function sanitizeSettings(settings) {
   const clean = { ...settings };
+  if (!THEME_VALUES.has(clean.theme)) {
+    clean.theme = DEFAULT_SETTINGS.theme;
+  }
   for (const provider of REMOTE_PROVIDER_IDS) {
     clean[`${provider}Consent`] = clean[`${provider}Consent`] === true;
     clean[`${provider}GenerationConsent`] =
@@ -41,6 +45,7 @@ function sanitizeSettings(settings) {
   // Corrupted stores must not flip provider or hosts: fall back to
   // defaults and revalidate through the shared loopback validator.
   clean.autoEngine = Boolean(clean.autoEngine);
+  clean.allowKeylessFallback = Boolean(clean.allowKeylessFallback);
   if (!PROVIDER_VALUES.has(clean.provider)) {
     clean.provider = DEFAULT_SETTINGS.provider;
   }

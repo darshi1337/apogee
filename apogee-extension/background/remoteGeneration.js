@@ -9,6 +9,7 @@ import { streamRemoteChat } from "../lib/engines/remoteClient.js";
 import { getMaxChunkChars } from "../lib/engines/modelLimits.js";
 import { MAX_PASTED_CHARS } from "../lib/extract/fileLimits.js";
 import { summarizeText } from "../lib/summarize/ollamaSummarize.js";
+import { MAX_DOM_SNAPSHOT_CHARS } from "../lib/summarize/domSnapshot.js";
 import { chunkBySections } from "../lib/summarize/sections.js";
 import {
   buildAnswerPrompt,
@@ -35,6 +36,7 @@ export function validateRemoteGenerationPayload(payload) {
     "finalize",
     "isSelection",
     "focusKeyword",
+    "domSnapshot",
   ]);
   const invalid = () => {
     throw new UserFacingError("Invalid remote generation request.");
@@ -55,6 +57,7 @@ export function validateRemoteGenerationPayload(payload) {
     type: 80,
     question: 20000,
     focusKeyword: 2000,
+    domSnapshot: MAX_DOM_SNAPSHOT_CHARS,
   };
   for (const [field, limit] of Object.entries(bounds)) {
     if (
@@ -372,10 +375,16 @@ export async function* generateRemote(
         customInstructions: settings.customInstructions,
         isSelection: payload.isSelection,
         focusKeyword: payload.focusKeyword,
+        domSnapshot: payload.domSnapshot,
+        maxChunkChars: context.chunkChars,
       },
       {
         chatStreamFn,
-        chunkTextFn: (text) => chunkBySections(text, context.chunkChars),
+        chunkTextFn: (text, maxChars) =>
+          chunkBySections(
+            text,
+            Math.min(context.chunkChars, maxChars || context.chunkChars),
+          ),
         translateFn,
         onProgress,
       },

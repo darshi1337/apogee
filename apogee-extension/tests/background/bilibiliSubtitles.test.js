@@ -185,3 +185,106 @@ test("fetchBilibiliSubtitlesWithStatus distinguishes denied vs network vs empty 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("fetchBilibiliSubtitlesWithStatus supports AI-generated Chinese captions in subtitles and ai_subtitles (#911)", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const payload = isMetadataRequest(url)
+      ? {
+          data: {
+            subtitle: {
+              subtitles: [{ lan: "en", subtitle_url: "" }],
+              ai_subtitles: [
+                { lan: "ai-zh", ai_type: 1, subtitle_url: TRACK_URL },
+              ],
+            },
+          },
+        }
+      : { body: [{ from: 1.2, content: "你好世界" }] };
+    return new Response(JSON.stringify(payload), { status: 200 });
+  };
+  try {
+    const { segments, status } = await fetchBilibiliSubtitlesWithStatus(ARGS);
+    assert.strictEqual(status, "ok");
+    assert.deepStrictEqual(segments, [{ start: 1.2, text: "你好世界" }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("fetchBilibiliSubtitlesWithStatus prefers official tracks over AI tracks and skips invalid URLs (#911)", async () => {
+  const originalFetch = globalThis.fetch;
+  const aiUrl = "https://xy123.hdslb.com/ai.json";
+  const officialUrl = "https://xy123.hdslb.com/official.json";
+  const protoRelZhUrl = "//i2.hdslb.com/bfs/ai_subtitle/zh.json";
+  const requestedUrls = [];
+
+  const runWith = async (subtitle, preferredLang) => {
+    requestedUrls.length = 0;
+    globalThis.fetch = async (url) => {
+      const urlStr = String(url);
+      requestedUrls.push(urlStr);
+      if (isMetadataRequest(urlStr)) {
+        return new Response(JSON.stringify({ data: { subtitle } }), {
+          status: 200,
+        });
+      }
+      return new Response(
+        JSON.stringify({ body: [{ from: 0, content: urlStr }] }),
+        { status: 200 },
+      );
+    };
+    return fetchBilibiliSubtitlesWithStatus({
+      aid: "12345",
+      cid: "67890",
+      preferredLang,
+    });
+  };
+
+  try {
+    // Official track beats earlier AI-translated (ai_type: 2) track for preferredLang.
+    const officialRes = await runWith(
+      {
+        subtitles: [
+          { lan: "zh-CN", ai_type: 2, subtitle_url: aiUrl },
+          { lan: "zh-Hans", ai_type: 0, subtitle_url: officialUrl },
+        ],
+      },
+      "zh-CN",
+    );
+    assert.strictEqual(officialRes.status, "ok");
+    assert.strictEqual(requestedUrls[1], officialUrl);
+
+    // Unset preferredLang still prefers an official track over an earlier AI track.
+    const unsetLangRes = await runWith(
+      {
+        subtitles: [
+          { lan: "ai-zh", type: 1, subtitle_url: aiUrl },
+          { lan: "ja", subtitle_url: officialUrl },
+        ],
+      },
+      "",
+    );
+    assert.strictEqual(unsetLangRes.status, "ok");
+    assert.strictEqual(requestedUrls[1], officialUrl);
+
+    // Non-hdslb.com and malformed URLs are skipped, falling back to protocol-relative ai-zh.
+    const fallbackRes = await runWith(
+      {
+        subtitles: [
+          { lan: "en", subtitle_url: "https://evil.example/en.json" },
+          { lan: "en-US", subtitle_url: "not a url" },
+          { lan: "ai-ja", ai_type: 1, subtitle_url: aiUrl },
+        ],
+        ai_subtitles: [
+          { lan: "ai-zh", ai_type: 1, subtitle_url: protoRelZhUrl },
+        ],
+      },
+      "fr",
+    );
+    assert.strictEqual(fallbackRes.status, "ok");
+    assert.strictEqual(requestedUrls[1], `https:${protoRelZhUrl}`);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

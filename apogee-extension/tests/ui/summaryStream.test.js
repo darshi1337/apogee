@@ -162,6 +162,7 @@ test("a job that lost the view before streaming still saves and can repaint", as
     currentTranslationEngine: "off",
     currentSummaryText: "",
     currentPromptsCacheKey: null,
+    clearAskHistory() {},
     makeSummaryPassagesFocusable() {},
     showSummaryContext() {},
     setSummaryCopyButtonsVisible() {},

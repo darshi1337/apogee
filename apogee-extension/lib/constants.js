@@ -254,9 +254,10 @@ export const DEFAULT_SETTINGS = {
   customInstructions: "",
   summaryLanguage: DEFAULT_SUMMARY_LANGUAGE,
   translationEngine: DEFAULT_TRANSLATION_ENGINE,
-  theme: "dark",
+  theme: "system",
   saveHistory: true,
   privateHosts: "",
   useSponsorBlock: true,
+  allowKeylessFallback: false,
   debugLogs: false,
 };

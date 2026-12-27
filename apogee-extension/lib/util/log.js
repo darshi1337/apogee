@@ -17,10 +17,15 @@ export async function initDebugLogging() {
   } catch {
     // Keep debug logging off when settings cannot be read.
   }
-  chrome.storage?.onChanged?.addListener((changes, area) => {
-    if (area !== "local" || !changes.settings) return;
-    setDebugLogging(changes.settings.newValue?.debugLogs === true);
-  });
+
+  const onChanged = chrome.storage?.onChanged;
+
+  if (typeof onChanged?.addListener === "function") {
+    onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes.settings) return;
+      setDebugLogging(changes.settings.newValue?.debugLogs === true);
+    });
+  }
 }
 
 const MAX_LOG_MESSAGE_LENGTH = 500;

@@ -755,8 +755,19 @@ test("persistSummary saves without a vector or embedder by default", async () =>
     p: "p1",
     t: "Title 1",
     at: data.cacheOrder[0].at,
+    type: "",
     b: estimateByteSize("summary text") + estimateByteSize("Title 1"),
   });
+});
+
+test("persistSummary saves the page type in the index entry", async () => {
+  const data = installFakeStorage();
+
+  await persistSummary("k1", "p1", "summary text", "Title 1", null, {
+    pageType: "wikipedia",
+  });
+
+  assert.strictEqual(data.cacheOrder[0].type, "wikipedia");
 });
 
 test("persistSummary never calls an embedder supplied in options", async (t) => {
@@ -802,6 +813,7 @@ test("persistSummary discards a stale vector when overwriting without one", asyn
     p: "p1",
     t: "Title 2",
     at: data.cacheOrder[0].at,
+    type: "",
     b: estimateByteSize("updated summary") + estimateByteSize("Title 2"),
   });
 });

@@ -360,6 +360,7 @@ test("declared network egress matches the documented allow-list (#180)", () => {
     "https://*.huggingface.co",
     "https://*.hf.co",
     "https://sponsor.ajay.app",
+    "https://r.jina.ai",
     "https://api.bilibili.com",
     "https://*.hdslb.com",
     "https://public.api.bsky.app",
@@ -406,6 +407,7 @@ test("declared network egress matches the documented allow-list (#180)", () => {
       "*://*.googlevideo.com/*",
       "*://*.bsky.app/*",
       "https://sponsor.ajay.app/*",
+      "https://r.jina.ai/*",
     ]),
     "optional_host_permissions must exactly match the documented set",
   );
@@ -585,6 +587,7 @@ test("Firefox CSP and optional data permissions cover separately consented remot
       "https://*.huggingface.co",
       "https://*.hf.co",
       "https://sponsor.ajay.app",
+      "https://r.jina.ai",
       "https://api.bilibili.com",
       "https://*.hdslb.com",
       "https://public.api.bsky.app",
