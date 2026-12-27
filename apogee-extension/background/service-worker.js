@@ -1441,15 +1441,34 @@ export async function fetchBilibiliSubtitlesWithStatus({
   );
   if (listStatus) return { segments: [], status: listStatus };
 
-  const subtitles = listData?.data?.subtitle?.subtitles;
-  if (!Array.isArray(subtitles) || subtitles.length === 0)
+  const subtitleMeta = listData?.data?.subtitle;
+  const rawSubtitles = [
+    ...(Array.isArray(subtitleMeta?.subtitles) ? subtitleMeta.subtitles : []),
+    ...(Array.isArray(subtitleMeta?.ai_subtitles)
+      ? subtitleMeta.ai_subtitles
+      : []),
+  ];
+  const subtitles = rawSubtitles.filter(
+    (s) => typeof s?.subtitle_url === "string" && s.subtitle_url.trim() !== "",
+  );
+  if (subtitles.length === 0)
     return { segments: [], status: SKIP_LOOKUP_STATUS.EMPTY };
+
+  const isAiTrack = (s) =>
+    (s.lan || "").toLowerCase().startsWith("ai-") ||
+    s.type === 1 ||
+    s.ai_type === 1;
+  const langMatches = (s, prefix) =>
+    Boolean(prefix) &&
+    (s.lan || "").toLowerCase().replace(/^ai-/, "").startsWith(prefix);
 
   const langPrefix = (preferredLang || "").split("-")[0].toLowerCase();
   const chosen =
-    subtitles.find((s) =>
-      (s.lan || "").toLowerCase().replace(/^ai-/, "").startsWith(langPrefix),
-    ) || subtitles[0];
+    subtitles.find((s) => !isAiTrack(s) && langMatches(s, langPrefix)) ||
+    subtitles.find((s) => langMatches(s, langPrefix)) ||
+    subtitles.find((s) => !isAiTrack(s)) ||
+    subtitles.find((s) => langMatches(s, "zh")) ||
+    subtitles[0];
 
   let subUrl = chosen?.subtitle_url;
   if (!subUrl) return { segments: [], status: SKIP_LOOKUP_STATUS.EMPTY };

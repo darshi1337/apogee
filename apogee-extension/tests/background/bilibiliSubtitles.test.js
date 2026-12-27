@@ -185,3 +185,29 @@ test("fetchBilibiliSubtitlesWithStatus distinguishes denied vs network vs empty 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("fetchBilibiliSubtitlesWithStatus supports AI-generated Chinese captions in subtitles and ai_subtitles (#911)", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const payload = isMetadataRequest(url)
+      ? {
+          data: {
+            subtitle: {
+              subtitles: [{ lan: "en", subtitle_url: "" }],
+              ai_subtitles: [
+                { lan: "ai-zh", ai_type: 1, subtitle_url: TRACK_URL },
+              ],
+            },
+          },
+        }
+      : { body: [{ from: 1.2, content: "你好世界" }] };
+    return new Response(JSON.stringify(payload), { status: 200 });
+  };
+  try {
+    const { segments, status } = await fetchBilibiliSubtitlesWithStatus(ARGS);
+    assert.strictEqual(status, "ok");
+    assert.deepStrictEqual(segments, [{ start: 1.2, text: "你好世界" }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
