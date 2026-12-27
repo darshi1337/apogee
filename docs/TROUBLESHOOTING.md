@@ -60,7 +60,7 @@ If the popup cannot read the page, or the page holds nothing to summarize:
 
 3. For YouTube, check the video has captions. Apogee reads the transcript, not the audio.
 
-4. For a PDF that fails to load, download the file. Open it from disk (a `file://` URL) with file access turned on for the extension. If the PDF holds no text layer (a scan or image export), Apogee cannot read it. Run it through an OCR tool first.
+4. For a PDF that fails to load, download the file. Open it from disk (a `file://` URL) with file access turned on for the extension, or upload it directly to Apogee. If the PDF holds no text layer (a scan or image export), PDFs opened in a tab get no OCR — upload the file to Apogee instead so built-in OCR can read up to 20 scanned pages (for longer scans, split the file or run it through an OCR tool first).
 
 5. For a blank tab, an empty inbox view, or a page drawn fully in images or canvas, expect no text. Open a real article, email, or video instead.
 

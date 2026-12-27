@@ -30,7 +30,7 @@ Read this first:
 | Failed to download PDF: 404 | The re-fetch returned an HTTP error. The number is the status the server sent. | Reload the PDF in the tab first. If the link expired, save the file locally and open it from there. |
 | This file is not a valid PDF. | pdf.js rejected the bytes. The file is corrupt, or the URL served an HTML error page instead of a PDF. | Open the URL straight to see what it actually serves. Re-download if it is cut off. |
 | This PDF is password-protected. | The document needs a password to open, and Apogee does not ask for one. | Remove the password (save an unlocked copy from your PDF viewer). Then summarize that. |
-| Couldn't pull any text out of this PDF - it might be a scanned image. | The PDF parsed cleanly but holds no text layer, so it is a scan or an image export. Apogee does no OCR. | Run the file through an OCR tool first. Then summarize the OCR copy. |
+| Couldn't pull any text out of this PDF - it might be a scanned image. | The PDF parsed cleanly but holds no text layer, so it is a scan or an image export. Apogee does not run OCR on PDFs opened in a browser tab, only on uploaded PDFs (up to 20 scanned pages). | Download the PDF and upload it to Apogee directly so built-in OCR can read it (for more than 20 scanned pages, split the file or run it through an OCR tool first). |
 
 ## Local files
 
