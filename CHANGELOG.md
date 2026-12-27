@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Add chunked ranged decode for long audio and video (#903) ([b6b0eff](https://github.com/darshi1337/apogee/commit/b6b0eff9737ea5f01acc426c4245520cb6564991))
 - Add EPUB, PPTX, and XLSX extraction support (#921) ([ac78741](https://github.com/darshi1337/apogee/commit/ac7874177cd2a5ed8a16bead6c2eb4932e280a59))
 - Add consent-gated cloud transcription fallback (#922) ([091e157](https://github.com/darshi1337/apogee/commit/091e157305b8b88183be249585c6a46239b875ca))
+- Add filters to past summaries (#927) ([6916883](https://github.com/darshi1337/apogee/commit/6916883b8b2546eed19d175dfd00da2383773a4a))
 
 ### Fixed
 
