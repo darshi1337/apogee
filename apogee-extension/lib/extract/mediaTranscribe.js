@@ -326,6 +326,33 @@ async function loadDiarizationModel() {
   return diarizationPromise;
 }
 
+export const ASR_WINDOW_SECONDS = 30;
+const ASR_OVERLAP_SECONDS = 5;
+
+function parseAsrResultSegments(result, offsetSeconds, durationSeconds) {
+  const chunks = Array.isArray(result?.chunks) ? result.chunks : [];
+  const segments = chunks
+    .map((chunk) => {
+      const start = offsetSeconds + Number(chunk.timestamp?.[0] ?? 0);
+      const rawEnd = chunk.timestamp?.[1] ?? chunk.timestamp?.[0] ?? 0;
+      const end = offsetSeconds + Number(rawEnd);
+      return {
+        start,
+        end: Math.max(start, end),
+        text: String(chunk.text || "").trim(),
+      };
+    })
+    .filter((segment) => segment.text);
+  if (!segments.length && result?.text?.trim()) {
+    segments.push({
+      start: offsetSeconds,
+      end: offsetSeconds + durationSeconds,
+      text: result.text.trim(),
+    });
+  }
+  return segments;
+}
+
 export async function transcribePcm(
   pcm16k,
   {
@@ -343,27 +370,60 @@ export async function transcribePcm(
     pipelineFactory,
     configureWasmFn,
   });
-  const result = await transcriber(pcm16k, {
+  const asrOptions = {
     sampling_rate: TARGET_ASR_SAMPLE_RATE,
     return_timestamps: true,
-    chunk_length_s: 30,
-    stride_length_s: 5,
-  });
-  const chunks = Array.isArray(result?.chunks) ? result.chunks : [];
-  const segments = chunks
-    .map((chunk) => ({
-      start: Number(chunk.timestamp?.[0] ?? 0),
-      end: Number(chunk.timestamp?.[1] ?? chunk.timestamp?.[0] ?? 0),
-      text: String(chunk.text || "").trim(),
-    }))
-    .filter((segment) => segment.text);
-  if (!segments.length && result?.text?.trim()) {
-    segments.push({
-      start: 0,
-      end: pcm16k.length / TARGET_ASR_SAMPLE_RATE,
-      text: result.text.trim(),
-    });
+    chunk_length_s: ASR_WINDOW_SECONDS,
+    stride_length_s: ASR_OVERLAP_SECONDS,
+    condition_on_previous_text: false,
+  };
+
+  const windowSamples = ASR_WINDOW_SECONDS * TARGET_ASR_SAMPLE_RATE;
+  const overlapSamples = ASR_OVERLAP_SECONDS * TARGET_ASR_SAMPLE_RATE;
+  const stepSamples = windowSamples - overlapSamples;
+
+  if (pcm16k.length <= windowSamples) {
+    const result = await transcriber(pcm16k, asrOptions);
+    const segments = parseAsrResultSegments(
+      result,
+      0,
+      pcm16k.length / TARGET_ASR_SAMPLE_RATE,
+    );
+    if (!segments.length) {
+      throw new UserFacingError("No speech was detected in this media.");
+    }
+    return segments;
   }
+
+  const halfOverlap = ASR_OVERLAP_SECONDS / 2;
+  const segments = [];
+  for (let offset = 0; offset < pcm16k.length; offset += stepSamples) {
+    const endSample = Math.min(offset + windowSamples, pcm16k.length);
+    const slice = pcm16k.subarray(offset, endSample);
+    const offsetSeconds = offset / TARGET_ASR_SAMPLE_RATE;
+    const windowDuration = slice.length / TARGET_ASR_SAMPLE_RATE;
+    const isFirst = offset === 0;
+    const isLast = endSample >= pcm16k.length;
+    const keepStart = isFirst ? 0 : offsetSeconds + halfOverlap;
+    const keepEnd = isLast
+      ? Infinity
+      : offsetSeconds + windowDuration - halfOverlap;
+
+    const result = await transcriber(slice, asrOptions);
+    const windowSegments = parseAsrResultSegments(
+      result,
+      offsetSeconds,
+      windowDuration,
+    );
+    for (const seg of windowSegments) {
+      const mid = (seg.start + seg.end) / 2;
+      if (mid >= keepStart && mid < keepEnd) {
+        segments.push(seg);
+      }
+    }
+    if (isLast) break;
+  }
+
   if (!segments.length) {
     throw new UserFacingError("No speech was detected in this media.");
   }
