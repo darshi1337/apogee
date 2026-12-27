@@ -26,6 +26,12 @@ Apogee makes only a small set of outbound network requests:
 
 - **Direct Media URL Transcription**: When you explicitly summarize a supported direct audio/video file URL (for example, an MP3 or MP4), Apogee fetches that file from the URL in the extension page. If the current tab grant does not cover the media host, Apogee requests a one-site runtime grant for that hostname before downloading. The request uses `GET`, omits cookies (`credentials: "omit"`), disables cache, rejects redirects, and stops at the 100 MB file limit. Audio decoding, transcription, and speaker diarization run locally in the browser; the original media bytes are not sent to a transcription service. Only the resulting transcript is passed to the selected summarization engine, which follows the existing local/remote generation consent rules. Local transcription is limited to 10 minutes.
 
+- **Optional Cloud Transcription**: Uploaded media is transcribed locally by default. Cloud transcription is disabled by default and requires a saved provider credential, browser permission, provider-specific consent, and explicit approval before each upload.
+
+  Approved uploads send the original media file, filename, model identifier, and matching API credential to the selected provider at `https://api.openai.com/v1/audio/transcriptions` or `https://api.groq.com/openai/v1/audio/transcriptions`. Uploads are limited to 25 MiB.
+
+  Credentials remain in extension-local storage, which is not encrypted at rest. Revoking consent prevents future uploads and aborts active requests but cannot recall transmitted data. Providers handle uploaded media under their own privacy policies. Direct media URL transcription remains local-only.
+
 - **Podcast and Feed Transcripts**: Apogee fetches the feed XML when you summarize an RSS or Atom feed or a podcast episode page. It also fetches any published transcript files (JSON, WebVTT, SRT, or plain text) from the feed host and the transcript hosts. Requests use `GET` with cookies omitted. If no published transcript exists, Apogee falls back to the show notes or to local media transcription.
 
 - **Social Video Media Download**: On tweet, broadcast, and Loom pages, Apogee downloads the media URL when you choose the media source. It then transcribes the media locally like a direct media file. The same runtime host grant and generation consent rules apply.
@@ -52,6 +58,8 @@ Apogee makes only a small set of outbound network requests:
 
   The lookup is on by default. Turn it off in Settings under SponsorBlock ("Disable SponsorBlock requests"). Then no SponsorBlock request goes out, and the local heuristic strips sponsor reads on its own. Explicit remote catalog refreshes and generation are independent of this switch.
 
+- **Optional Keyless Fallback for Blocked Pages**: This option is off by default. To enable it, turn it on in Settings and grant the optional `https://r.jina.ai/*` host permission. Apogee then sends the URL of a public `http` or `https` page to `https://r.jina.ai/` only when direct extraction fails or returns no content. Apogee strips URL fragments before it sends the request and omits cookies (`credentials: "omit"`). It skips PDFs, sensitive sites, hosts in your Private hosts list, local or private IP addresses, and URLs with credentials. When a summary uses this fallback, the extractor chip displays `r.jina.ai`.
+
 - **Optional Remote Catalog Refresh**: Only after explicit opt-in, Settings can refresh model metadata from `https://openrouter.ai/api/v1/models` or `https://opencode.ai/inference/v1/models`. The providers receive the request, ordinary connection metadata such as your IP address, and the provider API key when authentication is used. Keys stay in extension-local settings (not sync storage) and go only to the matching fixed provider origin. Browser extension storage is not encrypted at rest, so protect access to your browser profile. Keys are available only through the worker credential helper and are redacted from public settings, configuration exports, and diagnostics. Firefox additionally requests the optional `authenticationInfo` data permission before sending a key.
 
   OpenRouter uses the `https://openrouter.ai/api/v1` API base; its free preset requires fresh catalog validation with all advertised prices explicitly zero. Generation sets `allow_fallbacks: false`. OpenCode Console / Go uses `https://opencode.ai/inference/openai/v1` for chat and the separate catalog endpoint above. It uses paid credits/Go access; the client excludes free models from this preset. Catalog results are metadata, not model weights or executable code.
@@ -74,7 +82,7 @@ PDF text extraction runs fully client-side with `pdf.js`, bundled directly into 
 
 ## Client-Side DOCX and Text Input
 
-The popup parses DOCX files picked or dropped into it locally from their ZIP/XML structure. No document-conversion service or heavy parser dep takes part. Apogee also reads text, Markdown, JSON, and HTML files locally, plus pasted text. Picked files cap at 50 MB.
+The popup parses DOCX files picked or dropped into it locally from their ZIP/XML structure. No document-conversion service or heavy parser dep takes part. Apogee also reads text, Markdown, MDX, LaTeX, JSON, HTML, CSV, TSV, RTF, and ODT files locally, plus pasted text. Picked files cap at 50 MB.
 
 Pasted, selected, or plain-text input caps at 100,000 characters. A note tells you when truncation happens. These inputs reach the selected local engine or, after separate remote generation consent and an explicit user action, the selected remote provider. Original file bytes stay local; extracted text can be transmitted.
 
@@ -118,6 +126,8 @@ Settings includes an **Activity & Privacy Audit** panel. It gives full visual in
 
 - **Configuration Download**: Settings has a **Download configuration** action. It saves `apogee-config.json` on your device with the extension version, browser, WebGPU state, redacted settings, and the keys that still hold their default values. Custom instructions, private hosts, API keys, and custom hosts appear as a shape, not their contents. Nothing is uploaded.
 
+- **Exports**: Apogee builds an export on your device, only when you ask for one, and saves no transcript or page text for it. A full transcript export uses only what the popup or side panel still holds. For PDF, Apogee hands the document in memory to its own print tab. The tab has a generic title, and its address carries nothing about the page.
+
 - **Model Weights Storage**: Model weights stay in standard browser cache structures locally. They never go out.
 
 ## Browser Permission Sandboxing
@@ -150,9 +160,9 @@ Apogee asks for a tight set of browser permissions to enforce security sandboxes
 
   Apogee does not hold a standing all-sites grant. The optional all-sites entry (`*://*/*`) only lets the browser ask at runtime, after the temporary `activeTab` grant is gone. That happens when the persistent side panel stays open across a tab switch, or when you summarize selected tabs: the panel outlives the tab grant, and a selected-tab summary reads tabs other than the active one. The side panel requests only the site's own origin (`*://hostname/*`). A selected-tab summary cannot scope individual origins before reading the highlighted tabs, and Chrome drops the click gesture once the listener awaits, so it asks once for `*://*/*` first. Both requests are made only from your click and never preemptive: the popup path keeps using `activeTab` without a prompt. Page text is read only when you ask for processing. The temporary tab grant expires on navigation.
 
-  Site-specific cross-origin domains stay listed as `optional_host_permissions` in `manifest.json`, because each feature asks for its own surface on demand: `*://*.bilibili.com/*` and `*://*.hdslb.com/*` for Bilibili subtitle metadata and tracks, `*://*.youtube.com/*` and `*://*.googlevideo.com/*` for YouTube caption tracks, `*://*.bsky.app/*` for the public Bluesky thread endpoint (`public.api.bsky.app`), and `https://sponsor.ajay.app/*` for the SponsorBlock lookup. Where the browser has no permissions API, these gates stay denied instead of failing open.
+  Site-specific cross-origin domains stay listed as `optional_host_permissions` in `manifest.json`, because each feature asks for its own surface on demand: `*://*.bilibili.com/*` and `*://*.hdslb.com/*` for Bilibili subtitle metadata and tracks, `*://*.youtube.com/*` and `*://*.googlevideo.com/*` for YouTube caption tracks, `*://*.bsky.app/*` for the public Bluesky thread endpoint (`public.api.bsky.app`), `https://sponsor.ajay.app/*` for the SponsorBlock lookup, and `https://r.jina.ai/*` for the opt-in keyless fallback for blocked pages. Where the browser has no permissions API, these gates stay denied instead of failing open.
 
-  Verbatim, the manifest holds `http://127.0.0.1/*`, `http://localhost/*`, `https://huggingface.co/*`, `https://*.huggingface.co/*`, `https://*.hf.co/*`, `https://openrouter.ai/*`, and `https://opencode.ai/*` as standing hosts. It holds `*://*/*`, `*://*.bilibili.com/*`, `*://*.hdslb.com/*`, `*://*.youtube.com/*`, `*://*.googlevideo.com/*`, `*://*.bsky.app/*`, and `https://sponsor.ajay.app/*` as optional hosts. Catalog consent, generation consent, and Firefox optional data permissions remain separate gates.
+  Verbatim, the manifest holds `http://127.0.0.1/*`, `http://localhost/*`, `https://huggingface.co/*`, `https://*.huggingface.co/*`, `https://*.hf.co/*`, `https://openrouter.ai/*`, and `https://opencode.ai/*` as standing hosts. It holds `*://*/*`, `*://*.bilibili.com/*`, `*://*.hdslb.com/*`, `*://*.youtube.com/*`, `*://*.googlevideo.com/*`, `*://*.bsky.app/*`, `https://sponsor.ajay.app/*`, and `https://r.jina.ai/*` as optional hosts. Catalog consent, generation consent, and Firefox optional data permissions remain separate gates.
 
 - **`contextMenus`**: It adds the "Summarize this page" right-click menu entry. It sees no more of your browsing than the page you right-clicked. `activeTab` already covers that page.
 

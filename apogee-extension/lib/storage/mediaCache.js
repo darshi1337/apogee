@@ -21,14 +21,10 @@ export function isCacheableCacheControl(cacheControl) {
 
 async function hashBytesSha256(bytes) {
   const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  if (typeof crypto !== "undefined" && crypto.subtle?.digest) {
-    const digest = await crypto.subtle.digest("SHA-256", view);
-    return [...new Uint8Array(digest)]
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  }
-  const { createHash } = await import("node:crypto");
-  return createHash("sha256").update(view).digest("hex");
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", view);
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 function openMediaCacheDb() {

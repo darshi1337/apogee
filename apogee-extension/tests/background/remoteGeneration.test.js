@@ -5,6 +5,7 @@ import {
   generateRemote,
   validateRemoteGenerationPayload,
 } from "../../background/remoteGeneration.js";
+import { MAX_DOM_SNAPSHOT_CHARS } from "../../lib/summarize/domSnapshot.js";
 import { saveRemoteSettings } from "../../lib/storage/remoteSettings.js";
 import {
   updateSettings,
@@ -379,5 +380,39 @@ test("B2 purposes require independent grants and pin parent execution", async ()
         expected: { provider: "openrouter", model: "old/model", revision: 3 },
       }),
     );
+  }
+});
+
+test("validateRemoteGenerationPayload bounds domSnapshot and generateRemote forwards it", async () => {
+  const valid = {
+    ...payload("summarize"),
+    domSnapshot: "[HEADING] Summary section",
+  };
+  assert.deepEqual(validateRemoteGenerationPayload(valid), valid);
+  for (const invalid of [
+    { ...payload("summarize"), domSnapshot: { headings: [] } },
+    {
+      ...payload("summarize"),
+      domSnapshot: "x".repeat(MAX_DOM_SNAPSHOT_CHARS + 1),
+    },
+  ]) {
+    assert.throws(
+      () => validateRemoteGenerationPayload(invalid),
+      /Invalid remote generation/,
+    );
+  }
+
+  install();
+  const calls = mockGeneration();
+  const context = await createRemoteJobContext();
+  try {
+    assert.equal(await consume(generateRemote(context, valid)), "answer");
+    const completion = calls.find((call) => !call.url.endsWith("/models"));
+    const body = JSON.parse(completion.options.body);
+    const userPrompt = body.messages.map((m) => m.content).join("\n");
+    assert.match(userPrompt, /SUPPLEMENTARY DOM SNAPSHOT/);
+    assert.match(userPrompt, /\[HEADING\] Summary section/);
+  } finally {
+    context.dispose();
   }
 });

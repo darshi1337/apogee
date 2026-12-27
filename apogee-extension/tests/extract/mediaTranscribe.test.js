@@ -3,10 +3,13 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   convertToMono16k,
+  decodeAudio,
   diarizeTranscriptSegments,
   formatDiarizedTranscript,
+  inspectMediaContainer,
   isDiarizationSpeakerClass,
   resolveMediaTranscript,
+  transcribePcm,
 } from "../../lib/extract/mediaTranscribe.js";
 import {
   MAX_MEDIA_DURATION_SECONDS,
@@ -217,7 +220,7 @@ test("extension UI wires uploaded media and direct media tabs into the transcrip
   );
   assert.match(
     appSource,
-    /if \(MEDIA_MIME_TYPES\[extension\]\)\s*\{\s*const mediaResult = await transcribeMediaInput\(\{ file \}\);/,
+    /if \(MEDIA_MIME_TYPES\[extension\]\)\s*\{[\s\S]*?mediaResult = await transcribeMediaInput\(\{\s*file,\s*signal: controller\.signal,\s*\}\);/,
   );
   assert.match(
     appSource,
@@ -254,4 +257,98 @@ test("extension CSP permits network access for user-authorized media hosts witho
   assert.match(csp, /connect-src[^;]*\bhttp:/);
   assert.ok(manifest.optional_host_permissions.includes("*://*/*"));
   assert.ok(!manifest.host_permissions.includes("*://*/*"));
+});
+
+test("transcribePcm splits long audio into overlapping windows with condition_on_previous_text=false (#913)", async () => {
+  const longPcm = new Float32Array(16000 * 50); // 50s audio (> 30s window)
+  const calls = [];
+  const segments = await transcribePcm(longPcm, {
+    pipelineFactory: async () => async (audio, opts) => {
+      calls.push({ length: audio.length, opts });
+      if (calls.length === 1) {
+        return {
+          chunks: [
+            { timestamp: [1, 10], text: "Opening statement." },
+            { timestamp: [28, 30], text: "Overlap duplicate." },
+          ],
+        };
+      }
+      return {
+        chunks: [
+          { timestamp: [2, 5], text: "Overlap duplicate." },
+          { timestamp: [6, 18], text: "Closing statement." },
+        ],
+      };
+    },
+    configureWasmFn: async () => ({}),
+  });
+
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].length, 16000 * 30);
+  assert.equal(calls[1].length, 16000 * 25);
+  assert.equal(calls[0].opts.condition_on_previous_text, false);
+  assert.deepEqual(
+    segments.map((s) => s.text),
+    ["Opening statement.", "Overlap duplicate.", "Closing statement."],
+  );
+  assert.equal(segments[2].start, 31);
+  assert.equal(segments[2].end, 43);
+});
+
+test("decodeAudio detects unsupported containers early and falls back when primary decoder fails (#912)", async () => {
+  const aviHeader = new TextEncoder().encode("RIFF0000AVI ");
+  assert.throws(
+    () => inspectMediaContainer(aviHeader),
+    (err) => err instanceof UserFacingError && /AVI/i.test(err.message),
+  );
+
+  const prevAudio = globalThis.AudioContext;
+  const prevOffline = globalThis.OfflineAudioContext;
+  let offlineCalled = false;
+  try {
+    globalThis.AudioContext = class {
+      async decodeAudioData(buf) {
+        assert.ok(buf instanceof ArrayBuffer);
+        const err = new Error("Unsupported codec");
+        err.name = "EncodingError";
+        throw err;
+      }
+      async close() {}
+    };
+    globalThis.OfflineAudioContext = class {
+      async decodeAudioData(buf) {
+        offlineCalled = true;
+        assert.ok(buf instanceof ArrayBuffer);
+        return {
+          duration: NaN,
+          length: 16000,
+          sampleRate: 16000,
+          numberOfChannels: 1,
+          getChannelData: () => new Float32Array(16000),
+        };
+      }
+    };
+
+    const decoded = await decodeAudio(new Uint8Array([0x00, 0x01, 0x02, 0x03]));
+    assert.equal(offlineCalled, true);
+    assert.equal(decoded.sampleRate, 16000);
+    assert.equal(decoded.channels[0].length, 16000);
+
+    globalThis.OfflineAudioContext = class {
+      async decodeAudioData() {
+        const err = new Error("Unknown codec");
+        err.name = "EncodingError";
+        throw err;
+      }
+    };
+    await assert.rejects(
+      decodeAudio(new Uint8Array([0x00, 0x01, 0x02, 0x03])),
+      (err) =>
+        err instanceof UserFacingError &&
+        /Unsupported or unknown audio codec/i.test(err.message),
+    );
+  } finally {
+    globalThis.AudioContext = prevAudio;
+    globalThis.OfflineAudioContext = prevOffline;
+  }
 });
