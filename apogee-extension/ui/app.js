@@ -21,6 +21,10 @@ import {
   resolveCandidateChain,
 } from "../lib/engines/engineRules.js";
 import { estimateTokens } from "../lib/engines/modelLimits.js";
+import {
+  buildFollowupContext,
+  resolveAskPageData,
+} from "../lib/summarize/askContext.js";
 import { runStreamingJob, createJobStartGate } from "./jobs.js";
 import { renderSummaryStream } from "./summaryStream.js";
 import { formatEffectiveConfigJSON } from "./effectiveConfig.js";
@@ -470,6 +474,7 @@ let currentPageData = null;
 let currentSummaryText = "";
 let currentSummaryLanguage = null;
 let currentTranslationEngine = null;
+let askHistory = [];
 
 // Review prompt is shown only when a successfully saved summary is available.
 async function refreshReviewAsk() {
@@ -2307,6 +2312,7 @@ function returnToAskAfterCancel(tabId) {
 // blank success. Callers add their own announce / badge / persistence.
 function showEmptySummaryFault() {
   currentSummaryText = "";
+  askHistory = [];
   renderError(summaryText, EMPTY_SUMMARY_MESSAGE);
   setSummaryCopyButtonsVisible(false);
 }
@@ -2795,6 +2801,9 @@ async function consumeAnswerStream(stream, { tab, question }) {
   else renderError(answerBox, EMPTY_ANSWER_MESSAGE);
 
   currentAnswerText = cleanModelOutput(fullText);
+  if (started && currentAnswerText) {
+    askHistory.push({ question, answer: currentAnswerText });
+  }
   copyAnswerBtn.classList.toggle("hidden", !started);
   announce(started ? t("answerReady") : EMPTY_ANSWER_MESSAGE);
 
@@ -2837,27 +2846,20 @@ async function submitQuestion(question) {
       question: trimmed,
       answerText: "",
     });
-    let pageData;
-    try {
-      pageData = await getPageData(tab);
-    } catch (error) {
-      if (!currentSummaryText) {
-        console.warn("Could not read page for Ask context:", error);
-      }
-    }
-    if (!pageData) {
-      pageData = {
-        title: tab.title || t("generalQuestion"),
-        url: tab.url,
-        content:
-          currentSummaryText ||
-          "No page context is available. Answer the user's question using general knowledge.",
-      };
-    }
+    const pageData = await resolveAskPageData({
+      tab,
+      currentPageData,
+      currentSummaryText,
+      getPageDataFn: getPageData,
+    });
     currentPageData = pageData;
 
     const settings = await getSettings();
-    const content = pageData.content || currentSummaryText;
+    const content = buildFollowupContext({
+      sourceContent: pageData.content || currentSummaryText,
+      currentSummaryText,
+      conversationHistory: askHistory,
+    });
     if (!content) {
       throw new Error("Could not extract enough page content to answer.");
     }
