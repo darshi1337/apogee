@@ -82,3 +82,4 @@ Kagi
 Mixtral
 MITNC
 Groq
+jina

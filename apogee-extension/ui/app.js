@@ -37,6 +37,11 @@ import {
   savedSummaryRestorePlan,
 } from "./promptsContext.js";
 import {
+  KEYLESS_FALLBACK_HOST_PATTERN,
+  fetchKeylessFallbackPage,
+  isKeylessFallbackEligibleUrl,
+} from "../lib/extract/keylessFallback.js";
+import {
   gateFocusKeyword,
   isFocusKeywordSupportedType,
   createKeywordPageTracker,
@@ -100,6 +105,7 @@ import {
   parseSummaryCacheKey,
   persistContent,
   getCachedContent,
+  isPrivateUrl,
   shouldPersist,
   clearCachedPages,
   removeCachedSummary,
@@ -139,6 +145,8 @@ import {
 } from "../lib/extract/selection.js";
 import {
   ensurePermissionsOrThrow,
+  hasHostPermissions,
+  requestHostPermissions,
   requestSiteAccessFromGesture,
   permissionBlockedMessage,
 } from "../lib/util/permissions.js";
@@ -431,6 +439,9 @@ const saveHistoryRadios = document.querySelectorAll(
 );
 const sponsorBlockRadios = document.querySelectorAll(
   'input[name="useSponsorBlock"]',
+);
+const keylessFallbackRadios = document.querySelectorAll(
+  'input[name="allowKeylessFallback"]',
 );
 const debugLogsRadios = document.querySelectorAll('input[name="debugLogs"]');
 const clearDataBtn = document.getElementById("clearDataBtn");
@@ -1001,6 +1012,11 @@ async function applySettingsToUI(settings) {
   );
   if (sponsorBlockRadio) sponsorBlockRadio.checked = true;
 
+  const keylessFallbackRadio = document.querySelector(
+    `input[name="allowKeylessFallback"][value="${settings.allowKeylessFallback ? "on" : "off"}"]`,
+  );
+  if (keylessFallbackRadio) keylessFallbackRadio.checked = true;
+
   const debugLogsRadio = document.querySelector(
     `input[name="debugLogs"][value="${settings.debugLogs === true ? "on" : "off"}"]`,
   );
@@ -1150,14 +1166,27 @@ function updateExtractorChip(pageData) {
   for (const { chip, iconEl, labelEl } of chips) {
     if (!chip) continue;
     if (info) {
+      const isThirdParty = Boolean(pageData?.extractedViaThirdParty);
+      const label = isThirdParty
+        ? `Third-party fallback (${pageData.fallbackProvider || "r.jina.ai"})`
+        : info.label;
       if (iconEl) iconEl.innerHTML = ICONS[info.icon] || "";
-      // Icon-only chip: keep the label accessible but don't render text.
-      if (labelEl) labelEl.classList.add("hidden");
-      chip.setAttribute("title", info.label);
-      chip.setAttribute("aria-label", info.label);
-      chip.dataset.label = info.label;
+      if (labelEl) {
+        if (isThirdParty) {
+          labelEl.textContent = pageData.fallbackProvider || "r.jina.ai";
+          labelEl.classList.remove("hidden");
+        } else {
+          labelEl.textContent = "";
+          labelEl.classList.add("hidden");
+        }
+      }
+      chip.classList.toggle("extractor-chip--third-party", isThirdParty);
+      chip.setAttribute("title", pageData?.disclosure || label);
+      chip.setAttribute("aria-label", label);
+      chip.dataset.label = label;
       chip.classList.remove("hidden");
     } else {
+      chip.classList.remove("extractor-chip--third-party");
       chip.classList.add("hidden");
     }
   }
@@ -1188,10 +1217,47 @@ async function getPageData(tab) {
   if (tab?.url) {
     await ensurePermissionsOrThrow(tab.url);
   }
-  const pageData = await extractFromActiveTab(tab);
-  if (pageData?.isPdf) {
-    pageData.content = await extractPdfContent(tab);
+  let resolvedPageData = null;
+  let directError = null;
+  let isPdfPage = false;
+  try {
+    const pageData = await extractFromActiveTab(tab);
+    resolvedPageData = pageData;
+    isPdfPage = Boolean(pageData?.isPdf);
+  } catch (error) {
+    directError = error;
   }
+  if (isPdfPage) {
+    resolvedPageData.content = await extractPdfContent(tab);
+  } else if (
+    !resolvedPageData?.content &&
+    directError?.name !== "AbortError" &&
+    tab?.url &&
+    isKeylessFallbackEligibleUrl(tab.url)
+  ) {
+    const settings = await getSettings();
+    if (
+      settings.allowKeylessFallback &&
+      !(await isPrivateUrl(tab.url, settings)) &&
+      (await hasHostPermissions([KEYLESS_FALLBACK_HOST_PATTERN]))
+    ) {
+      try {
+        resolvedPageData = await fetchKeylessFallbackPage(tab.url);
+      } catch (fallbackError) {
+        if (directError) {
+          throw new UserFacingError(
+            `${toUserMessage(directError)} ${toUserMessage(fallbackError)}`,
+            { cause: fallbackError },
+          );
+        }
+        throw fallbackError;
+      }
+    }
+  }
+  if (!resolvedPageData && directError) {
+    throw directError;
+  }
+  const pageData = resolvedPageData;
   if (pageData) {
     currentPageData = pageData;
     updateExtractorChip(pageData);
@@ -4550,6 +4616,25 @@ historyWipeDeleteBtn?.addEventListener("click", async () => {
 sponsorBlockRadios.forEach((radio) => {
   radio.addEventListener("change", async () => {
     await saveSettings({ useSponsorBlock: radio.value === "on" });
+  });
+});
+
+keylessFallbackRadios.forEach((radio) => {
+  radio.addEventListener("change", async () => {
+    const enable = radio.value === "on";
+    if (enable) {
+      const granted = await requestHostPermissions([
+        KEYLESS_FALLBACK_HOST_PATTERN,
+      ]);
+      if (!granted) {
+        keylessFallbackRadios.forEach((r) => {
+          r.checked = r.value === "off";
+        });
+        await saveSettings({ allowKeylessFallback: false });
+        return;
+      }
+    }
+    await saveSettings({ allowKeylessFallback: enable });
   });
 });
 

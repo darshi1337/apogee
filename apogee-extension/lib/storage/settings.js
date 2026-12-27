@@ -45,6 +45,7 @@ function sanitizeSettings(settings) {
   // Corrupted stores must not flip provider or hosts: fall back to
   // defaults and revalidate through the shared loopback validator.
   clean.autoEngine = Boolean(clean.autoEngine);
+  clean.allowKeylessFallback = Boolean(clean.allowKeylessFallback);
   if (!PROVIDER_VALUES.has(clean.provider)) {
     clean.provider = DEFAULT_SETTINGS.provider;
   }

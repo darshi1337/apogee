@@ -317,6 +317,10 @@ body {
   outline-offset: 1px;
 }
 
+.extractor-chip--third-party {
+  text-transform: none;
+}
+
 .header-actions {
   display: flex;
   gap: 14px;

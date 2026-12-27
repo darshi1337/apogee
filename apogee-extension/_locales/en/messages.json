@@ -555,6 +555,22 @@
     "message": "Disable SponsorBlock requests",
     "description": "SponsorBlock off option"
   },
+  "keylessFallbackTitle": {
+    "message": "Blocked page fallback",
+    "description": "Blocked page fallback settings card title"
+  },
+  "keylessFallbackOff": {
+    "message": "Direct extraction only (default)",
+    "description": "Option to keep extraction direct only"
+  },
+  "keylessFallbackOn": {
+    "message": "Allow third-party keyless fallback (r.jina.ai) when blocked",
+    "description": "Option to allow opt-in r.jina.ai fallback"
+  },
+  "keylessFallbackHint": {
+    "message": "Opt-in only. Requests access to https://r.jina.ai/*. When direct extraction fails on a public page, its URL (without fragments) is sent to r.jina.ai with no API key or cookies. Private hosts, sensitive sites, PDFs, and URLs with credentials are skipped.",
+    "description": "Disclosure hint for opt-in keyless fallback"
+  },
   "privacy": { "message": "Privacy", "description": "Privacy card title" },
   "saveHistoryOn": {
     "message": "Save history locally",
