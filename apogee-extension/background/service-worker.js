@@ -600,6 +600,7 @@ async function startLocalHttpStream(
     translationEngine,
     isSelection,
     focusKeyword,
+    domSnapshot,
     apiKey,
   },
   client = OLLAMA_PROVIDER,
@@ -640,6 +641,7 @@ async function startLocalHttpStream(
 
   // Only a provider that can report its own window gets an explicit chunk size; everyone else keeps the model-name inference in getMaxChunkChars.
   let chunkTextFn;
+  let maxChunkChars;
   if (client.getContextTokens) {
     try {
       const contextTokens = await client.getContextTokens(
@@ -647,8 +649,9 @@ async function startLocalHttpStream(
         apiKey,
         model,
       );
-      const chunkChars = getMaxChunkChars(model, contextTokens);
-      chunkTextFn = (text) => chunkBySections(text, chunkChars);
+      maxChunkChars = getMaxChunkChars(model, contextTokens);
+      chunkTextFn = (text, limit) =>
+        chunkBySections(text, Math.min(maxChunkChars, limit || maxChunkChars));
     } catch (err) {
       // A window we could not read is not worth failing the job over: fall through to the name-based estimate the other providers use.
       console.error("llama.cpp context-window lookup failed:", err);
@@ -690,6 +693,8 @@ async function startLocalHttpStream(
           customInstructions,
           isSelection,
           focusKeyword,
+          domSnapshot,
+          ...(maxChunkChars ? { maxChunkChars } : {}),
           host: validHost,
           signal: stream.controller.signal,
         },
@@ -746,6 +751,7 @@ async function startTransformersStream(
     translationEngine,
     isSelection,
     focusKeyword,
+    domSnapshot,
   },
 ) {
   const { stream, finish, emitChunk } = createBufferedStream(streamId, {
@@ -792,6 +798,7 @@ async function startTransformersStream(
               customInstructions,
               isSelection,
               focusKeyword,
+              domSnapshot,
               signal: stream.controller.signal,
             },
             {
@@ -1007,6 +1014,11 @@ export async function runBackgroundSummarize(
         model,
         type: pageData.type,
         isSelection,
+        ...(!isSelection &&
+        typeof pageData.domSnapshot === "string" &&
+        pageData.domSnapshot
+          ? { domSnapshot: pageData.domSnapshot }
+          : {}),
         finalize: {
           jobId: `summary-${crypto.randomUUID()}`,
           tabId: tab.id,
@@ -1131,6 +1143,11 @@ export async function runBackgroundSummarize(
       translationEngine: settings.translationEngine,
       customInstructions: settings.customInstructions,
       isSelection,
+      ...(!isSelection &&
+      typeof pageData.domSnapshot === "string" &&
+      pageData.domSnapshot
+        ? { domSnapshot: pageData.domSnapshot }
+        : {}),
       finalize,
     };
 
