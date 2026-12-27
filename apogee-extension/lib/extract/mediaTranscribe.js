@@ -552,40 +552,131 @@ export function concatenateMono16kChunks(
   return merged;
 }
 
-async function decodeAudio(rawBytes) {
+function toArrayBuffer(rawBytes) {
+  return rawBytes.buffer.slice(
+    rawBytes.byteOffset,
+    rawBytes.byteOffset + rawBytes.byteLength,
+  );
+}
+
+export function inspectMediaContainer(rawBytes) {
+  if (!rawBytes || rawBytes.byteLength === 0) {
+    throw new UserFacingError(
+      "This media file is empty and contains no audio.",
+    );
+  }
+  if (rawBytes.byteLength >= 12) {
+    const header = String.fromCharCode(...rawBytes.subarray(0, 12));
+    if (header.startsWith("RIFF") && header.slice(8, 12) === "AVI ") {
+      throw new UserFacingError(
+        "AVI containers are not supported for browser decoding. Convert the file to MP3, WAV, M4A, or AAC-encoded MP4.",
+      );
+    }
+  }
+  if (
+    rawBytes.byteLength >= 4 &&
+    rawBytes[0] === 0x30 &&
+    rawBytes[1] === 0x26 &&
+    rawBytes[2] === 0xb2 &&
+    rawBytes[3] === 0x75
+  ) {
+    throw new UserFacingError(
+      "WMA/ASF containers use an unsupported codec for browser decoding. Convert the file to MP3, WAV, M4A, or AAC-encoded MP4.",
+    );
+  }
+}
+
+function resolveDecodedDuration(buffer) {
+  if (Number.isFinite(buffer.duration) && buffer.duration > 0) {
+    return buffer.duration;
+  }
+  if (
+    Number.isFinite(buffer.length) &&
+    buffer.length > 0 &&
+    Number.isFinite(buffer.sampleRate) &&
+    buffer.sampleRate > 0
+  ) {
+    return buffer.length / buffer.sampleRate;
+  }
+  return NaN;
+}
+
+function extractDecodedChannels(buffer) {
+  const duration = resolveDecodedDuration(buffer);
+  if (!Number.isFinite(duration) || duration <= 0) {
+    throw new UserFacingError(
+      "Media duration could not be determined or the file contains no audio.",
+    );
+  }
+  if (duration > MAX_MEDIA_DURATION_SECONDS) {
+    throw new UserFacingError(
+      `Media duration exceeds the ${Math.round(MAX_MEDIA_DURATION_SECONDS / 60)} minute local transcription limit.`,
+    );
+  }
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, index) =>
+    buffer.getChannelData(index),
+  );
+  return { channels, sampleRate: buffer.sampleRate };
+}
+
+export async function decodeAudio(rawBytes, { fallbackDecodeFn = null } = {}) {
+  inspectMediaContainer(rawBytes);
   const AudioContextClass =
     globalThis.AudioContext || globalThis.webkitAudioContext;
-  if (!AudioContextClass) {
+  if (!AudioContextClass && !fallbackDecodeFn) {
     throw new UserFacingError(
       "This browser does not support local audio decoding.",
     );
   }
-  const context = new AudioContextClass();
-  try {
-    const buffer = await context.decodeAudioData(rawBytes.slice(0));
-    if (
-      !Number.isFinite(buffer.duration) ||
-      buffer.duration <= 0 ||
-      buffer.duration > MAX_MEDIA_DURATION_SECONDS
-    ) {
-      throw new UserFacingError(
-        `Media duration exceeds the ${Math.round(MAX_MEDIA_DURATION_SECONDS / 60)} minute local transcription limit.`,
-      );
+
+  let primaryError = null;
+  if (AudioContextClass) {
+    const context = new AudioContextClass();
+    try {
+      const buffer = await context.decodeAudioData(toArrayBuffer(rawBytes));
+      return extractDecodedChannels(buffer);
+    } catch (error) {
+      if (error instanceof UserFacingError) throw error;
+      primaryError = error;
+    } finally {
+      await context.close?.().catch(() => {});
     }
-    const channels = Array.from(
-      { length: buffer.numberOfChannels },
-      (_, index) => buffer.getChannelData(index),
-    );
-    return { channels, sampleRate: buffer.sampleRate };
-  } catch (error) {
-    if (error instanceof UserFacingError) throw error;
-    throw new UserFacingError(
-      "Couldn't decode the audio in this file. It may have no audio track, be damaged, or use a codec this browser does not support (such as ALAC or AC-3). Convert it to MP3, WAV, or FLAC and try again.",
-      { cause: error },
-    );
-  } finally {
-    await context.close().catch(() => {});
   }
+
+  if (fallbackDecodeFn) {
+    const fallbackResult = await fallbackDecodeFn(rawBytes);
+    if (
+      fallbackResult?.channels &&
+      Number.isFinite(fallbackResult?.sampleRate)
+    ) {
+      return fallbackResult;
+    }
+    if (fallbackResult && typeof fallbackResult.getChannelData === "function") {
+      return extractDecodedChannels(fallbackResult);
+    }
+  }
+
+  const OfflineContextClass =
+    globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+  if (OfflineContextClass) {
+    try {
+      const offline = new OfflineContextClass(1, 1, TARGET_ASR_SAMPLE_RATE);
+      const buffer = await offline.decodeAudioData(toArrayBuffer(rawBytes));
+      return extractDecodedChannels(buffer);
+    } catch (error) {
+      if (error instanceof UserFacingError) throw error;
+      primaryError = primaryError || error;
+    }
+  }
+
+  const reason =
+    primaryError?.name === "EncodingError"
+      ? "Couldn't decode the audio in this file (unsupported or unknown audio codec in this container)."
+      : "Couldn't decode the audio in this file. It may have no audio track, be damaged, or use a codec this browser does not support (such as ALAC or AC-3).";
+  throw new UserFacingError(
+    `${reason} Convert it to MP3, WAV, or FLAC and try again.`,
+    { cause: primaryError },
+  );
 }
 
 export async function fetchMediaRange(

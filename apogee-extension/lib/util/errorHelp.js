@@ -10,7 +10,7 @@ const SECTIONS = [
   // Ahead of the pdf rule: kind and size rejections plus DOCX failures are
   // local-file problems, even when the message names a PDF.
   [
-    /\b(docx|odt|rtf)\b|unsupported (media )?file type|exceeds the .*limit|(no|not) readable text|couldn't decode the audio/i,
+    /\b(docx|odt|rtf)\b|unsupported (media )?file type|exceeds the .*limit|(no|not) readable text|couldn't decode the audio|avi containers|wma\/asf containers/i,
     "local-files",
   ],
   [/\bpdf\b/i, "pdfs"],
