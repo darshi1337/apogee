@@ -3,14 +3,13 @@ import {
   transcribeWithCloud,
 } from "../lib/engines/cloudTranscription.js";
 
-import {
-  requireTranscriptionAuthorization,
-  registerTranscriptionRequest,
-} from "../lib/storage/transcriptionConsent.js";
+import { requireTranscriptionAuthorization } from "../lib/storage/transcriptionConsent.js";
 
 import { getTranscriptionApiKey } from "../lib/storage/transcriptionCredentials.js";
 
 import { decodeTranscriptionFile } from "../lib/extract/transcriptionTransfer.js";
+import { UserFacingError } from "../lib/util/userError.js";
+import { t } from "../lib/util/i18n.js";
 
 export async function runCloudTranscription(payload, { signal } = {}) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -24,42 +23,38 @@ export async function runCloudTranscription(payload, { signal } = {}) {
   }
 
   const { provider, audio } = payload;
-
-  getTranscriptionProvider(provider);
-
-  const request = registerTranscriptionRequest(provider);
-
-  const combinedSignal = signal
-    ? AbortSignal.any([signal, request.signal])
-    : request.signal;
+  const config = getTranscriptionProvider(provider);
 
   try {
-    combinedSignal.throwIfAborted();
+    signal?.throwIfAborted();
 
     await requireTranscriptionAuthorization(provider);
 
-    combinedSignal.throwIfAborted();
+    signal?.throwIfAborted();
 
     const apiKey = await getTranscriptionApiKey(provider);
 
-    combinedSignal.throwIfAborted();
+    signal?.throwIfAborted();
 
     if (!apiKey) {
-      throw new Error("Provider API key is unavailable.");
+      throw new UserFacingError(
+        t("transcriptionCloudMissingKey", [config.label]),
+      );
     }
 
     const file = decodeTranscriptionFile(audio);
 
-    combinedSignal.throwIfAborted();
+    signal?.throwIfAborted();
 
     return await transcribeWithCloud({
       provider,
       file,
       apiKey,
-      signal: combinedSignal,
+      signal,
     });
-  } finally {
-    request.release();
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw error;
   }
 }
 
@@ -118,9 +113,16 @@ export function attachTranscriptionPort(port) {
       if (controller.signal.aborted || error?.name === "AbortError") {
         post({ type: "cancelled" });
       } else {
+        const message =
+          error?.isUserFacing &&
+          typeof error.message === "string" &&
+          error.message.trim()
+            ? error.message.trim()
+            : t("transcriptionCloudFailedGeneric");
+
         post({
           type: "error",
-          error: "Cloud transcription failed.",
+          error: message,
         });
       }
     }

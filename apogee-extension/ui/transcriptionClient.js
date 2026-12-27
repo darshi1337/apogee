@@ -1,6 +1,8 @@
 import { encodeTranscriptionFile } from "../lib/extract/transcriptionTransfer.js";
 
 import { getTranscriptionProvider } from "../lib/engines/transcriptionProviders.js";
+import { UserFacingError } from "../lib/util/userError.js";
+import { t } from "../lib/util/i18n.js";
 
 export async function requestCloudTranscription({ provider, file, signal }) {
   getTranscriptionProvider(provider);
@@ -67,7 +69,14 @@ export async function requestCloudTranscription({ provider, file, signal }) {
       } else if (message?.type === "cancelled") {
         finish(new DOMException("Transcription cancelled.", "AbortError"));
       } else if (message?.type === "error") {
-        finish(new Error("Cloud transcription failed."));
+        const text =
+          typeof message.error === "string" &&
+          message.error.trim() &&
+          message.error.length <= 240
+            ? message.error.trim()
+            : t("transcriptionCloudFailedGeneric");
+
+        finish(new UserFacingError(text));
       }
     });
 

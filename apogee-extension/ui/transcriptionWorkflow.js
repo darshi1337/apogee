@@ -3,6 +3,7 @@ import { resolveTranscriptionWithFallback } from "../lib/extract/transcriptionFa
 import { requestCloudTranscription } from "./transcriptionClient.js";
 
 import { requestCloudUploadConsent } from "./transcriptionConsentDialog.js";
+import { t } from "../lib/util/i18n.js";
 
 export async function transcribeWithUserConsent({
   file = null,
@@ -33,7 +34,7 @@ export async function transcribeWithUserConsent({
       const state = settings?.providers?.[provider];
 
       if (!state?.hasApiKey || !state?.consent || !state?.permission) {
-        onStatus("Cloud transcription is not enabled for this provider.");
+        onStatus(t("transcriptionCloudNotEnabled"));
 
         return null;
       }

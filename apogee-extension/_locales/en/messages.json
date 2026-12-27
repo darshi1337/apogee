@@ -1092,7 +1092,13 @@
     "message": "Transcription runs locally by default. Cloud transcription sends your media to the selected provider only with your explicit consent."
   },
   "transcriptionLocalFirst": {
-    "message": "Local first"
+    "message": "Local first (recommended)"
+  },
+  "transcriptionPreferredProviderLabel": {
+    "message": "Preferred transcription provider"
+  },
+  "transcriptionProviderNote": {
+    "message": "Cloud transcription requires explicit permission before uploading your media."
   },
   "transcriptionApiKey": {
     "message": "Transcription API key"
@@ -1129,5 +1135,163 @@
   },
   "transcriptionSettingsLoading": {
     "message": "Loading transcription settings..."
+  },
+  "transcriptionConsentTitle": {
+    "message": "Cloud transcription"
+  },
+  "transcriptionConsentDescription": {
+    "message": "Your media file will be sent to $PROVIDER$ ($ORIGIN$) for transcription. The provider may process or retain your audio according to its privacy policy. Do you allow this upload?",
+    "placeholders": {
+      "provider": { "content": "$1" },
+      "origin": { "content": "$2" }
+    }
+  },
+  "transcriptionConsentAllow": {
+    "message": "Allow upload"
+  },
+  "transcriptionCloudNotEnabled": {
+    "message": "Cloud transcription is not enabled for this provider."
+  },
+  "transcriptionSourceLocal": {
+    "message": "Transcribed locally on your device."
+  },
+  "transcriptionSourceCloud": {
+    "message": "Transcribed using $PROVIDER$.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionAttemptingLocal": {
+    "message": "Attempting local transcription..."
+  },
+  "transcriptionLocalFailed": {
+    "message": "Local transcription failed."
+  },
+  "transcriptionLocalFailedWithReason": {
+    "message": "Local transcription failed: $REASON$",
+    "placeholders": {
+      "reason": { "content": "$1" }
+    }
+  },
+  "transcriptionRequestingConsent": {
+    "message": "Requesting consent for $PROVIDER$...",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionProviderNotConfigured": {
+    "message": "$PROVIDER$ is not configured.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionTranscribingWith": {
+    "message": "Transcribing with $PROVIDER$...",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudFailed": {
+    "message": "$PROVIDER$ transcription failed.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudCancelled": {
+    "message": "Cloud transcription cancelled. No audio was uploaded."
+  },
+  "transcriptionCloudCancelledAfterUpload": {
+    "message": "Cloud transcription cancelled. No further audio was uploaded."
+  },
+  "transcriptionCloudFileTooLarge": {
+    "message": "This file is too large for cloud transcription (limit: $LIMIT$ MB).",
+    "placeholders": {
+      "limit": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudFileEmpty": {
+    "message": "This file is empty and cannot be transcribed."
+  },
+  "transcriptionFailedWithDetails": {
+    "message": "Transcription failed. $DETAIL$ Check your transcription settings and try again.",
+    "placeholders": {
+      "detail": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudFailedGeneric": {
+    "message": "Cloud transcription failed."
+  },
+  "transcriptionCloudInvalidKey": {
+    "message": "$PROVIDER$ rejected the API key. Check the key in Settings.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudProviderTooLarge": {
+    "message": "$PROVIDER$ rejected the upload as too large.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudRateLimited": {
+    "message": "$PROVIDER$ rate limit reached. Try again later.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudRejected": {
+    "message": "$PROVIDER$ could not transcribe this audio.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudUnavailable": {
+    "message": "$PROVIDER$ is unavailable. Try again later.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudFailedWithStatus": {
+    "message": "$PROVIDER$ transcription failed (HTTP $STATUS$).",
+    "placeholders": {
+      "provider": { "content": "$1" },
+      "status": { "content": "$2" }
+    }
+  },
+  "transcriptionCloudInvalidResponse": {
+    "message": "$PROVIDER$ returned an unreadable transcription response.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudResponseTooLarge": {
+    "message": "$PROVIDER$ returned an oversized transcription response.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudNoTranscript": {
+    "message": "$PROVIDER$ returned no transcript. The audio may not contain speech.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudNetworkError": {
+    "message": "Could not reach $PROVIDER$. Check your connection and try again.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudMissingKey": {
+    "message": "No API key is saved for $PROVIDER$.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudConsentRequired": {
+    "message": "Explicit cloud transcription consent is required."
+  },
+  "transcriptionCloudPermissionRequired": {
+    "message": "Cloud transcription browser permission is required."
   }
 }

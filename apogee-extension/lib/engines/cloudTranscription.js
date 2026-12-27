@@ -6,11 +6,15 @@ import {
 
 import {
   assertMediaUploadOk,
+  MAX_CLOUD_AUDIO_BYTES,
+  MAX_CLOUD_AUDIO_MB,
   MAX_EXTRACTED_TEXT_CHARS,
   truncateWithNote,
 } from "../extract/fileLimits.js";
 
 import { getTranscriptionProvider } from "./transcriptionProviders.js";
+import { UserFacingError } from "../util/userError.js";
+import { t } from "../util/i18n.js";
 
 export {
   TRANSCRIPTION_PROVIDERS,
@@ -18,15 +22,44 @@ export {
   getTranscriptionProvider,
 } from "./transcriptionProviders.js";
 
-const MAX_CLOUD_AUDIO_BYTES = 25 * 1024 * 1024;
-
 const MAX_CLOUD_RESPONSE_BYTES = 2 * 1024 * 1024;
 
-async function readCloudResponse(response, signal) {
+function cloudError(key, substitutions) {
+  return new UserFacingError(t(key, substitutions));
+}
+
+function httpCloudError(status, label) {
+  if (status === 401 || status === 403) {
+    return cloudError("transcriptionCloudInvalidKey", [label]);
+  }
+
+  if (status === 413) {
+    return cloudError("transcriptionCloudProviderTooLarge", [label]);
+  }
+
+  if (status === 429) {
+    return cloudError("transcriptionCloudRateLimited", [label]);
+  }
+
+  if (status === 400 || status === 415 || status === 422) {
+    return cloudError("transcriptionCloudRejected", [label]);
+  }
+
+  if (status >= 500) {
+    return cloudError("transcriptionCloudUnavailable", [label]);
+  }
+
+  return cloudError("transcriptionCloudFailedWithStatus", [
+    label,
+    String(status),
+  ]);
+}
+
+async function readCloudResponse(response, signal, label) {
   const reader = response.body?.getReader();
 
   if (!reader) {
-    throw new Error("Cloud transcription response is unreadable.");
+    throw cloudError("transcriptionCloudInvalidResponse", [label]);
   }
 
   const decoder = new TextDecoder();
@@ -44,7 +77,7 @@ async function readCloudResponse(response, signal) {
       bytes += value.byteLength;
 
       if (bytes > MAX_CLOUD_RESPONSE_BYTES) {
-        throw new Error("Cloud transcription response exceeds size limit.");
+        throw cloudError("transcriptionCloudResponseTooLarge", [label]);
       }
 
       text += decoder.decode(value, { stream: true });
@@ -53,7 +86,11 @@ async function readCloudResponse(response, signal) {
     text += decoder.decode();
     signal?.throwIfAborted();
 
-    return JSON.parse(text);
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw cloudError("transcriptionCloudInvalidResponse", [label]);
+    }
   } finally {
     try {
       await reader.cancel();
@@ -71,11 +108,13 @@ export async function transcribeWithCloud({ provider, file, apiKey, signal }) {
     throw new Error("A valid audio file is required.");
   }
 
-  assertMediaUploadOk(file);
-
-  if (file.size === 0 || file.size > MAX_CLOUD_AUDIO_BYTES) {
-    throw new Error("Invalid cloud transcription file size.");
+  if (file.size > MAX_CLOUD_AUDIO_BYTES) {
+    throw cloudError("transcriptionCloudFileTooLarge", [
+      String(MAX_CLOUD_AUDIO_MB),
+    ]);
   }
+
+  assertMediaUploadOk(file);
 
   if (
     typeof apiKey !== "string" ||
@@ -103,30 +142,52 @@ export async function transcribeWithCloud({ provider, file, apiKey, signal }) {
     formData.append("file", file, file.name);
     formData.append("model", config.model);
 
-    const response = await startAuthorizedTranscription(
-      provider,
-      () =>
-        fetch(config.endpoint, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey.trim()}`,
-          },
-          body: formData,
-          credentials: "omit",
-          redirect: "error",
-          cache: "no-store",
-          signal: combinedSignal,
-        }),
-      combinedSignal,
-    );
+    let response;
 
-    if (!response.ok) {
-      throw new Error(
-        `${config.label} transcription failed (HTTP ${response.status}).`,
+    try {
+      response = await startAuthorizedTranscription(
+        provider,
+        () =>
+          fetch(config.endpoint, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey.trim()}`,
+            },
+            body: formData,
+            credentials: "omit",
+            redirect: "error",
+            cache: "no-store",
+            signal: combinedSignal,
+          }),
+        combinedSignal,
       );
+    } catch (error) {
+      combinedSignal.throwIfAborted();
+
+      if (error?.name === "AbortError" || error?.isUserFacing) {
+        throw error;
+      }
+
+      throw cloudError("transcriptionCloudNetworkError", [config.label]);
     }
 
-    const result = await readCloudResponse(response, combinedSignal);
+    if (!response.ok) {
+      throw httpCloudError(response.status, config.label);
+    }
+
+    let result;
+
+    try {
+      result = await readCloudResponse(response, combinedSignal, config.label);
+    } catch (error) {
+      combinedSignal.throwIfAborted();
+
+      if (error?.name === "AbortError" || error?.isUserFacing) {
+        throw error;
+      }
+
+      throw cloudError("transcriptionCloudInvalidResponse", [config.label]);
+    }
 
     combinedSignal.throwIfAborted();
 
@@ -138,7 +199,7 @@ export async function transcribeWithCloud({ provider, file, apiKey, signal }) {
       typeof result?.text === "string" ? result.text.trim() : "";
 
     if (!transcript) {
-      throw new Error("No transcript was returned.");
+      throw cloudError("transcriptionCloudNoTranscript", [config.label]);
     }
 
     return {

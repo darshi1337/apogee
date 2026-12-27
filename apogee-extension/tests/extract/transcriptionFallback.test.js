@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { resolveTranscriptionWithFallback } from "../../lib/extract/transcriptionFallback.js";
+import { MAX_CLOUD_AUDIO_BYTES } from "../../lib/extract/fileLimits.js";
+import { UserFacingError } from "../../lib/util/userError.js";
 
 const file = new File(["test audio"], "audio.wav", {
   type: "audio/wav",
@@ -348,4 +350,204 @@ test("local transcription receives selected model and runtime preferences", asyn
   assert.equal(result.source, "on-device-transcription");
   assert.equal(result.runtime, "webgpu");
   assert.equal(result.modelId, modelId);
+});
+
+test("explicit cloud failure falls back to local transcription", async () => {
+  const calls = [];
+
+  const result = await resolveTranscriptionWithFallback({
+    file,
+    preferredProvider: "groq",
+
+    localTranscribe: async () => {
+      calls.push("local");
+
+      return {
+        source: "on-device-transcription",
+        transcript: "Local transcript",
+        segments: [],
+      };
+    },
+
+    requestConsent: async (provider) => {
+      calls.push(`consent:${provider}`);
+      return true;
+    },
+
+    workerTranscribe: async ({ provider }) => {
+      calls.push(`cloud:${provider}`);
+      throw new UserFacingError("Groq is unavailable. Try again later.");
+    },
+  });
+
+  assert.deepEqual(calls, ["consent:groq", "cloud:groq", "local"]);
+  assert.equal(result.source, "on-device-transcription");
+  assert.match(result.fallbackNotes.join(" "), /Groq is unavailable/);
+});
+
+test("unconfigured preferred cloud provider falls back to local", async () => {
+  const calls = [];
+
+  const result = await resolveTranscriptionWithFallback({
+    file,
+    preferredProvider: "openai",
+
+    localTranscribe: async () => {
+      calls.push("local");
+
+      return {
+        source: "on-device-transcription",
+        transcript: "Local transcript",
+        segments: [],
+      };
+    },
+
+    requestConsent: async (provider) => {
+      calls.push(`consent:${provider}`);
+      return null;
+    },
+
+    workerTranscribe: async () => {
+      assert.fail("Cloud transcription should not run");
+    },
+  });
+
+  assert.deepEqual(calls, ["consent:openai", "local"]);
+  assert.equal(result.source, "on-device-transcription");
+  assert.match(result.fallbackNotes.join(" "), /OpenAI is not configured/);
+});
+
+test("failed preferred cloud, local, and next cloud use fixed order", async () => {
+  const calls = [];
+
+  const result = await resolveTranscriptionWithFallback({
+    file,
+    preferredProvider: "openai",
+
+    localTranscribe: async () => {
+      calls.push("local");
+      throw new UserFacingError("No speech was detected in this media.");
+    },
+
+    requestConsent: async (provider) => {
+      calls.push(`consent:${provider}`);
+      return true;
+    },
+
+    workerTranscribe: async ({ provider }) => {
+      calls.push(`cloud:${provider}`);
+
+      if (provider === "openai") {
+        throw new UserFacingError("OpenAI is unavailable. Try again later.");
+      }
+
+      return {
+        source: "cloud-transcription:groq",
+        transcript: "Groq transcript",
+        segments: [],
+      };
+    },
+  });
+
+  assert.deepEqual(calls, [
+    "consent:openai",
+    "cloud:openai",
+    "local",
+    "consent:groq",
+    "cloud:groq",
+  ]);
+  assert.equal(result.source, "cloud-transcription:groq");
+  assert.match(result.fallbackNotes.join(" "), /No speech was detected/);
+  assert.match(result.fallbackNotes.join(" "), /OpenAI is unavailable/);
+});
+
+test("local failure reason is preserved when cloud is not configured", async () => {
+  await assert.rejects(
+    () =>
+      resolveTranscriptionWithFallback({
+        file,
+
+        localTranscribe: async () => {
+          throw new UserFacingError("No speech was detected in this media.");
+        },
+
+        requestConsent: async () => null,
+
+        workerTranscribe: async () => {
+          assert.fail("Cloud transcription should not run");
+        },
+      }),
+    (error) => {
+      assert.equal(error.isUserFacing, true);
+      assert.match(error.message, /No speech was detected in this media/);
+      assert.match(error.message, /OpenAI is not configured/);
+      return true;
+    },
+  );
+});
+
+test("oversized files skip cloud consent and keep local failure reason", async () => {
+  let consentCalls = 0;
+  const oversizedFile = { size: MAX_CLOUD_AUDIO_BYTES + 1 };
+
+  await assert.rejects(
+    () =>
+      resolveTranscriptionWithFallback({
+        file: oversizedFile,
+
+        localTranscribe: async () => {
+          throw new UserFacingError(
+            "This media file is 300 MB, which exceeds the 250 MB limit for local transcription.",
+          );
+        },
+
+        requestConsent: async () => {
+          consentCalls++;
+          return true;
+        },
+
+        workerTranscribe: async () => {
+          assert.fail("Cloud transcription should not run");
+        },
+      }),
+    (error) => {
+      assert.match(error.message, /300 MB/);
+      assert.match(error.message, /too large for cloud transcription/);
+      return true;
+    },
+  );
+
+  assert.equal(consentCalls, 0);
+});
+
+test("empty files skip cloud consent and keep local failure reason", async () => {
+  let consentCalls = 0;
+  const emptyFile = { size: 0 };
+
+  await assert.rejects(
+    () =>
+      resolveTranscriptionWithFallback({
+        file: emptyFile,
+
+        localTranscribe: async () => {
+          throw new UserFacingError("Media file is empty or unreadable.");
+        },
+
+        requestConsent: async () => {
+          consentCalls++;
+          return true;
+        },
+
+        workerTranscribe: async () => {
+          assert.fail("Cloud transcription should not run");
+        },
+      }),
+    (error) => {
+      assert.match(error.message, /empty or unreadable/);
+      assert.match(error.message, /file is empty/);
+      return true;
+    },
+  );
+
+  assert.equal(consentCalls, 0);
 });

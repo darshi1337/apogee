@@ -1,10 +1,19 @@
 import { resolveMediaTranscript } from "./mediaTranscribe.js";
 import { UserFacingError } from "../util/userError.js";
+import { t } from "../util/i18n.js";
+
+import { MAX_CLOUD_AUDIO_BYTES, MAX_CLOUD_AUDIO_MB } from "./fileLimits.js";
 
 import {
   TRANSCRIPTION_PROVIDER_ORDER,
   getTranscriptionProvider,
 } from "../engines/transcriptionProviders.js";
+
+function userFacingReason(error) {
+  if (!error?.isUserFacing) return "";
+
+  return typeof error.message === "string" ? error.message.trim() : "";
+}
 
 export async function resolveTranscriptionWithFallback({
   file = null,
@@ -20,83 +29,120 @@ export async function resolveTranscriptionWithFallback({
 } = {}) {
   const errors = [];
   let cloudAttempted = false;
+  let cloudFileNoteAdded = false;
 
   if (preferredProvider !== "local") {
     getTranscriptionProvider(preferredProvider);
   }
 
-  if (preferredProvider === "local") {
-    signal?.throwIfAborted();
+  const hasCloudSupport = Boolean(file && requestConsent && workerTranscribe);
+  const cloudFileNote = !file
+    ? ""
+    : file.size === 0
+      ? t("transcriptionCloudFileEmpty")
+      : file.size > MAX_CLOUD_AUDIO_BYTES
+        ? t("transcriptionCloudFileTooLarge", [String(MAX_CLOUD_AUDIO_MB)])
+        : "";
 
-    onStatus("Attempting local transcription...");
-
-    try {
-      const result = await localTranscribe({
-        file,
-        url,
-        modelId,
-        runtimePreference,
-      });
-
-      signal?.throwIfAborted();
-
-      return result;
-    } catch (error) {
-      signal?.throwIfAborted();
-
-      if (error?.name === "AbortError") {
-        throw error;
-      }
-
-      if (!file || !requestConsent || !workerTranscribe) {
-        throw error;
-      }
-
-      errors.push("Local transcription failed.");
-      onStatus("Local transcription failed.");
-    }
-  }
-
-  if (!file || !requestConsent || !workerTranscribe) {
-    throw new Error("Cloud transcription is unavailable for this request.");
-  }
-
-  const providers =
+  const steps =
     preferredProvider === "local"
-      ? TRANSCRIPTION_PROVIDER_ORDER
-      : [preferredProvider];
+      ? ["local", ...TRANSCRIPTION_PROVIDER_ORDER]
+      : [
+          preferredProvider,
+          "local",
+          ...TRANSCRIPTION_PROVIDER_ORDER.filter(
+            (provider) => provider !== preferredProvider,
+          ),
+        ];
 
-  for (const provider of providers) {
+  for (const step of steps) {
     signal?.throwIfAborted();
 
-    const config = getTranscriptionProvider(provider);
+    if (step === "local") {
+      onStatus(t("transcriptionAttemptingLocal"));
 
-    onStatus(`Requesting consent for ${config.label}...`);
+      try {
+        const result = await localTranscribe({
+          file,
+          url,
+          modelId,
+          runtimePreference,
+        });
 
-    const granted = await requestConsent(provider);
+        signal?.throwIfAborted();
+
+        return errors.length > 0
+          ? {
+              ...result,
+              fallbackNotes: errors,
+            }
+          : result;
+      } catch (error) {
+        signal?.throwIfAborted();
+
+        if (error?.name === "AbortError") {
+          throw error;
+        }
+
+        if (!hasCloudSupport) {
+          throw error;
+        }
+
+        const reason = userFacingReason(error);
+
+        errors.push(
+          reason
+            ? t("transcriptionLocalFailedWithReason", [reason])
+            : t("transcriptionLocalFailed"),
+        );
+        onStatus(t("transcriptionLocalFailed"));
+      }
+
+      continue;
+    }
+
+    if (!hasCloudSupport) continue;
+
+    const config = getTranscriptionProvider(step);
+
+    if (cloudFileNote) {
+      if (!cloudFileNoteAdded) {
+        errors.push(cloudFileNote);
+        onStatus(cloudFileNote);
+        cloudFileNoteAdded = true;
+      }
+
+      continue;
+    }
+
+    onStatus(t("transcriptionRequestingConsent", [config.label]));
+
+    const granted = await requestConsent(step);
 
     signal?.throwIfAborted();
 
     if (granted === null) {
-      errors.push(`${config.label} is not configured.`);
-      onStatus(`${config.label} is not configured.`);
+      const note = t("transcriptionProviderNotConfigured", [config.label]);
+
+      errors.push(note);
+      onStatus(note);
       continue;
     }
 
     if (granted !== true) {
       throw new UserFacingError(
         cloudAttempted
-          ? "Cloud transcription cancelled. No further audio was uploaded."
-          : "Cloud transcription cancelled. No audio was uploaded.",
+          ? t("transcriptionCloudCancelledAfterUpload")
+          : t("transcriptionCloudCancelled"),
       );
     }
 
     try {
-      onStatus(`Transcribing with ${config.label}...`);
+      onStatus(t("transcriptionTranscribingWith", [config.label]));
 
       cloudAttempted = true;
       const result = await workerTranscribe({
-        provider,
+        provider: step,
         file,
         signal,
       });
@@ -114,12 +160,16 @@ export async function resolveTranscriptionWithFallback({
         throw error;
       }
 
-      errors.push(`${config.label} transcription failed.`);
-      onStatus(`${config.label} transcription failed.`);
+      const note =
+        userFacingReason(error) ||
+        t("transcriptionCloudFailed", [config.label]);
+
+      errors.push(note);
+      onStatus(note);
     }
   }
 
   throw new UserFacingError(
-    `Transcription failed. ${errors.join(" ")} Check your transcription settings or try local transcription.`,
+    t("transcriptionFailedWithDetails", [errors.join(" ")]),
   );
 }

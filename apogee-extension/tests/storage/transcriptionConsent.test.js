@@ -119,6 +119,45 @@ test("permission removal aborts active transcription", () => {
   assert.equal(listeners.size, 0);
 });
 
+test("unrelated permission removal keeps active transcription", () => {
+  mockStorage();
+
+  const listeners = new Set();
+
+  chrome.permissions = {
+    onRemoved: {
+      addListener(listener) {
+        listeners.add(listener);
+      },
+      removeListener(listener) {
+        listeners.delete(listener);
+      },
+    },
+  };
+
+  const request = registerTranscriptionRequest("openai");
+
+  try {
+    for (const listener of listeners) {
+      listener({
+        origins: ["https://example.com/*"],
+      });
+    }
+
+    assert.equal(request.signal.aborted, false);
+
+    for (const listener of listeners) {
+      listener({
+        origins: ["https://api.openai.com/*"],
+      });
+    }
+
+    assert.equal(request.signal.aborted, true);
+  } finally {
+    request.release();
+  }
+});
+
 test("completed transcription removes permission listener", () => {
   mockStorage();
 

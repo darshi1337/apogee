@@ -269,3 +269,35 @@ test("restoring cloud preference does not grant consent", async (t) => {
   assert.equal(ctx.calls.length, 1);
   assert.equal(ctx.panels.groq.controls.grant.disabled, true);
 });
+
+test("failed credential save keeps the typed API key", async () => {
+  const ctx = setup();
+  const baseSendMessage = ctx.sendMessage;
+  let saveAttempts = 0;
+
+  const sendMessage = async (message) => {
+    if (message.action === "transcription-settings-save") {
+      saveAttempts++;
+      return { error: "Storage unavailable." };
+    }
+
+    return baseSendMessage(message);
+  };
+
+  await initTranscriptionSettings({
+    ...ctx,
+    sendMessage,
+    translate: (key) => key,
+  });
+
+  const controls = ctx.panels.openai.controls;
+
+  controls.key.value = "test-key";
+  controls["save-key"].click();
+
+  await flush();
+
+  assert.equal(saveAttempts, 1);
+  assert.equal(controls.key.value, "test-key");
+  assert.equal(controls.status.textContent, "transcriptionSettingsError");
+});

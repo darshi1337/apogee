@@ -48,6 +48,18 @@ test("invalid media is rejected before upload", async () => {
   );
 });
 
+test("empty media is rejected before upload", async () => {
+  await assert.rejects(
+    () =>
+      transcribeWithCloud({
+        provider: "openai",
+        file: new File([], "empty.wav", { type: "audio/wav" }),
+        apiKey: "test-key",
+      }),
+    /Media file is empty or unreadable/,
+  );
+});
+
 test("invalid API keys are rejected before upload", async () => {
   const file = new File(["test audio"], "audio.wav", {
     type: "audio/wav",
@@ -168,7 +180,11 @@ function mockAuthorizedCloud(t, response) {
     },
   };
 
-  return t.mock.method(globalThis, "fetch", async () => response);
+  return t.mock.method(
+    globalThis,
+    "fetch",
+    typeof response === "function" ? response : async () => response,
+  );
 }
 
 function cloudTestInput() {
@@ -217,7 +233,7 @@ test("oversized cloud responses are rejected", async (t) => {
 
   await assert.rejects(
     () => transcribeWithCloud(cloudTestInput()),
-    /Cloud transcription response exceeds size limit/,
+    /OpenAI returned an oversized transcription response/,
   );
 });
 
@@ -233,7 +249,7 @@ test("empty cloud transcripts are rejected", async (t) => {
 
   await assert.rejects(
     () => transcribeWithCloud(cloudTestInput()),
-    /No transcript was returned/,
+    /OpenAI returned no transcript/,
   );
 });
 
@@ -446,4 +462,60 @@ test("revocation aborts an in-flight cloud request", async (t) => {
   assert.equal(fetchMock.mock.callCount(), 1);
 
   assert.equal(data["transcriptionConsent:openai"], undefined);
+});
+
+for (const [status, pattern] of [
+  [401, /OpenAI rejected the API key/],
+  [403, /OpenAI rejected the API key/],
+  [413, /OpenAI rejected the upload as too large/],
+  [429, /OpenAI rate limit reached/],
+  [400, /OpenAI could not transcribe this audio/],
+  [500, /OpenAI is unavailable/],
+  [418, /OpenAI transcription failed \(HTTP 418\)/],
+]) {
+  test(`cloud HTTP ${status} returns a safe message`, async (t) => {
+    mockAuthorizedCloud(
+      t,
+      new Response("provider secret error body", { status }),
+    );
+
+    await assert.rejects(
+      () => transcribeWithCloud(cloudTestInput()),
+      (error) => {
+        assert.equal(error.isUserFacing, true);
+        assert.match(error.message, pattern);
+        assert.doesNotMatch(error.message, /provider secret/);
+        return true;
+      },
+    );
+  });
+}
+
+test("cloud network failure returns a safe message", async (t) => {
+  mockAuthorizedCloud(t, async () => {
+    throw new TypeError("Failed to fetch api.openai.com secret");
+  });
+
+  await assert.rejects(
+    () => transcribeWithCloud(cloudTestInput()),
+    (error) => {
+      assert.equal(error.isUserFacing, true);
+      assert.match(error.message, /Could not reach OpenAI/);
+      assert.doesNotMatch(error.message, /secret/);
+      return true;
+    },
+  );
+});
+
+test("invalid cloud response JSON returns a safe message", async (t) => {
+  mockAuthorizedCloud(t, new Response("not json", { status: 200 }));
+
+  await assert.rejects(
+    () => transcribeWithCloud(cloudTestInput()),
+    (error) => {
+      assert.equal(error.isUserFacing, true);
+      assert.match(error.message, /OpenAI returned an unreadable/);
+      return true;
+    },
+  );
 });

@@ -1132,24 +1132,35 @@
             </div>
 
             <p class="settings-hint" data-i18n="transcriptionDisclosure">
-              Transcription runs locally by default. Cloud transcription
-              requires explicit consent.
+              Transcription runs locally by default. Cloud transcription sends
+              your media to the selected provider only with your explicit
+              consent.
             </p>
 
             <div class="remote-settings">
-              <label for="transcriptionPreferredProvider">
+              <label
+                for="transcriptionPreferredProvider"
+                data-i18n="transcriptionPreferredProviderLabel"
+              >
                 Preferred transcription provider
               </label>
 
               <select id="transcriptionPreferredProvider">
-                <option value="local" selected>
+                <option
+                  value="local"
+                  selected
+                  data-i18n="transcriptionLocalFirst"
+                >
                   Local first (recommended)
                 </option>
                 <option value="openai">OpenAI</option>
                 <option value="groq">Groq</option>
               </select>
 
-              <p id="transcriptionProviderNote">
+              <p
+                id="transcriptionProviderNote"
+                data-i18n="transcriptionProviderNote"
+              >
                 Cloud transcription requires explicit permission before
                 uploading your media.
               </p>
@@ -1862,7 +1873,12 @@
       aria-describedby="transcriptionConsentDescription"
     >
       <div class="input-dialog">
-        <h2 id="transcriptionConsentTitle">Cloud transcription</h2>
+        <h2
+          id="transcriptionConsentTitle"
+          data-i18n="transcriptionConsentTitle"
+        >
+          Cloud transcription
+        </h2>
 
         <p id="transcriptionConsentDescription"></p>
 
@@ -1880,6 +1896,7 @@
             id="transcriptionConsentAllow"
             class="dialog-submit-btn"
             type="button"
+            data-i18n="transcriptionConsentAllow"
           >
             Allow upload
           </button>

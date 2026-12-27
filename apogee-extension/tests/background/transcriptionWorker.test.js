@@ -7,7 +7,7 @@ import { encodeTranscriptionFile } from "../../lib/extract/transcriptionTransfer
 
 async function setup(
   t,
-  { consent = true, permission = true, key = "test-key" } = {},
+  { consent = true, permission = true, key = "test-key", status = 200 } = {},
 ) {
   const previousChrome = globalThis.chrome;
 
@@ -38,7 +38,7 @@ async function setup(
     "fetch",
     async () =>
       new Response(JSON.stringify({ text: "Test transcript" }), {
-        status: 200,
+        status,
         headers: {
           "Content-Type": "application/json",
         },
@@ -249,4 +249,18 @@ test("port denies transcription without consent", async (t) => {
 
   assert.equal(port.messages[0].type, "error");
   assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test("port returns a safe provider error message", async (t) => {
+  const { payload, fetchMock } = await setup(t, {
+    status: 401,
+  });
+  const port = createTestPort();
+
+  await port.send({ type: "start", payload });
+
+  assert.equal(port.messages[0].type, "error");
+  assert.match(port.messages[0].error, /OpenAI rejected the API key/);
+  assert.doesNotMatch(port.messages[0].error, /Test transcript/);
+  assert.equal(fetchMock.mock.callCount(), 1);
 });

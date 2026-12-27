@@ -1,4 +1,6 @@
 import { createLock } from "../util/mutex.js";
+import { UserFacingError } from "../util/userError.js";
+import { t } from "../util/i18n.js";
 
 import { getTranscriptionProvider } from "../engines/transcriptionProviders.js";
 
@@ -64,7 +66,7 @@ export async function revokeTranscriptionConsent(provider) {
 
 export async function requireTranscriptionConsent(provider) {
   if (!(await hasTranscriptionConsent(provider))) {
-    throw new Error("Explicit cloud transcription consent is required.");
+    throw new UserFacingError(t("transcriptionCloudConsentRequired"));
   }
 }
 
@@ -102,7 +104,7 @@ export async function requireTranscriptionAuthorization(provider) {
   await requireTranscriptionConsent(provider);
 
   if (!(await hasTranscriptionPermission(provider))) {
-    throw new Error("Cloud transcription browser permission is required.");
+    throw new UserFacingError(t("transcriptionCloudPermissionRequired"));
   }
 }
 
@@ -129,6 +131,24 @@ export async function startAuthorizedTranscription(
   }
 }
 
+function permissionRemovalAffectsProvider(removed, provider) {
+  if (!removed || typeof removed !== "object") return true;
+
+  const expected = transcriptionPermissions(provider);
+  const origins = Array.isArray(removed.origins) ? removed.origins : [];
+
+  if (origins.some((origin) => expected.origins.includes(origin))) {
+    return true;
+  }
+
+  const dataCollection = Array.isArray(removed.data_collection)
+    ? removed.data_collection
+    : [];
+  const expectedData = expected.data_collection || [];
+
+  return dataCollection.some((permission) => expectedData.includes(permission));
+}
+
 export function registerTranscriptionRequest(provider) {
   getTranscriptionProvider(provider);
 
@@ -136,8 +156,10 @@ export function registerTranscriptionRequest(provider) {
 
   const permissionEvent = globalThis.chrome?.permissions?.onRemoved;
 
-  const onPermissionRemoved = () => {
-    controller.abort();
+  const onPermissionRemoved = (removed) => {
+    if (permissionRemovalAffectsProvider(removed, provider)) {
+      controller.abort();
+    }
   };
 
   permissionEvent?.addListener(onPermissionRemoved);

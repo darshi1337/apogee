@@ -167,9 +167,10 @@ export async function initTranscriptionSettings({
 
       if (!apiKey) return;
 
-      c.key.value = "";
-
-      void run(panel, () => save(panel, { apiKey }));
+      void run(panel, async () => {
+        await save(panel, { apiKey });
+        c.key.value = "";
+      });
     });
 
     c.clear.addEventListener("click", () => {

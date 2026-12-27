@@ -113,11 +113,33 @@ test("client handles worker errors", async (t) => {
     type: "error",
   });
 
-  await assert.rejects(() =>
-    requestCloudTranscription({
-      provider: "openai",
-      file: mock.file,
-    }),
+  await assert.rejects(
+    () =>
+      requestCloudTranscription({
+        provider: "openai",
+        file: mock.file,
+      }),
+    /Cloud transcription failed/,
+  );
+});
+
+test("client forwards safe worker error details", async (t) => {
+  const mock = setup(t, {
+    type: "error",
+    error: "OpenAI rejected the API key. Check the key in Settings.",
+  });
+
+  await assert.rejects(
+    () =>
+      requestCloudTranscription({
+        provider: "openai",
+        file: mock.file,
+      }),
+    (error) => {
+      assert.equal(error.isUserFacing, true);
+      assert.match(error.message, /rejected the API key/);
+      return true;
+    },
   );
 });
 

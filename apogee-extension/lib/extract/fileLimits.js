@@ -247,6 +247,8 @@ export async function readTextHead(file, maxChars = MAX_PASTED_CHARS) {
 // allowing higher file-size and duration caps within bounded memory.
 export const MAX_MEDIA_FILE_MB = 250;
 export const MAX_MEDIA_FILE_BYTES = MAX_MEDIA_FILE_MB * 1024 * 1024;
+export const MAX_CLOUD_AUDIO_MB = 25;
+export const MAX_CLOUD_AUDIO_BYTES = MAX_CLOUD_AUDIO_MB * 1024 * 1024;
 export const MAX_MEDIA_DURATION_SECONDS = 30 * 60;
 export const MEDIA_DECODE_CHUNK_BYTES = 4 * 1024 * 1024;
 export const TARGET_ASR_SAMPLE_RATE = 16000;

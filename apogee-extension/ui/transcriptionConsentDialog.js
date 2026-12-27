@@ -1,6 +1,7 @@
 import { getTranscriptionProvider } from "../lib/engines/transcriptionProviders.js";
 
 import { handleTrapTabKey } from "../lib/util/a11y.js";
+import { t } from "../lib/util/i18n.js";
 
 export function requestCloudUploadConsent(
   provider,
@@ -72,12 +73,10 @@ export function requestCloudUploadConsent(
       if (event.target === dialog) deny();
     }
 
-    description.textContent =
-      `Your media file will be sent to ${config.label} ` +
-      `(${config.origin}) for transcription. ` +
-      "The provider may process or retain your audio " +
-      "according to its privacy policy. " +
-      "Do you allow this upload?";
+    description.textContent = t("transcriptionConsentDescription", [
+      config.label,
+      config.origin,
+    ]);
 
     cancel.addEventListener("click", deny);
     allow.addEventListener("click", accept);

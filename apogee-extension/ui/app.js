@@ -3881,16 +3881,20 @@ async function extractUploadedFile(file) {
         cancelSummarizeBtn.classList.add("hidden");
       }
     }
-    const sourceLabels = {
-      "on-device-transcription": "Transcribed locally on your device.",
-      "cloud-transcription:openai": "Transcribed using OpenAI.",
-      "cloud-transcription:groq": "Transcribed using Groq.",
+    const cloudProviderLabels = {
+      "cloud-transcription:openai": "OpenAI",
+      "cloud-transcription:groq": "Groq",
     };
+    const sourceLabel =
+      mediaResult.source === "on-device-transcription"
+        ? t("transcriptionSourceLocal")
+        : cloudProviderLabels[mediaResult.source]
+          ? t("transcriptionSourceCloud", [
+              cloudProviderLabels[mediaResult.source],
+            ])
+          : "";
 
-    const notice = [
-      ...(mediaResult.fallbackNotes || []),
-      sourceLabels[mediaResult.source],
-    ]
+    const notice = [...(mediaResult.fallbackNotes || []), sourceLabel]
       .filter(Boolean)
       .join(" ");
 

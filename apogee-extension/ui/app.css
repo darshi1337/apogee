@@ -2952,36 +2952,6 @@ html[data-surface="side-panel"] .open-side-panel-btn {
   display: none;
 }
 
-/* Media transcription status */
-.transcription-notice {
-  margin: 8px 0 12px;
-  padding: 10px 12px;
-  border: 1px solid currentColor;
-  border-radius: 8px;
-  font-size: 12px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.transcription-notice.hidden {
-  display: none;
-}
-
-/* Media transcription status */
-.transcription-notice {
-  margin: 8px 0 12px;
-  padding: 10px 12px;
-  border: 1px solid currentColor;
-  border-radius: 8px;
-  font-size: 12px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.transcription-notice.hidden {
-  display: none;
-}
-
 #transcriptionPreferredProvider {
   display: block;
   width: 100%;

@@ -1,6 +1,6 @@
-import { assertMediaUploadOk } from "./fileLimits.js";
+import { assertMediaUploadOk, MAX_CLOUD_AUDIO_BYTES } from "./fileLimits.js";
 
-export const MAX_TRANSFER_BYTES = 25 * 1024 * 1024;
+export const MAX_TRANSFER_BYTES = MAX_CLOUD_AUDIO_BYTES;
 
 const MAX_ENCODED_LENGTH = Math.ceil(MAX_TRANSFER_BYTES / 3) * 4;
 
