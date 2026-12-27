@@ -38,11 +38,11 @@ function stripHtmlTags(html) {
   do {
     previous = text;
     text = text
-      .replace(/<script(?:\s[^>]*)?>[\s\S]*?<\/script(?:\s[^>]*)?>/gi, " ")
-      .replace(/<style(?:\s[^>]*)?>[\s\S]*?<\/style(?:\s[^>]*)?>/gi, " ")
+      .replace(/<script(?:\s[^<>]*)?>[\s\S]*?<\/script(?:\s[^<>]*)?>/gi, " ")
+      .replace(/<style(?:\s[^<>]*)?>[\s\S]*?<\/style(?:\s[^<>]*)?>/gi, " ")
       .replace(/<br\s*\/?>/gi, "\n")
       .replace(/<\/(p|div|li|h[1-6]|blockquote)\s*>/gi, "\n")
-      .replace(/<[^>]+>/g, " ");
+      .replace(/<[^<>]+>/g, " ");
   } while (text !== previous);
   return text
     .replace(/[ \t]+/g, " ")
@@ -65,7 +65,7 @@ function extractTagText(block, tagNames) {
   for (const name of tagNames) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp(
-      `<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`,
+      `<${escaped}(?:\\s[^<>]*)?>([\\s\\S]*?)<\\/${escaped}>`,
       "i",
     );
     const match = block.match(re);
@@ -77,7 +77,7 @@ function extractTagText(block, tagNames) {
 }
 
 function extractAllSelfOrOpenTags(block, tagPattern) {
-  const re = new RegExp(`<(${tagPattern})([^>]*?)(?:\\/?>)`, "gi");
+  const re = new RegExp(`<(${tagPattern})([^<>]*?)(?:\\/?>)`, "gi");
   const results = [];
   for (const match of block.matchAll(re)) {
     results.push({
@@ -168,7 +168,7 @@ export function parseFeedXml(xmlText, baseUrl = "https://example.invalid/") {
 
   const itemTag = isAtom ? "entry" : "item";
   const itemRe = new RegExp(
-    `<${itemTag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${itemTag}>`,
+    `<${itemTag}(?:\\s[^<>]*)?>([\\s\\S]*?)<\\/${itemTag}>`,
     "gi",
   );
 
@@ -372,7 +372,7 @@ function parseVttOrSrt(raw) {
     const textLines = [];
     while (i < lines.length && lines[i].trim() !== "") {
       const cleaned = stripHtmlTags(
-        lines[i].replace(/<v\s+([^>]+)>/gi, "$1: "),
+        lines[i].replace(/<v\s([^<>]+)>/gi, "$1: "),
       );
       if (cleaned) textLines.push(cleaned);
       i++;
@@ -454,6 +454,31 @@ export function parseTranscriptContent(raw, contentType = "", url = "") {
   return stripHtmlTags(bounded).replace(/\s+/g, " ");
 }
 
+const MAX_SPEAKER_NAME_CHARS = 100;
+
+// Names from VTT <v Name> and JSON "speaker", spelled as they appear in the
+// parsed text. Export splits the transcript on these.
+function transcriptSpeakerNames(raw) {
+  const bounded = String(raw).slice(0, MAX_FEED_TRANSCRIPT_CHARS);
+  // One \s and no "<" in the name: each tag is scanned once, not to the end.
+  const names = Array.from(bounded.matchAll(/<v\s([^<>]+)>/gi), (m) => m[1]);
+  try {
+    const parsed = JSON.parse(bounded);
+    for (const item of parsed?.segments ?? parsed) {
+      if (item?.speaker) names.push(String(item.speaker));
+    }
+  } catch {
+    // Not JSON: the <v> names are all there is.
+  }
+  const clean = names
+    // Dropped before cleaning: a huge name stalls stripHtmlTags, and makes the
+    // export's split pattern too large to compile.
+    .filter((name) => name.trim().length <= MAX_SPEAKER_NAME_CHARS)
+    .map((name) => stripHtmlTags(name).replace(/\s+/g, " ").trim());
+  // Capped: a hostile feed could name every cue differently.
+  return [...new Set(clean.filter(Boolean))].slice(0, 50);
+}
+
 function transcriptPreferenceScore(transcript) {
   const type = transcript.type || "";
   const url = transcript.url.toLowerCase();
@@ -504,6 +529,7 @@ export async function resolveFeedEpisodeContent(
               "Published transcript",
             ),
             source: "feed-transcript",
+            transcriptSpeakers: transcriptSpeakerNames(raw),
             transcriptType: tr.type || "text",
             episode,
             feed,

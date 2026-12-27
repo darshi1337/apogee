@@ -175,7 +175,7 @@
             <input
               type="file"
               id="fileUploadInput"
-              accept=".pdf,.txt,.md,.json,.docx,.html,.mp3,.wav,.m4a,.ogg,.flac,.webm,.mp4,.mov,.mkv,.png,.jpg,.jpeg,.webp,.rtf,.odt,.mdx,.tex,.csv,.tsv,.opus"
+              accept=".pdf,.txt,.md,.json,.docx,.html,.pptx,.xlsx,.epub,.mp3,.wav,.m4a,.ogg,.flac,.webm,.mp4,.mov,.mkv,.png,.jpg,.jpeg,.webp,.rtf,.odt,.mdx,.tex,.csv,.tsv,.opus"
               class="hidden"
             />
             <div id="fileUploadError" class="hidden"></div>
@@ -214,15 +214,15 @@
                 </h3>
               </div>
               <button
-                id="exportAllJsonBtn"
+                id="exportSavedBtn"
                 type="button"
                 class="section-action-btn"
-                data-i18n-aria-label="exportAllJsonAria"
-                data-i18n-title="exportAllJsonAria"
-                title="Export all past summaries as JSON"
+                data-i18n-aria-label="exportSavedAria"
+                data-i18n-title="exportSavedAria"
+                title="Export saved summaries"
               >
                 <span class="ico" data-ico="download" aria-hidden="true"></span>
-                <span data-i18n="exportAllJson">Export all (.json)</span>
+                <span data-i18n="export">Export</span>
               </button>
             </div>
 
@@ -230,12 +230,72 @@
               id="pastSummariesFilter"
               type="text"
               class="past-summaries-filter"
-              placeholder="Filter by title…"
-              aria-label="Filter past summaries by title"
-              data-i18n-placeholder="filterByTitle"
-              data-i18n-aria-label="filterPastByTitle"
+              placeholder="Search titles and content…"
+              aria-label="Search past summaries"
+              data-i18n-placeholder="searchPastSummaries"
+              data-i18n-aria-label="searchPastSummaries"
             />
 
+            <div class="past-summaries-options">
+              <label for="pastSummariesFrom" data-i18n="filterFrom">From</label>
+              <input id="pastSummariesFrom" type="date" />
+
+              <label for="pastSummariesTo" data-i18n="filterTo">To</label>
+              <input id="pastSummariesTo" type="date" />
+
+              <label for="pastSummariesType" data-i18n="filterSource"
+                >Source</label
+              >
+              <select id="pastSummariesType">
+                <option value="all" data-i18n="allSources">All sources</option>
+                <option value="article" data-i18n="sourceWebPage">
+                  Web page
+                </option>
+                <option value="wikipedia" data-i18n="sourceWikipedia">
+                  Wikipedia
+                </option>
+                <option value="multi-tab" data-i18n="sourceMultiplePages">
+                  Multiple pages
+                </option>
+                <option value="youtube" data-i18n="sourceYouTube">
+                  YouTube
+                </option>
+                <option value="bilibili" data-i18n="sourceBilibili">
+                  Bilibili
+                </option>
+                <option value="reddit" data-i18n="sourceReddit">Reddit</option>
+                <option value="github" data-i18n="sourceGitHub">GitHub</option>
+                <option value="gmail" data-i18n="sourceGmail">Gmail</option>
+                <option value="stackoverflow" data-i18n="sourceStackOverflow">
+                  Stack Overflow
+                </option>
+                <option value="selection" data-i18n="sourceSelection">
+                  Text selection
+                </option>
+                <option value="generic" data-i18n="sourceOther">Other</option>
+              </select>
+
+              <label for="pastSummariesSort" data-i18n="filterSort">Sort</label>
+              <select id="pastSummariesSort">
+                <option value="relevance" data-i18n="sortRelevance">
+                  Relevance
+                </option>
+                <option value="newest" data-i18n="sortNewest">
+                  Newest first
+                </option>
+                <option value="oldest" data-i18n="sortOldest">
+                  Oldest first
+                </option>
+                <option value="title" data-i18n="sortTitle">Title (A–Z)</option>
+              </select>
+            </div>
+            <button
+              id="pastSummariesReset"
+              type="button"
+              class="section-action-btn"
+            >
+              <span data-i18n="resetFilters">Reset filters</span>
+            </button>
             <div id="pastSummariesList"></div>
           </section>
         </div>
@@ -427,12 +487,12 @@
                 </button>
 
                 <button
-                  id="exportJsonBtn"
+                  id="exportBtn"
                   class="copy-btn hidden"
-                  aria-label="Export as JSON"
-                  title="Export as JSON"
-                  data-i18n-aria-label="exportAsJson"
-                  data-i18n-title="exportAsJson"
+                  aria-label="Export"
+                  title="Export"
+                  data-i18n-aria-label="export"
+                  data-i18n-title="export"
                 >
                   <span
                     class="ico"
@@ -442,6 +502,13 @@
                 </button>
               </div>
             </div>
+
+            <div
+              id="transcriptionNotice"
+              class="transcription-notice hidden"
+              role="status"
+              aria-live="polite"
+            ></div>
 
             <div id="summaryText" data-i18n="summaryPlaceholder">
               Summary will appear here.
@@ -1117,6 +1184,207 @@
             </div>
           </div>
 
+          <div id="transcriptionSettingsCard" class="settings-card">
+            <div class="card-title">
+              <span data-i18n="transcriptionSettingsTitle">
+                Media transcription
+              </span>
+            </div>
+
+            <p class="settings-hint" data-i18n="transcriptionDisclosure">
+              Transcription runs locally by default. Cloud transcription sends
+              your media to the selected provider only with your explicit
+              consent.
+            </p>
+
+            <div class="remote-settings">
+              <label
+                for="transcriptionPreferredProvider"
+                data-i18n="transcriptionPreferredProviderLabel"
+              >
+                Preferred transcription provider
+              </label>
+
+              <select id="transcriptionPreferredProvider">
+                <option
+                  value="local"
+                  selected
+                  data-i18n="transcriptionLocalFirst"
+                >
+                  Local first (recommended)
+                </option>
+                <option value="openai">OpenAI</option>
+                <option value="groq">Groq</option>
+              </select>
+
+              <p
+                id="transcriptionProviderNote"
+                data-i18n="transcriptionProviderNote"
+              >
+                Cloud transcription requires explicit permission before
+                uploading your media.
+              </p>
+
+              <details
+                class="remote-provider"
+                data-transcription-provider="openai"
+              >
+                <summary class="remote-provider-summary">
+                  <span class="remote-provider-name">OpenAI</span>
+                </summary>
+
+                <div class="remote-provider-body">
+                  <label class="settings-field">
+                    <span data-i18n="transcriptionApiKey">
+                      Transcription API key
+                    </span>
+                    <input
+                      type="password"
+                      autocomplete="off"
+                      data-transcription="key"
+                      disabled
+                    />
+                  </label>
+
+                  <p class="remote-meta" data-transcription="key-status"></p>
+
+                  <div class="remote-actions">
+                    <button
+                      type="button"
+                      class="remote-btn"
+                      data-transcription="save-key"
+                      data-i18n="transcriptionSaveKey"
+                      disabled
+                    >
+                      Save API key
+                    </button>
+
+                    <button
+                      type="button"
+                      class="remote-btn remote-danger"
+                      data-transcription="clear-key"
+                      data-i18n="transcriptionClearKey"
+                      disabled
+                    >
+                      Clear API key
+                    </button>
+                  </div>
+
+                  <div class="remote-actions">
+                    <button
+                      type="button"
+                      class="remote-btn"
+                      data-transcription="grant"
+                      data-i18n="transcriptionGrantConsent"
+                      disabled
+                    >
+                      Allow cloud transcription
+                    </button>
+
+                    <button
+                      type="button"
+                      class="remote-btn remote-danger"
+                      data-transcription="revoke"
+                      data-i18n="transcriptionRevokeConsent"
+                      disabled
+                    >
+                      Revoke consent
+                    </button>
+                  </div>
+
+                  <p
+                    class="remote-meta"
+                    data-transcription="status"
+                    role="status"
+                    aria-live="polite"
+                    data-i18n="transcriptionSettingsLoading"
+                  >
+                    Loading transcription settings...
+                  </p>
+                </div>
+              </details>
+
+              <details
+                class="remote-provider"
+                data-transcription-provider="groq"
+              >
+                <summary class="remote-provider-summary">
+                  <span class="remote-provider-name">Groq</span>
+                </summary>
+
+                <div class="remote-provider-body">
+                  <label class="settings-field">
+                    <span data-i18n="transcriptionApiKey">
+                      Transcription API key
+                    </span>
+                    <input
+                      type="password"
+                      autocomplete="off"
+                      data-transcription="key"
+                      disabled
+                    />
+                  </label>
+
+                  <p class="remote-meta" data-transcription="key-status"></p>
+
+                  <div class="remote-actions">
+                    <button
+                      type="button"
+                      class="remote-btn"
+                      data-transcription="save-key"
+                      data-i18n="transcriptionSaveKey"
+                      disabled
+                    >
+                      Save API key
+                    </button>
+
+                    <button
+                      type="button"
+                      class="remote-btn remote-danger"
+                      data-transcription="clear-key"
+                      data-i18n="transcriptionClearKey"
+                      disabled
+                    >
+                      Clear API key
+                    </button>
+                  </div>
+
+                  <div class="remote-actions">
+                    <button
+                      type="button"
+                      class="remote-btn"
+                      data-transcription="grant"
+                      data-i18n="transcriptionGrantConsent"
+                      disabled
+                    >
+                      Allow cloud transcription
+                    </button>
+
+                    <button
+                      type="button"
+                      class="remote-btn remote-danger"
+                      data-transcription="revoke"
+                      data-i18n="transcriptionRevokeConsent"
+                      disabled
+                    >
+                      Revoke consent
+                    </button>
+                  </div>
+
+                  <p
+                    class="remote-meta"
+                    data-transcription="status"
+                    role="status"
+                    aria-live="polite"
+                    data-i18n="transcriptionSettingsLoading"
+                  >
+                    Loading transcription settings...
+                  </p>
+                </div>
+              </details>
+            </div>
+          </div>
+
           <div id="webllmModelsCard" class="settings-card">
             <div class="card-title">
               <span class="ico" data-ico="chip" aria-hidden="true"></span>
@@ -1288,8 +1556,8 @@
             </div>
 
             <label class="radio-option">
-              <input type="radio" name="theme" value="dark" checked />
-              <span data-i18n="themeDark">Dark Theme</span>
+              <input type="radio" name="theme" value="system" checked />
+              <span data-i18n="themeSystem">System</span>
             </label>
 
             <label class="radio-option">
@@ -1298,8 +1566,8 @@
             </label>
 
             <label class="radio-option">
-              <input type="radio" name="theme" value="system" />
-              <span data-i18n="themeSystem">System Preference</span>
+              <input type="radio" name="theme" value="dark" />
+              <span data-i18n="themeDark">Dark Theme</span>
             </label>
           </div>
 
@@ -1654,6 +1922,138 @@
           </button>
         </div>
       </form>
+    </div>
+
+    <div
+      id="exportDialog"
+      class="dialog-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="exportDialogTitle"
+    >
+      <form id="exportForm" class="input-dialog">
+        <h2 id="exportDialogTitle" data-i18n="export">Export</h2>
+        <label for="exportFormat" data-i18n="exportFormatLabel">Format</label>
+        <select id="exportFormat" class="settings-select">
+          <option value="md" selected>Markdown</option>
+          <option value="txt" data-i18n="exportFormatText">Plain text</option>
+          <option value="html" data-i18n="exportFormatHtml">
+            Web page (HTML)
+          </option>
+          <option value="pdf" data-i18n="exportFormatPdf">
+            PDF (print dialog)
+          </option>
+          <option value="csv">CSV</option>
+          <option value="json">JSON</option>
+        </select>
+        <fieldset id="exportContentGroup">
+          <legend data-i18n="exportContentLabel">Content</legend>
+          <label>
+            <input
+              type="radio"
+              name="exportContent"
+              id="exportContentSummary"
+              checked
+            />
+            <span data-i18n="exportSummary">Summary</span>
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="exportContent"
+              id="exportContentTranscript"
+            />
+            <span data-i18n="exportTranscript">Full transcript</span>
+          </label>
+          <p
+            id="exportNoTranscript"
+            class="export-note"
+            data-i18n="exportNoTranscript"
+            hidden
+          >
+            Needs a video or podcast transcript, summarized while this window
+            stays open.
+          </p>
+        </fieldset>
+        <fieldset id="exportSaved" hidden>
+          <legend data-i18n="exportSavedLabel">Saved summaries</legend>
+          <label>
+            <input type="checkbox" id="exportSelectAll" checked />
+            <span data-i18n="exportSelectAll">Select all</span>
+          </label>
+          <div id="exportSavedList" class="export-list"></div>
+          <p class="export-note" data-i18n="exportSavedNoTranscript">
+            Saved summaries hold no transcript.
+          </p>
+        </fieldset>
+        <label id="exportTimestampsRow" hidden>
+          <input type="checkbox" id="exportTimestamps" checked />
+          <span data-i18n="exportTimestamps">Include timestamps</span>
+        </label>
+        <label id="exportSpeakersRow" hidden>
+          <input type="checkbox" id="exportSpeakers" checked />
+          <span data-i18n="exportSpeakers">Include speakers</span>
+        </label>
+        <p id="exportError" class="export-error" role="alert" hidden></p>
+        <div class="input-dialog-actions">
+          <button
+            id="exportCancel"
+            class="dialog-cancel-btn"
+            type="button"
+            data-i18n="cancel"
+          >
+            Cancel
+          </button>
+          <button
+            id="exportSubmit"
+            class="dialog-submit-btn"
+            type="submit"
+            data-i18n="export"
+          >
+            Export
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <div
+      id="transcriptionConsentDialog"
+      class="dialog-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="transcriptionConsentTitle"
+      aria-describedby="transcriptionConsentDescription"
+    >
+      <div class="input-dialog">
+        <h2
+          id="transcriptionConsentTitle"
+          data-i18n="transcriptionConsentTitle"
+        >
+          Cloud transcription
+        </h2>
+
+        <p id="transcriptionConsentDescription"></p>
+
+        <div class="input-dialog-actions">
+          <button
+            id="transcriptionConsentCancel"
+            class="dialog-cancel-btn"
+            type="button"
+            data-i18n="cancel"
+          >
+            Cancel
+          </button>
+
+          <button
+            id="transcriptionConsentAllow"
+            class="dialog-submit-btn"
+            type="button"
+            data-i18n="transcriptionConsentAllow"
+          >
+            Allow upload
+          </button>
+        </div>
+      </div>
     </div>
 
     <p id="a11yAnnouncer" class="sr-only" role="status" aria-live="polite"></p>

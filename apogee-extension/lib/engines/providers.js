@@ -149,6 +149,7 @@ class WebLLMProvider {
     translationEngine,
     isSelection,
     focusKeyword,
+    domSnapshot,
     onStats,
   }) {
     return startStream(
@@ -165,6 +166,9 @@ class WebLLMProvider {
         translationEngine,
         isSelection,
         focusKeyword,
+        ...(typeof domSnapshot === "string" && domSnapshot
+          ? { domSnapshot }
+          : {}),
       },
       { onStats },
     );
@@ -211,6 +215,7 @@ class TransformersProvider {
     translationEngine,
     isSelection,
     focusKeyword,
+    domSnapshot,
     onStats,
   }) {
     return startStream(
@@ -228,6 +233,9 @@ class TransformersProvider {
         translationEngine,
         isSelection,
         focusKeyword,
+        ...(typeof domSnapshot === "string" && domSnapshot
+          ? { domSnapshot }
+          : {}),
       },
       { onStats },
     );
@@ -286,6 +294,7 @@ class DirectOllamaProvider {
     translationEngine,
     isSelection,
     focusKeyword,
+    domSnapshot,
     onStats,
   }) {
     return startStream(
@@ -304,6 +313,9 @@ class DirectOllamaProvider {
         translationEngine,
         isSelection,
         focusKeyword,
+        ...(typeof domSnapshot === "string" && domSnapshot
+          ? { domSnapshot }
+          : {}),
       },
       { onStats },
     );
@@ -374,6 +386,7 @@ class DirectLlamaCppProvider {
     translationEngine,
     isSelection,
     focusKeyword,
+    domSnapshot,
     onStats,
   }) {
     return startStream(
@@ -393,6 +406,9 @@ class DirectLlamaCppProvider {
         translationEngine,
         isSelection,
         focusKeyword,
+        ...(typeof domSnapshot === "string" && domSnapshot
+          ? { domSnapshot }
+          : {}),
       },
       { onStats },
     );
@@ -450,6 +466,7 @@ class RemoteProvider {
     finalize,
     isSelection,
     focusKeyword,
+    domSnapshot,
     onStats,
   }) {
     const metadata =
@@ -481,6 +498,9 @@ class RemoteProvider {
         finalize: metadata,
         isSelection,
         focusKeyword,
+        ...(typeof domSnapshot === "string" && domSnapshot
+          ? { domSnapshot }
+          : {}),
       },
       { onStats },
     );

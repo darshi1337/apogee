@@ -1,5 +1,18 @@
 import { UserFacingError } from "../util/userError.js";
-import { decodeXml, openZip } from "./docxExtract.js";
+import { createZipReader } from "./zipExtract.js";
+
+function decodeXml(text) {
+  return text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([\da-f]+);/gi, (_, hex) =>
+      String.fromCodePoint(parseInt(hex, 16)),
+    )
+    .replace(/&#(\d+);/g, (_, decimal) => String.fromCodePoint(Number(decimal)))
+    .replace(/&amp;/g, "&");
+}
 
 // Each formula is an object of its own inside the archive.
 const MAX_FORMULAS = 1000;
@@ -328,7 +341,8 @@ export async function extractOdtText(arrayBuffer, { maxChars }) {
   let read;
   let content;
   try {
-    read = openZip(arrayBuffer, "ODT");
+    const zip = createZipReader(arrayBuffer, { label: "ODT" });
+    read = (name, budget) => zip.read(name, budget);
     const manifest = await readXml(read, "META-INF/manifest.xml");
     if (
       manifest?.includes("encryption-data") ||
