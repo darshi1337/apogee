@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Chunk long audio with overlap and disable Whisper previous-text conditioning (#942) ([fab569a](https://github.com/darshi1337/apogee/commit/fab569aacea23c93b64a508676c74e7f256b436a))
 - Retry and cache WebLLM model lib downloads (#970) ([626f364](https://github.com/darshi1337/apogee/commit/626f36458a0f11bda86e6f5a3614157566266a12))
 - Show plain WebGPU fallback reason and log raw error to console (#952) ([0141cf2](https://github.com/darshi1337/apogee/commit/0141cf263db5127e53c291eec6c80051d4b2369d))
+- Reject non-speech audio before Whisper transcription (#953) ([1bc5e20](https://github.com/darshi1337/apogee/commit/1bc5e20a83f2817a2cc2efa5b833565cebb9243b))
 
 ## [0.3.1](https://github.com/darshi1337/apogee/compare/v0.2.5...v0.3.1) (2026-12-24)
 
