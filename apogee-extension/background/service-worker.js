@@ -118,6 +118,7 @@ import {
   safePost,
 } from "../lib/util/streamBroadcast.js";
 import { tryParseUrl } from "../lib/util/url.js";
+import { cleanModelOutput } from "../lib/util/markdown.js";
 import { withTimeout } from "../lib/util/withTimeout.js";
 import {
   loadViewState,
@@ -3092,7 +3093,11 @@ export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
       summaryResult = response?.text || "";
     }
 
+    summaryResult = cleanModelOutput(summaryResult);
+
     if (signal?.aborted) return null;
+
+    const hasSummary = Boolean(summaryResult.trim());
 
     const pageData = {
       type: "multi-tab",
@@ -3125,15 +3130,16 @@ export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
         }
       }
     };
-    const promptsCacheKey = remote
-      ? await getPromptsCacheKeyForSettings(
-          `multi-tab:${await hashUrl(JSON.stringify(extractedResults))}`,
-          settings,
-          model,
-          "",
-          { providerType, pageType: "multi-tab" },
-        )
-      : null;
+    const promptsCacheKey =
+      hasSummary && remote
+        ? await getPromptsCacheKeyForSettings(
+            `multi-tab:${await hashUrl(JSON.stringify(extractedResults))}`,
+            settings,
+            model,
+            "",
+            { providerType, pageType: "multi-tab" },
+          )
+        : null;
     if (canSurfaceResult) {
       try {
         await assertPersistable();
@@ -3166,6 +3172,10 @@ export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
         if (!error.persistenceSkipped) throw error;
         canSurfaceResult = false;
       }
+    }
+    if (!hasSummary) {
+      notifyJobFailed(new UserFacingError(t("emptySummary")));
+      return null;
     }
     await remote?.assertActive();
     if (remote && canSurfaceResult) {
