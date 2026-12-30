@@ -9,6 +9,7 @@ import {
   saveViewStateIfSubviewMatches,
   loadViewState,
 } from "../../lib/storage/viewState.js";
+import { MAX_HISTORY_TURNS } from "../../lib/summarize/askContext.js";
 
 function installFakeStorage(initial = {}) {
   const data = { ...initial };
@@ -63,7 +64,7 @@ function loadAppHelpers() {
     EMPTY_ANSWER_MESSAGE: "No answer",
     currentAnswerText: "",
     askHistory: [],
-    MAX_HISTORY_TURNS: 4,
+    MAX_HISTORY_TURNS,
     setMarkdownHtml: (element, text) => {
       element.textContent = text;
     },
@@ -232,10 +233,54 @@ test("answer restore error cleanup guards streamId clearing on the answer subvie
   const answerRestore = app.slice(answerRestoreStart, answerRestoreEnd);
   assert.match(
     answerRestore,
-    /clearFailedStreamState\(tab\.id, null, "answer"\)/,
+    /clearFailedStreamState\(tab\.id, null, "answer"/,
   );
   assert.doesNotMatch(
     answerRestore,
     /saveViewState\(tab\.id, \{ streamId: null \}\)/,
   );
+});
+
+test("stale answer stream cannot overwrite a newer answer stream (#839)", async () => {
+  installFakeStorage({ settings: { saveHistory: true } });
+  const { consumeAnswerStream } = loadAppHelpers();
+  const tab = { id: 7, url: "https://example.com/article" };
+
+  await saveViewState(tab.id, {
+    view: "summaryView",
+    subview: "answer",
+    url: tab.url,
+    streamId: "answer-stream-new",
+    question: "New question?",
+    answerText: "",
+  });
+
+  async function* staleChunks() {
+    yield "stale answer";
+  }
+
+  await consumeAnswerStream(staleChunks(), {
+    tab,
+    question: "Old question?",
+    streamId: "answer-stream-old",
+  });
+
+  const afterStale = await loadViewState(tab.id);
+  assert.strictEqual(afterStale.streamId, "answer-stream-new");
+  assert.strictEqual(afterStale.question, "New question?");
+
+  async function* currentChunks() {
+    yield "fresh answer";
+  }
+
+  await consumeAnswerStream(currentChunks(), {
+    tab,
+    question: "New question?",
+    streamId: "answer-stream-new",
+  });
+
+  const afterCurrent = await loadViewState(tab.id);
+  assert.strictEqual(afterCurrent.streamId, null);
+  assert.strictEqual(afterCurrent.question, "New question?");
+  assert.strictEqual(afterCurrent.answerText, "fresh answer");
 });

@@ -78,7 +78,8 @@ async function writeViewState(
     if (
       expected &&
       (("jobId" in expected && current.jobId !== expected.jobId) ||
-        (expected.subview && current.subview !== expected.subview))
+        (expected.subview && current.subview !== expected.subview) ||
+        ("streamId" in expected && current.streamId !== expected.streamId))
     ) {
       return null;
     }
@@ -169,10 +170,17 @@ export function saveViewStateIfSubviewMatches(
   tabId,
   subview,
   partial,
-  options = {},
+  { streamId, ...options } = {},
 ) {
-  if (!subview) return Promise.resolve(null);
-  return writeViewState(tabId, partial, { subview }, options);
+  if (!subview) {
+    throw new TypeError("saveViewStateIfSubviewMatches requires a subview");
+  }
+  return writeViewState(
+    tabId,
+    partial,
+    { subview, ...(streamId !== undefined ? { streamId } : {}) },
+    options,
+  );
 }
 
 export async function loadViewState(tabId) {
