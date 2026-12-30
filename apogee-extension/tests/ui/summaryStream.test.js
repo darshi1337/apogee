@@ -147,6 +147,8 @@ test("consumeAnswerStream strips leading reasoning while streaming and treats re
     announce() {},
     t: (k) => k,
     saveViewState: async (_tabId, state) => savedStates.push(state),
+    saveViewStateIfSubviewMatches: async (_tabId, _subview, state) =>
+      savedStates.push(state),
   };
 
   Object.defineProperty(answerBox, "textContent", {
