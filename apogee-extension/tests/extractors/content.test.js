@@ -7,6 +7,7 @@ const INJECTED_FILES = [
   "Readability.js",
   "extractors/thread.js",
   "extractors/generic.js",
+  "extractors/domSnapshot.js",
   "extractors/video.js",
   "extractors/youtube.js",
   "extractors/bilibili.js",
@@ -24,6 +25,8 @@ const INJECTED_FILES = [
   "extractors/discourse.js",
   "extractors/devto.js",
   "extractors/bluesky.js",
+  "extractors/feed.js",
+  "extractors/embeddedMedia.js",
   "content.js",
 ];
 
@@ -204,4 +207,31 @@ test("a throwing site extractor falls back to the generic extractor", async () =
   assert.notStrictEqual(result.type, "youtube");
   assert.strictEqual(result.isPdf, false);
   assert.strictEqual(result.title, "Generic Test Page");
+});
+
+test("extractPageContent attaches a string domSnapshot and preserves structuredDomSnapshot", async () => {
+  const context = loadExtractors({
+    files: INJECTED_FILES,
+    url: "https://example.com/article",
+    html: `<!doctype html>
+<html>
+  <head><title>Snapshot Page</title></head>
+  <body>
+    <main>
+      <h1>Snapshot Heading</h1>
+      <p>Snapshot body paragraph for extraction.</p>
+      <a href="/more">More details</a>
+    </main>
+  </body>
+</html>`,
+  });
+
+  const result = await context.extractPageContent();
+
+  assert.strictEqual(result.isPdf, false);
+  assert.strictEqual(typeof result.domSnapshot, "string");
+  assert.match(result.domSnapshot, /Snapshot Heading/);
+  assert.match(result.domSnapshot, /Snapshot body paragraph/);
+  assert.strictEqual(typeof result.structuredDomSnapshot, "object");
+  assert.strictEqual(result.structuredDomSnapshot.h1[0], "Snapshot Heading");
 });

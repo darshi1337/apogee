@@ -10,6 +10,7 @@ import {
   sanitizeMarkdownHtml,
   setLinkifyOriginFromUrl,
   setLinkifyPageHostForTests,
+  stripEchoedFences,
   stripLeadingSummaryHeading,
 } from "../../lib/util/markdown.js";
 
@@ -278,4 +279,19 @@ test("stripLeadingSummaryHeading keeps body text starting with the word", () => 
     "- First point\n- Second point",
   );
   assert.strictEqual(stripLeadingSummaryHeading(""), "");
+});
+
+test("stripEchoedFences removes fence markers from model output", () => {
+  assert.strictEqual(
+    stripEchoedFences("<<<APOGEE_CONTENT\nHello\nAPOGEE_CONTENT>>>"),
+    "\nHello\n",
+  );
+  assert.strictEqual(
+    stripEchoedFences("<<<APOGEE_CONTENTHello APOGEE_CONTENT>>>"),
+    "Hello ",
+  );
+  assert.strictEqual(stripEchoedFences("No fences here."), "No fences here.");
+  assert.strictEqual(stripEchoedFences(""), "");
+  assert.strictEqual(stripEchoedFences(null), "");
+  assert.strictEqual(stripEchoedFences(undefined), "");
 });

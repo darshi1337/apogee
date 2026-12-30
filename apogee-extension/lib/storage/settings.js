@@ -1,6 +1,8 @@
 import {
   DEFAULT_SETTINGS,
   PROVIDERS,
+  TRANSCRIPTION_MODELS,
+  TRANSCRIPTION_RUNTIMES,
   isKnownWebLLMModelId,
 } from "../constants.js";
 import { validateLlamaHost, validateOllamaHost } from "../util/ollamaHost.js";
@@ -11,9 +13,13 @@ import {
 } from "../engines/remoteModels.js";
 
 const PROVIDER_VALUES = new Set(Object.values(PROVIDERS));
+const THEME_VALUES = new Set(["system", "light", "dark"]);
 
 function sanitizeSettings(settings) {
   const clean = { ...settings };
+  if (!THEME_VALUES.has(clean.theme)) {
+    clean.theme = DEFAULT_SETTINGS.theme;
+  }
   for (const provider of REMOTE_PROVIDER_IDS) {
     clean[`${provider}Consent`] = clean[`${provider}Consent`] === true;
     clean[`${provider}GenerationConsent`] =
@@ -39,6 +45,12 @@ function sanitizeSettings(settings) {
   // Corrupted stores must not flip provider or hosts: fall back to
   // defaults and revalidate through the shared loopback validator.
   clean.autoEngine = Boolean(clean.autoEngine);
+  clean.allowKeylessFallback = Boolean(clean.allowKeylessFallback);
+  clean.identifySpeakers = Boolean(clean.identifySpeakers);
+  clean.speakerAnchors =
+    typeof clean.speakerAnchors === "string"
+      ? clean.speakerAnchors.slice(0, 1000)
+      : "";
   if (!PROVIDER_VALUES.has(clean.provider)) {
     clean.provider = DEFAULT_SETTINGS.provider;
   }
@@ -46,6 +58,12 @@ function sanitizeSettings(settings) {
   // to the default instead of passing them through.
   if (!isKnownWebLLMModelId(clean.webllmModel)) {
     clean.webllmModel = DEFAULT_SETTINGS.webllmModel;
+  }
+  if (!TRANSCRIPTION_MODELS.includes(clean.transcriptionModel)) {
+    clean.transcriptionModel = DEFAULT_SETTINGS.transcriptionModel;
+  }
+  if (!TRANSCRIPTION_RUNTIMES.includes(clean.transcriptionRuntime)) {
+    clean.transcriptionRuntime = DEFAULT_SETTINGS.transcriptionRuntime;
   }
   try {
     clean.ollamaHost = validateOllamaHost(clean.ollamaHost);

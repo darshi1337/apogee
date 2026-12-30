@@ -39,7 +39,7 @@ function base64ToBytes(base64) {
 // (service-worker tab path), which caps only via the backstop.
 export async function extractPdfTextFromBytes(
   bytes,
-  { maxChars = Infinity, label = "PDF" } = {},
+  { maxChars = Infinity, label = "PDF", ocrPage = null } = {},
 ) {
   const {
     getDocument,
@@ -72,20 +72,38 @@ export async function extractPdfTextFromBytes(
 
   try {
     let text = "";
+    let ocrPages = 0;
     for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
       const page = await doc.getPage(pageNum);
       const content = await page.getTextContent();
       let addition = "";
+
       for (const item of content.items) {
         if (typeof item.str !== "string") continue;
         addition += item.str + (item.hasEOL ? "\n" : " ");
       }
+
+      // Only use OCR when requested and embedded text is absent.
+      if (ocrPage && !addition.trim()) {
+        ocrPages++;
+
+        if (ocrPages > 20) {
+          throw new PdfExtractionError(
+            "This PDF contains too many scanned pages. Try a shorter document.",
+          );
+        }
+
+        addition = await ocrPage(page);
+      }
+
       addition += "\n";
       text = appendPdfText(text, addition);
+
       if (text.length > maxChars) {
         return truncateWithNote(text, maxChars, label);
       }
     }
+
     return { text, truncated: false };
   } finally {
     await loadingTask.destroy();

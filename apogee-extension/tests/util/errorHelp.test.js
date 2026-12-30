@@ -31,6 +31,22 @@ const CASES = [
     "local-files",
   ],
   ["This DOCX file is corrupt.", "local-files"],
+  ["This is not a valid RTF file.", "local-files"],
+  ["This RTF file is corrupt.", "local-files"],
+  [
+    "This CSV file is not readable text. It may be damaged or a different kind of file.",
+    "local-files",
+  ],
+  ["This ODT file is password-protected.", "local-files"],
+  ["This is not a valid ODT text document.", "local-files"],
+  [
+    "Couldn't decode the audio in this file. It may have no audio track, be damaged, or use a codec this browser does not support (such as ALAC or AC-3). Convert it to MP3, WAV, or FLAC and try again.",
+    "local-files",
+  ],
+  [
+    "Unsupported media file type. Please choose an MP3, WAV, M4A, OGG, Opus, FLAC, WebM, MP4, MOV, or MKV file.",
+    "local-files",
+  ],
   ["The file contains no readable text.", "local-files"],
   [
     "Could not connect to Ollama at http://localhost:11434. Is it running and listening on that address?",

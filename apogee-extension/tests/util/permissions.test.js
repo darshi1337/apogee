@@ -10,6 +10,7 @@ import {
   permissionBlockedMessage,
   siteOriginsForUrl,
   requestSiteAccess,
+  requestSiteAccessFromGesture,
 } from "../../lib/util/permissions.js";
 
 test("hasHostPermissions returns false when chrome.permissions is undefined (#209)", async () => {
@@ -308,6 +309,35 @@ test("requestSiteAccess fails closed without a URL or API", async () => {
       await requestSiteAccess("https://github.com/a/b"),
       false,
     );
+  } finally {
+    globalThis.chrome = originalChrome;
+  }
+});
+
+test("requestSiteAccessFromGesture starts permissions.request synchronously", async () => {
+  const originalChrome = globalThis.chrome;
+  const calls = [];
+  globalThis.chrome = {
+    permissions: {
+      contains(_request, callback) {
+        calls.push("contains");
+        callback(false);
+      },
+      request({ origins }, callback) {
+        calls.push("request");
+        assert.deepStrictEqual(origins, ["*://cdn.example.test/*"]);
+        callback(true);
+      },
+    },
+  };
+
+  try {
+    const pending = requestSiteAccessFromGesture(
+      "https://cdn.example.test/interview.mp4",
+    );
+    assert.deepStrictEqual(calls, ["request"]);
+    assert.strictEqual(await pending, true);
+    assert.deepStrictEqual(calls, ["request"]);
   } finally {
     globalThis.chrome = originalChrome;
   }

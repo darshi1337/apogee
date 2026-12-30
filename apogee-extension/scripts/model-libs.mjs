@@ -22,8 +22,62 @@ const MODEL_LIB_SHA256 = {
     "5f0833c6d162428b671a59ce46386a5d84c724af8ee49651e9af31a3a8d464fd",
 };
 
+const RETRYABLE_HTTP_STATUSES = new Set([408, 429]);
+const DEFAULT_MAX_ATTEMPTS = 4;
+const DEFAULT_BASE_DELAY_MS = 1000;
+const DEFAULT_TIMEOUT_MS = 30_000;
+
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+function defaultSleep(ms) {
+  return new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
+}
+
+function isRetryableStatus(status) {
+  return RETRYABLE_HTTP_STATUSES.has(status) || status >= 500;
+}
+
+class NonRetryableDownloadError extends Error {}
+
+async function downloadModelLib(
+  url,
+  file,
+  { fetchFn, sleepFn, maxAttempts, baseDelayMs, timeoutMs, logFn },
+) {
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const signal = timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined;
+      const res = await fetchFn(url, signal ? { signal } : undefined);
+      if (!res.ok) {
+        const message = `Failed to download ${url}: HTTP ${res.status}`;
+        if (!isRetryableStatus(res.status)) {
+          throw new NonRetryableDownloadError(message);
+        }
+        throw new Error(message);
+      }
+      return Buffer.from(await res.arrayBuffer());
+    } catch (err) {
+      if (err instanceof NonRetryableDownloadError) {
+        throw err;
+      }
+      lastError = err;
+      if (attempt < maxAttempts) {
+        const delayMs = baseDelayMs * 2 ** (attempt - 1);
+        logFn(
+          `[model-libs] download failed for ${file} (attempt ${attempt}/${maxAttempts}): ${err.message}. Retrying in ${delayMs}ms.`,
+        );
+        await sleepFn(delayMs);
+      }
+    }
+  }
+  const reason = lastError?.message ?? "unknown error";
+  throw new Error(
+    `Failed to download ${url} after ${maxAttempts} attempts: ${reason}.`,
+    { cause: lastError },
+  );
 }
 
 function assertModelVersionMatchesWebLLM() {
@@ -48,14 +102,23 @@ function assertModelVersionMatchesWebLLM() {
   }
 }
 
-export async function ensureModelLibs() {
+export async function ensureModelLibs({
+  fetchFn = fetch,
+  sleepFn = defaultSleep,
+  maxAttempts = DEFAULT_MAX_ATTEMPTS,
+  baseDelayMs = DEFAULT_BASE_DELAY_MS,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  cacheDir = MODEL_LIB_CACHE_DIR,
+  expectedHashes = MODEL_LIB_SHA256,
+  logFn = console.log,
+} = {}) {
   assertModelVersionMatchesWebLLM();
-  mkdirSync(MODEL_LIB_CACHE_DIR, { recursive: true });
+  mkdirSync(cacheDir, { recursive: true });
 
   const libs = [];
   for (const model of WEBLLM_MODELS) {
     const file = model.lib;
-    const expected = MODEL_LIB_SHA256[file];
+    const expected = expectedHashes[file];
     if (!file || !expected) {
       throw new Error(
         `No bundled model lib pinned for ${model.id}; add a \`lib\` filename ` +
@@ -63,19 +126,22 @@ export async function ensureModelLibs() {
       );
     }
 
-    const path = resolve(MODEL_LIB_CACHE_DIR, file);
+    const path = resolve(cacheDir, file);
     if (existsSync(path) && sha256(readFileSync(path)) === expected) {
       libs.push({ file, path });
       continue;
     }
 
     const url = MODEL_LIB_URL_PREFIX + file;
-    console.log(`[model-libs] downloading ${file}...`);
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`Failed to download ${url}: HTTP ${res.status}`);
-    }
-    const bytes = Buffer.from(await res.arrayBuffer());
+    logFn(`[model-libs] downloading ${file}...`);
+    const bytes = await downloadModelLib(url, file, {
+      fetchFn,
+      sleepFn,
+      maxAttempts,
+      baseDelayMs,
+      timeoutMs,
+      logFn,
+    });
     const actual = sha256(bytes);
     if (actual !== expected) {
       throw new Error(

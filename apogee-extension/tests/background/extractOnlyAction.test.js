@@ -6,6 +6,7 @@ import { UserFacingError } from "../../lib/util/userError.js";
 import {
   COULD_NOT_READ_THIS_PAGE_ERROR_MSG,
   NOTHING_TO_SUMMARIZE_ERROR_MSG,
+  MEDIA_TAB_PANEL_GUIDANCE_MSG,
 } from "../../lib/util/messages.js";
 
 const { chrome } = createExtensionApiMock({ settings: {} });
@@ -73,6 +74,38 @@ test("runExtractOnly returns payload with cleaned text on success (#414)", async
     assert.strictEqual(result.url, TAB.url);
     assert.strictEqual(result.type, "article");
     assert.strictEqual(result.isPdf, false);
+  } finally {
+    chrome.tabs.sendMessage = original;
+  }
+});
+
+test("runExtractOnly guides direct media tabs to the panel", async () => {
+  await rejectsUserFacing(
+    () =>
+      runExtractOnly({
+        ...TAB,
+        url: "https://cdn.example.test/interview.mp4",
+      }),
+    MEDIA_TAB_PANEL_GUIDANCE_MSG,
+    "direct media tab",
+  );
+});
+
+test("runExtractOnly guides social video tabs to the panel", async () => {
+  const original = chrome.tabs.sendMessage;
+  chrome.tabs.sendMessage = async () => ({
+    title: "Loom",
+    url: TAB.url,
+    content: "Loom text",
+    type: "social-video",
+    requiresDownloadAndTranscribe: true,
+  });
+  try {
+    await rejectsUserFacing(
+      () => runExtractOnly(TAB),
+      MEDIA_TAB_PANEL_GUIDANCE_MSG,
+      "social video tab",
+    );
   } finally {
     chrome.tabs.sendMessage = original;
   }

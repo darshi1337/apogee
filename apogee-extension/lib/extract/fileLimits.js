@@ -12,10 +12,44 @@ export const UPLOAD_MIME_TYPES = {
   ".docx": [
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ],
+  ".pptx": [
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ],
+  ".xlsx": [
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ],
+  ".epub": ["application/epub+zip"],
   ".txt": ["text/plain"],
   ".md": ["text/markdown", "text/x-markdown", "text/plain"],
   ".json": ["application/json", "text/json", "text/plain"],
   ".html": ["text/html", "text/plain"],
+  ".png": ["image/png"],
+  ".jpg": ["image/jpeg"],
+  ".jpeg": ["image/jpeg"],
+  ".webp": ["image/webp"],
+  ".rtf": [
+    "text/rtf",
+    "application/rtf",
+    "text/richtext",
+    "application/msword",
+  ],
+  ".odt": ["application/vnd.oasis.opendocument.text"],
+  ".mdx": [
+    "text/mdx",
+    "text/markdown",
+    "text/x-markdown",
+    "text/plain",
+    // shared-mime-info maps .mdx to a Sega 32X ROM, so Linux browsers say this.
+    "application/x-genesis-32x-rom",
+  ],
+  ".tex": ["text/x-tex", "application/x-tex", "text/plain"],
+  ".csv": [
+    "text/csv",
+    "application/csv",
+    "application/vnd.ms-excel",
+    "text/plain",
+  ],
+  ".tsv": ["text/tab-separated-values", "text/plain"],
 };
 
 // Single source for the extension the kind gate and the reader branch on.
@@ -26,6 +60,8 @@ export function uploadExtension(name = "") {
 function uploadLabel(extension) {
   if (extension === ".pdf") return "PDF";
   if (extension === ".docx") return "DOCX file";
+  if (extension === ".rtf") return "RTF file";
+  if (extension === ".odt") return "ODT file";
   return "file";
 }
 
@@ -53,7 +89,7 @@ export function assertUploadTypeOk({ name = "", type = "" }) {
     return;
   }
   throw new UserFacingError(
-    "Unsupported file type. Please choose a PDF, DOCX, TXT, Markdown (.md), JSON, or HTML file.",
+    "Unsupported file type. Please choose a PDF, DOCX, TXT, Markdown (.md), JSON, HTML, PNG, JPEG, WebP, RTF, ODT, MDX, LaTeX (.tex), CSV, or TSV file, or a supported audio or video file.",
   );
 }
 
@@ -113,6 +149,10 @@ export const MAX_PASTED_CHARS = 100 * 1024;
 // untouched (room is reserved for the note), so the choke point stays quiet.
 export const MAX_EXTRACTED_TEXT_CHARS = MAX_PASTED_CHARS;
 
+// How much of a text-based document (CSV, TSV, LaTeX, MDX) is read. Markup and
+// comments are dropped, so this is well above the output cap.
+export const MAX_DOCUMENT_SOURCE_BYTES = 2 * 1024 * 1024;
+
 // Cut a string without leaving a dangling lead surrogate at the boundary,
 // so truncating emoji-heavy text never emits a broken character.
 function sliceOnCharBoundary(text, maxLength) {
@@ -124,10 +164,13 @@ function sliceOnCharBoundary(text, maxLength) {
 // One helper for every user-visible text cap: trim, cap, and append a labeled
 // note. The label names the input kind ("pasted", "selected", "PDF file").
 // The head reserves room for the note so output never exceeds maxChars, and
-// the cut respects surrogate pairs.
-export function truncateWithNote(text, maxChars, label) {
+// the cut respects surrogate pairs. `cut` says the caller already left content
+// out, so the note is due even when what remains fits.
+export function truncateWithNote(text, maxChars, label, { cut = false } = {}) {
   const clean = (text || "").trim();
-  if (clean.length <= maxChars) return { text: clean, truncated: false };
+  if (!clean || (clean.length <= maxChars && !cut)) {
+    return { text: clean, truncated: false };
+  }
   const note = `[...${label} content truncated to the first ${maxChars} characters...]`;
   const head = sliceOnCharBoundary(clean, maxChars - note.length - 2).trimEnd();
   return { text: `${head}\n\n${note}`, truncated: true };
@@ -201,6 +244,30 @@ function releaseReaderLock(reader) {
   }
 }
 
+const utf16Encoding = (bytes) =>
+  (bytes[0] === 0xff && bytes[1] === 0xfe && "utf-16le") ||
+  (bytes[0] === 0xfe && bytes[1] === 0xff && "utf-16be");
+
+// UTF-16 by BOM, else UTF-8, else windows-1252, which is what spreadsheet and
+// editor exports on Windows tend to be. A cut source may end in half a
+// character.
+export function decodeText(bytes, cut) {
+  const wide = utf16Encoding(bytes);
+  if (wide) return new TextDecoder(wide).decode(bytes, { stream: cut });
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes, {
+      stream: cut,
+    });
+  } catch {
+    const text = new TextDecoder().decode(bytes, { stream: cut });
+    // A BOM or other characters that did decode mean UTF-8 with damage in it.
+    const utf8 =
+      (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) ||
+      /[^\p{ASCII}\ufffd]/u.test(text);
+    return utf8 ? text : new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
 // Read at most maxChars+1 characters of a user-supplied file (#267).
 // file.text() on a 50 MB upload materializes the whole string before the
 // caller can truncate it; streaming slices through a TextDecoder and
@@ -212,28 +279,121 @@ export async function readTextHead(file, maxChars = MAX_PASTED_CHARS) {
   if (
     typeof file.size === "number" &&
     file.size <= maxChars &&
-    typeof file.text === "function"
+    typeof file.arrayBuffer === "function"
   ) {
-    return truncateWithNote(await file.text(), maxChars, "file");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return truncateWithNote(decodeText(bytes, false), maxChars, "file");
   }
   const reader = file.stream().getReader();
-  const decoder = new TextDecoder();
-  let text = "";
+  // Only counts characters, to know when to stop. The encoding is chosen once
+  // the whole head is here.
+  const counter = new TextDecoder();
+  const chunks = [];
+  let size = 0;
+  let length = 0;
   let truncated = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      text += decoder.decode(value, { stream: true });
-      if (text.length > maxChars) {
+      chunks.push(value);
+      size += value.length;
+      length += counter.decode(value, { stream: true }).length;
+      // UTF-16 takes two bytes a character, which the count above does not see.
+      if (
+        utf16Encoding(chunks[0]) ? size > 2 * maxChars + 2 : length > maxChars
+      ) {
         truncated = true;
         await cancelReader(reader);
         break;
       }
     }
-    if (!truncated) text += decoder.decode();
   } finally {
     releaseReaderLock(reader);
   }
-  return truncateWithNote(text, maxChars, "file");
+  const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+  return truncateWithNote(decodeText(bytes, truncated), maxChars, "file");
+}
+
+// Chunked decoding immediately downsamples each decoded segment to 16 kHz mono
+// (~3.84 MB/min) instead of retaining a full-file multi-channel AudioBuffer,
+// allowing higher file-size and duration caps within bounded memory.
+export const MAX_MEDIA_FILE_MB = 250;
+export const MAX_MEDIA_FILE_BYTES = MAX_MEDIA_FILE_MB * 1024 * 1024;
+export const MAX_CLOUD_AUDIO_MB = 25;
+export const MAX_CLOUD_AUDIO_BYTES = MAX_CLOUD_AUDIO_MB * 1024 * 1024;
+export const MAX_MEDIA_DURATION_SECONDS = 30 * 60;
+export const MEDIA_DECODE_CHUNK_BYTES = 4 * 1024 * 1024;
+export const TARGET_ASR_SAMPLE_RATE = 16000;
+export const MAX_MEDIA_AUDIO_SAMPLES =
+  TARGET_ASR_SAMPLE_RATE * MAX_MEDIA_DURATION_SECONDS;
+
+export const MEDIA_MIME_TYPES = {
+  ".mp3": ["audio/mpeg", "audio/mp3"],
+  ".wav": ["audio/wav", "audio/wave", "audio/x-wav"],
+  ".m4a": ["audio/mp4", "audio/x-m4a", "audio/m4a"],
+  ".ogg": ["audio/ogg", "application/ogg"],
+  ".flac": ["audio/flac", "audio/x-flac"],
+  ".webm": ["audio/webm", "video/webm"],
+  ".mp4": ["video/mp4", "audio/mp4"],
+  ".mov": ["video/quicktime"],
+  ".mkv": ["video/x-matroska", "video/matroska"],
+  ".opus": ["audio/ogg", "audio/opus", "application/ogg"],
+};
+
+export function isDirectMediaUrl(rawUrl) {
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (!/^https?:$/i.test(parsed.protocol)) return false;
+    const ext = uploadExtension(parsed.pathname);
+    return Boolean(ext && MEDIA_MIME_TYPES[ext]);
+  } catch {
+    return false;
+  }
+}
+
+export function assertMediaTypeOk({ name = "", type = "" } = {}) {
+  const ext = uploadExtension(name);
+  const allowedTypes = MEDIA_MIME_TYPES[ext];
+  const mimeType = String(type || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (
+    allowedTypes &&
+    (!mimeType ||
+      mimeType === "application/octet-stream" ||
+      allowedTypes.includes(mimeType))
+  ) {
+    return ext;
+  }
+  throw new UserFacingError(
+    "Unsupported media file type. Please choose an MP3, WAV, M4A, OGG, Opus, FLAC, WebM, MP4, MOV, or MKV file.",
+  );
+}
+
+export function assertMediaSizeOk(byteLength) {
+  if (
+    typeof byteLength !== "number" ||
+    !Number.isFinite(byteLength) ||
+    byteLength <= 0
+  ) {
+    throw new UserFacingError("Media file is empty or unreadable.");
+  }
+  if (byteLength > MAX_MEDIA_FILE_BYTES) {
+    throw new UserFacingError(
+      `This media file is ${Math.round(byteLength / 1024 / 1024)} MB, ` +
+        `which exceeds the ${MAX_MEDIA_FILE_MB} MB limit for local transcription.`,
+    );
+  }
+}
+
+export function assertMediaUploadOk(file) {
+  if (!file || typeof file !== "object") {
+    throw new UserFacingError("No media file provided.");
+  }
+  const ext = assertMediaTypeOk(file);
+  assertMediaSizeOk(file.size);
+  return ext;
 }

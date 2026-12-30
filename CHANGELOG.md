@@ -8,6 +8,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Add transcription runtime selection, weight cache, and idle eviction (#902) ([a289af8](https://github.com/darshi1337/apogee/commit/a289af8f1d129d5ae81e4d756f54ad593b940248))
+- Add local OCR for scanned PDFs and images (#858) (#878) ([9aa4ced](https://github.com/darshi1337/apogee/commit/9aa4cedd0eaba7782095560a8bb92e4fa8247bd4))
+- Add chunked ranged decode for long audio and video (#903) ([b6b0eff](https://github.com/darshi1337/apogee/commit/b6b0eff9737ea5f01acc426c4245520cb6564991))
+- Add EPUB, PPTX, and XLSX extraction support (#921) ([ac78741](https://github.com/darshi1337/apogee/commit/ac7874177cd2a5ed8a16bead6c2eb4932e280a59))
+- Add consent-gated cloud transcription fallback (#922) ([091e157](https://github.com/darshi1337/apogee/commit/091e157305b8b88183be249585c6a46239b875ca))
+- Add filters to past summaries (#927) ([6916883](https://github.com/darshi1337/apogee/commit/6916883b8b2546eed19d175dfd00da2383773a4a))
+- Add OS-synced theme preference (#928) ([ab3f1b5](https://github.com/darshi1337/apogee/commit/ab3f1b5d7c9a24e71b9a5984818bd8725347ba2b))
+- Add DOM snapshot extraction (#929) ([969ef64](https://github.com/darshi1337/apogee/commit/969ef6442be40abeb0b328c77378aff72d22eb09))
+- Export summaries as text, HTML, PDF, CSV and Markdown with transcript and batch options (#918) (#930) ([5fd6be7](https://github.com/darshi1337/apogee/commit/5fd6be70af2dffe46ee2c133cc38c07fb2f3307f))
+- Add RTF, ODT, MDX, LaTeX, CSV, TSV, and Opus uploads (#916) (#937) ([12d13b9](https://github.com/darshi1337/apogee/commit/12d13b91570999f0b8e607ba8735529075b32870))
+- Preserve video, summary, and multi-turn context in follow-ups (#943) ([1ac701e](https://github.com/darshi1337/apogee/commit/1ac701e5c8f4a8fa38862e85b493d671e033ac72))
+- Support AI-generated Chinese captions and ai_subtitles (#944) ([ceb61c7](https://github.com/darshi1337/apogee/commit/ceb61c71b3cb1f2e89ee0d7509dbda83cd9fd9c3))
+- Add opt-in keyless fallback for blocked pages (#945) ([980dfab](https://github.com/darshi1337/apogee/commit/980dfabb1e443b32ac6375e4320000d9f308056f))
+- Identify speaker names in diarized transcripts (#854) (#948) ([cdd7243](https://github.com/darshi1337/apogee/commit/cdd7243403239286a7990760a77c6f4b10621d93))
+
+### Fixed
+
+- Bump the npm-minor-patch group in /apogee-extension with 2 updates (#900) ([a73258f](https://github.com/darshi1337/apogee/commit/a73258ffef2d70adb9bb5cde50d1ea5a995f2b30))
+- Side panel refreshes on SPA route changes (#861) (#899) ([f815fd4](https://github.com/darshi1337/apogee/commit/f815fd4a7fb19f1087183d03a23e1137357ae2c1))
+- Bump reviewdog/action-actionlint (#901) ([3228189](https://github.com/darshi1337/apogee/commit/32281898836bd7a52d0a37508ffdbb2cbcb0d4cd))
+- Prevent ReDoS in feedExtract.js regexes (#931) ([e3f9d8c](https://github.com/darshi1337/apogee/commit/e3f9d8cd1888355b214189d29c945b9a11208f85))
+- Prevent stack overflow and quadratic traversal in DOCX extraction (#963) ([dcb71ea](https://github.com/darshi1337/apogee/commit/dcb71ead830cc5282a45b4a8123e829653878eb1))
+- Preserve empty cells in tab-separated tables (#939) ([0402e5d](https://github.com/darshi1337/apogee/commit/0402e5d46bc95eaf9130959799cf8078ba0c544f))
+- Handle unknown codec metadata and fallback audio decoding (#941) ([4c28705](https://github.com/darshi1337/apogee/commit/4c28705de00080ded2f94f9faed803a45226540c))
+- Chunk long audio with overlap and disable Whisper previous-text conditioning (#942) ([fab569a](https://github.com/darshi1337/apogee/commit/fab569aacea23c93b64a508676c74e7f256b436a))
+- Retry and cache WebLLM model lib downloads (#970) ([626f364](https://github.com/darshi1337/apogee/commit/626f36458a0f11bda86e6f5a3614157566266a12))
+- Show plain WebGPU fallback reason and log raw error to console (#952) ([0141cf2](https://github.com/darshi1337/apogee/commit/0141cf263db5127e53c291eec6c80051d4b2369d))
+- Reject non-speech audio before Whisper transcription (#953) ([1bc5e20](https://github.com/darshi1337/apogee/commit/1bc5e20a83f2817a2cc2efa5b833565cebb9243b))
+
+## [0.3.1](https://github.com/darshi1337/apogee/compare/v0.2.5...v0.3.1) (2026-12-24)
+
+
+### Added
+
 - Add shared remote client and opt-in setup (stage A) (#606) ([bde073d](https://github.com/darshi1337/apogee/commit/bde073da029f68ff97ea81eb2fef64133b6169f4))
 - Add RTL summary languages (#622) ([8afc5e4](https://github.com/darshi1337/apogee/commit/8afc5e4f5f1fc1a40bd4413d73e1cbe25381c42b))
 - Support multiple llama-server models in router mode (#618) ([101c06c](https://github.com/darshi1337/apogee/commit/101c06c0906f39b80ee662a9a5bc26cc0b14eb88))
@@ -18,6 +52,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Add post-save review prompt (#820) ([e9a5d0d](https://github.com/darshi1337/apogee/commit/e9a5d0d43cffaf8a7114cda7c37b5c9d511c9e54))
 - Cache downloaded direct media with TTL and size cap (#868) ([874a4e7](https://github.com/darshi1337/apogee/commit/874a4e75a96ed3a197cdec9bcce0122c30a13bf2))
 - Summaries expire after 30 days and identical content reuses saved summaries (#862) (#872) ([bcb752e](https://github.com/darshi1337/apogee/commit/bcb752e396f300e4e0ebcde8c7f2a30412f7723f))
+- Add podcast and RSS/Atom feed extraction with transcript preference (#439) ([01b30d4](https://github.com/darshi1337/apogee/commit/01b30d4049063bf631f496e1365f7eee307bf49e))
+- Add local audio/video transcription with speaker diarization and fail-closed limits (#440) ([de87a61](https://github.com/darshi1337/apogee/commit/de87a61be7c083314fdb06b413623ef37fd3184b))
+- Add video slides, embedded media detection, and social video handling (#441) ([adec23a](https://github.com/darshi1337/apogee/commit/adec23a6665dbf74ffebd1bab63e6d6cbf40a8ee))
 
 ### Fixed
 
@@ -92,6 +129,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump the npm-minor-patch group in /apogee-extension with 3 updates (#866) ([8a31036](https://github.com/darshi1337/apogee/commit/8a31036727cbfdcf42d0c59059f7241cefd65480))
 - Bump reviewdog/action-actionlint (#867) ([dd0a6a0](https://github.com/darshi1337/apogee/commit/dd0a6a0e7c3e41ddd0305a6677ee9557244ecbfb))
 - Bump the github-actions group with 3 updates (#871) ([7933bd7](https://github.com/darshi1337/apogee/commit/7933bd7b46dcb482990034725cc35056db717f00))
+- Bump actions/upload-pages-artifact (#874) ([5cfed29](https://github.com/darshi1337/apogee/commit/5cfed298927379abe4ce75dab3985ba25584fc7c))
+- Strip echoed content fences from stored summaries and previews (#885) ([b7db797](https://github.com/darshi1337/apogee/commit/b7db79790d7e61361eea6c92fd0a3d0cf5c55eac))
+- Wrap chip buttons into grid at narrow side-panel widths (#887) ([410ce45](https://github.com/darshi1337/apogee/commit/410ce453eb9f3e80dd46925bfc32168a94213de8))
+- Force 2x2 chip grid in side panel (#889) ([83370f3](https://github.com/darshi1337/apogee/commit/83370f3386bccc614af5130663b6c4fae688a54d))
+- UI polish — solid hover background and shorter disclosure text (#891) ([ac92e63](https://github.com/darshi1337/apogee/commit/ac92e631732306f0ee9691e00c3588d4248eb13d))
 
 ### Changed
 

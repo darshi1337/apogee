@@ -228,7 +228,7 @@ export function stripLeadingSummaryHeading(text) {
 
 // Small models sometimes echo the input fences into their answer. Those
 // markers must never display, so strip every occurrence.
-function stripEchoedFences(text) {
+export function stripEchoedFences(text) {
   return String(text ?? "")
     .replaceAll("<<<APOGEE_CONTENT", "")
     .replaceAll("APOGEE_CONTENT>>>", "");

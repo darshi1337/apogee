@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Version-controlled copy of the Apogee CWS submission fields. Update with each store submission. Version at last edit: 0.2.5<!-- x-release-please-version -->.
+Version-controlled copy of the Apogee CWS submission fields. Update with each store submission. Version at last edit: 0.3.1<!-- x-release-please-version -->.
 
 Packaging: upload a ZIP of the Chromium build (`dist/chrome`), not a CRX. The store repacks and signs it. `npm run package` makes the release ZIP.
 
@@ -45,7 +45,7 @@ Chosen name: **Apogee – Local AI Page Summarizer** (33 characters, under the 4
 
 ### Description
 
-Get the main points from a web page, a YouTube or Bilibili transcript, a PDF or DOCX file, or text you paste. Ask follow-up questions about the source when you need more detail.
+Get the main points from a web page, a podcast or RSS feed, or a YouTube or Bilibili transcript. You can also summarize documents and media files, or paste text. Ask follow-up questions about the source when you need more detail.
 
 By default, Apogee generates summaries and answers on your device. In-browser generation needs no API key. To use an optional remote provider, opt in separately and supply your own API key.
 
@@ -66,6 +66,8 @@ PRIVACY
   - For YouTube videos, Apogee fetches the caption track of the viewed video (youtube.com / googlevideo.com). It also calls the community SponsorBlock API to skip sponsor parts. Only a k-anonymity hash prefix goes out. Opt out under Settings, then Privacy to disable the SponsorBlock lookup.
 
   - For Bilibili videos, Apogee fetches subtitle metadata from api.bilibili.com and the track from hdslb.com. Both requests omit cookies and send only public video IDs.
+  - For podcast and RSS or Atom feeds, the extension fetches the feed URL.
+  - For tweet, broadcast, and Loom pages, it also fetches page metadata and media URLs.
 
   - For Bluesky posts, the public AT Protocol thread endpoint (public.api.bsky.app).
 
@@ -87,11 +89,14 @@ WHAT IT DOES
 
 - Summarize web pages such as articles, blog posts, docs, long threads.
 
-- Summarize local PDF and DOCX files, TXT, Markdown, JSON, or HTML files, or paste text from an offline app.
+- Summarize documents and text files on your device, or paste text from an offline app.
 
 - On Chrome and Edge, keep Apogee open in the side panel while reading, scrolling, or taking notes.
 
 - Summarize YouTube and Bilibili videos from their transcript, with a "Key moments" timeline. Each link jumps the video to that moment.
+- Summarize podcast episodes and RSS or Atom feeds with the same transcript-first preference.
+- Transcribe local audio and video files on your device with speaker labels where they are detectable.
+- See keyframe slides with transcript windows for video pages that expose them.
 
 - Ask questions about the page or given content. Apogee reads the whole source with on-device retrieval, not just the first few thousand chars. Answers can come from deep inside a long article, PDF, or transcript.
 
@@ -123,7 +128,7 @@ HOW APOGEE COMPARES
 
 - Account or key: No account or API key for in-browser models. Local llama.cpp servers may use a local key, and optional remote providers use your own API key.
 
-- Price: Free and source-available (MITNC-1.0). Paid cloud plans or API credits apply only if you opt in to a paid remote provider.
+- Price: Free and source-available (MITNC-1.1). Paid cloud plans or API credits apply only if you opt in to a paid remote provider.
 
 REQUIREMENTS
 
@@ -135,7 +140,7 @@ REQUIREMENTS
 
 LICENSE
 
-Apogee is free and source-available under the MITNC-1.0 license. Source, issues, and releases: https://github.com/darshi1337/apogee
+Apogee is free and source-available under the MITNC-1.1 license. Source, issues, and releases: https://github.com/darshi1337/apogee
 
 ## Alternative comparison
 
@@ -143,7 +148,7 @@ Factual comparison of Apogee with four current browser summarization alternative
 
 | Product | Data path | Engine | Account or key | Price |
 | --- | --- | --- | --- | --- |
-| **Apogee** | On device for in-browser and loopback (`127.0.0.1`, `localhost`) generation; optional opt-in remote generation sends input to OpenRouter or OpenCode. | Built-in WebGPU (WebLLM) and WebAssembly (Transformers.js), local Ollama or llama.cpp, plus opt-in OpenRouter or OpenCode. | No account or key for in-browser models; optional local llama.cpp key; own provider key for opt-in remote generation. | Free, source-available (MITNC-1.0); optional remote providers use your own plan or credits. |
+| **Apogee** | On device for in-browser and loopback (`127.0.0.1`, `localhost`) generation; optional opt-in remote generation sends input to OpenRouter or OpenCode. | Built-in WebGPU (WebLLM) and WebAssembly (Transformers.js), local Ollama or llama.cpp, plus opt-in OpenRouter or OpenCode. | No account or key for in-browser models; optional local llama.cpp key; own provider key for opt-in remote generation. | Free, source-available (MITNC-1.1); optional remote providers use your own plan or credits. |
 | **Page Assist** | Local browser to your own Ollama or OpenAI-compatible server; no Page Assist servers ([Privacy](https://docs.pageassist.xyz/privacy.html), checked 2026-11-28). | Local Ollama, LM Studio, or OpenAI-compatible local or remote APIs ([GitHub](https://github.com/n4ze3m/page-assist), [Docs](https://docs.pageassist.xyz/), checked 2026-11-28). | No Page Assist account; API key only when using a keyed OpenAI-compatible endpoint ([Docs](https://docs.pageassist.xyz/), checked 2026-11-28). | Free, open source (MIT) ([GitHub](https://github.com/n4ze3m/page-assist), checked 2026-11-28). |
 | **HARPA AI** | Stays in the browser until prompted; prompts go to HARPA cloud servers (not stored) or directly to your own AI login or API provider ([Privacy](https://harpa.ai/privacy), checked 2026-11-28). | HARPA cloud models (GPT, Claude, Gemini, Grok, Perplexity), web AI logins, or own API keys ([Pricing](https://harpa.ai/pricing), [Privacy](https://harpa.ai/privacy), checked 2026-11-28). | Free tier uses your own ChatGPT, Claude, or Gemini login or API key; paid plans use a HARPA account ([Pricing](https://harpa.ai/pricing), checked 2026-11-28). | Free tier with usage limits; paid Pro, Teams, and X Lifetime plans ([Pricing](https://harpa.ai/pricing), checked 2026-11-28). |
 | **Kagi Summarize** | Sends URL or text to Kagi servers; Kagi states AI requests are not saved or linked to a customer account ([Privacy](https://kagi.com/privacy), checked 2026-11-28). | Kagi hosted models (Cecil, Agnes, Muriel) via browser extension, web app, or API ([Docs](https://help.kagi.com/kagi/summarizer/), checked 2026-11-28). | Kagi account for extension and web app; API token for API access ([Docs](https://help.kagi.com/kagi/summarizer/), [API](https://help.kagi.com/kagi/api/summarizer.html), checked 2026-11-28). | Free 100-search trial, then paid membership (Starter $5/mo, Professional $10/mo, Ultimate $25/mo) or prepaid API credits ([Pricing](https://kagi.com/pricing), [API](https://help.kagi.com/kagi/api/summarizer.html), checked 2026-11-28). |
@@ -189,9 +194,9 @@ Apogee ships no broad static fallback rule. The rule changes nothing else. It bl
 
 **Host permission justification** (`http://127.0.0.1/*`, `http://localhost/*`, `https://huggingface.co/*`, `https://*.huggingface.co/*`, `https://*.hf.co/*`, `https://openrouter.ai/*`, `https://opencode.ai/*`) Loopback host permissions link Apogee to the user's own local Ollama and llama.cpp servers. The Hugging Face origins let extension pages download model weight files. The OpenRouter and OpenCode origins are the fixed optional catalog and generation endpoints. These are the same fixed origins as the extension-pages CSP `connect-src`, not broad web access. Catalog consent, generation consent, and Firefox optional data permissions remain separate requirements. Firefox requests `authenticationInfo`, `websiteContent`, `browsingActivity`, and `personalCommunications` from the generation consent gesture. Apogee reads page text when the user requests processing.
 
-**Optional host permission justification** (`*://*/*`, `*://*.bilibili.com/*`, `*://*.hdslb.com/*`, `*://*.youtube.com/*`, `*://*.googlevideo.com/*`, `*://*.bsky.app/*`, `https://sponsor.ajay.app/*`) The manifest states these as `optional_host_permissions` in `manifest.json`; none is granted at install. `*://*/*` only lets Apogee ask at runtime after the temporary `activeTab` grant is gone. That happens when the persistent side panel stays open across a tab change, or when the user summarizes selected tabs, which read tabs other than the active one. The side panel requests only the site's own origin (`*://hostname/*`). A selected-tab summary cannot scope individual origins before reading the highlighted tabs, and Chrome drops the click gesture once the listener awaits, so it asks once for `*://*/*` first. Both requests run from the user's click and are never preemptive: the popup path keeps using `activeTab` without a prompt.
+**Optional host permission justification** (`*://*/*`, `*://*.bilibili.com/*`, `*://*.hdslb.com/*`, `*://*.youtube.com/*`, `*://*.googlevideo.com/*`, `*://*.bsky.app/*`, `https://sponsor.ajay.app/*`, `https://r.jina.ai/*`) The manifest states these as `optional_host_permissions` in `manifest.json`; none is granted at install. `*://*/*` only lets Apogee ask at runtime after the temporary `activeTab` grant is gone. That happens when the persistent side panel stays open across a tab change, or when the user summarizes selected tabs, which read tabs other than the active one. The side panel requests only the site's own origin (`*://hostname/*`). Each feed, social video media host, or direct media file URL may need a one-site grant for its hostname. The extension page downloads files after this grant. We make that request only when the user explicitly summarizes the URL and the current tab grant is insufficient. A selected-tab summary cannot scope individual origins before reading the highlighted tabs, and Chrome drops the click gesture once the listener awaits, so it asks once for `*://*/*` first. Both requests run from the user's click and are never preemptive: the popup path keeps using `activeTab` without a prompt.
 
-When the user summarizes a Bilibili or YouTube video, Apogee checks granted permissions. It asks the user on demand before it fetches subtitles from the Bilibili API (`api.bilibili.com` / `hdslb.com`) or the video caption track from YouTube endpoints through the page content script (`youtube.com` / `googlevideo.com`). It fetches SponsorBlock timestamps (`sponsor.ajay.app`, opt out under Settings, then Privacy to turn the lookup off fully). When the user summarizes a Bluesky post, Apogee fetches the thread from the public AT Protocol endpoint at `https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread`. It carries only the public `at://` URI, with DOM fallback when offline. Apogee reads page text only when the user requests processing.
+When the user summarizes a Bilibili or YouTube video, Apogee checks granted permissions. It asks the user on demand before it fetches subtitles from the Bilibili API (`api.bilibili.com` / `hdslb.com`) or the video caption track from YouTube endpoints through the page content script (`youtube.com` / `googlevideo.com`). It fetches SponsorBlock timestamps (`sponsor.ajay.app`, opt out under Settings, then Privacy to turn the lookup off fully). It uses `https://r.jina.ai/*` only if the user turns on the blocked page fallback and grants access, and skips private hosts, sensitive sites, PDFs, and URLs with credentials. When the user summarizes a Bluesky post, Apogee fetches the thread from the public AT Protocol endpoint at `https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread`. It carries only the public `at://` URI, with DOM fallback when offline. Apogee reads page text only when the user requests processing.
 
 ## Remote code
 

@@ -56,6 +56,12 @@ jobs:
 
       - run: npm test
 
+      - name: Cache WebLLM model libs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apogee-extension/.model-libs-cache
+          key: model-libs-${{ runner.os }}-${{ hashFiles('apogee-extension/scripts/model-libs.mjs') }}
+
       - run: npm run build
 
       - run: npm run lint:webext
@@ -90,6 +96,12 @@ jobs:
           done
           echo "::error::npm ci failed after 3 attempts"
           exit 1
+
+      - name: Cache WebLLM model libs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apogee-extension/.model-libs-cache
+          key: model-libs-${{ runner.os }}-${{ hashFiles('apogee-extension/scripts/model-libs.mjs') }}
 
       - run: npm run package
 

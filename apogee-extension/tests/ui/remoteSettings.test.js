@@ -76,7 +76,7 @@ test("startup reads only local settings and exposes explicit remote provider cho
     document.querySelector("#remoteSetupTitle").textContent,
     "Remote providers",
   );
-  assert.match(remote.textContent, /Generation consent/);
+  assert.match(remote.textContent, /consent to sending content/);
   assert.ok(
     remote.closest(".settings-card").querySelector("#autoEngineCheckbox"),
   );

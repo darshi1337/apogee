@@ -8,3 +8,5 @@ export const PDF_TOO_LARGE_ERROR_MSG =
   "This PDF is too large to process inside the extension. Try a shorter document.";
 export const OFFSCREEN_UNRESPONSIVE_ERROR_MSG =
   "The in-browser model stopped responding. Reload the extension and retry.";
+export const MEDIA_TAB_PANEL_GUIDANCE_MSG =
+  "This tab is a direct media file. Open the Apogee panel and click Summarize there to transcribe it locally.";

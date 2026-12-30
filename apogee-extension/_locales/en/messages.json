@@ -68,6 +68,10 @@
     "message": "Upload file",
     "description": "Upload file chip button"
   },
+  "copyFileText": {
+    "message": "Copy text from file",
+    "description": "Extract and copy uploaded file text without AI summarization"
+  },
   "selectText": {
     "message": "Select text",
     "description": "Select text chip button"
@@ -120,6 +124,94 @@
     "message": "Past Summaries",
     "description": "Past summaries heading"
   },
+  "searchPastSummaries": {
+    "message": "Search titles and content…",
+    "description": "Search past summaries by title or content"
+  },
+  "filterFrom": {
+    "message": "From",
+    "description": "Start date filter label"
+  },
+  "filterTo": {
+    "message": "To",
+    "description": "End date filter label"
+  },
+  "filterSource": {
+    "message": "Source",
+    "description": "Summary source type filter label"
+  },
+  "filterSort": {
+    "message": "Sort",
+    "description": "Summary sorting label"
+  },
+  "allSources": {
+    "message": "All sources",
+    "description": "Show summaries from all source types"
+  },
+  "sourceWebPage": {
+    "message": "Web page",
+    "description": "Web page source filter option"
+  },
+  "sourceWikipedia": {
+    "message": "Wikipedia",
+    "description": "Wikipedia source filter option"
+  },
+  "sourceMultiplePages": {
+    "message": "Multiple pages",
+    "description": "Multiple pages source filter option"
+  },
+  "sourceYouTube": {
+    "message": "YouTube",
+    "description": "YouTube source filter option"
+  },
+  "sourceBilibili": {
+    "message": "Bilibili",
+    "description": "Bilibili source filter option"
+  },
+  "sourceReddit": {
+    "message": "Reddit",
+    "description": "Reddit source filter option"
+  },
+  "sourceGitHub": {
+    "message": "GitHub",
+    "description": "GitHub source filter option"
+  },
+  "sourceGmail": {
+    "message": "Gmail",
+    "description": "Gmail source filter option"
+  },
+  "sourceStackOverflow": {
+    "message": "Stack Overflow",
+    "description": "Stack Overflow source filter option"
+  },
+  "sourceSelection": {
+    "message": "Text selection",
+    "description": "Text selection source filter option"
+  },
+  "sourceOther": {
+    "message": "Other",
+    "description": "Other source filter option"
+  },
+  "sortRelevance": {
+    "message": "Relevance",
+    "description": "Sort summaries by relevance"
+  },
+  "sortNewest": {
+    "message": "Newest first",
+    "description": "Sort summaries newest first"
+  },
+  "sortOldest": {
+    "message": "Oldest first",
+    "description": "Sort summaries oldest first"
+  },
+  "sortTitle": {
+    "message": "Title (A–Z)",
+    "description": "Sort summaries alphabetically by title"
+  },
+  "resetFilters": {
+    "message": "Reset filters",
+    "description": "Reset past summaries search and filters"
+  },
   "filterByTitle": {
     "message": "Filter by title…",
     "description": "Past summaries filter placeholder"
@@ -128,13 +220,85 @@
     "message": "Filter past summaries by title",
     "description": "Past summaries filter aria label"
   },
-  "exportAllJson": {
-    "message": "Export all (.json)",
-    "description": "Bulk export button label"
+  "export": {
+    "message": "Export",
+    "description": "Export button and export dialog title"
   },
-  "exportAllJsonAria": {
-    "message": "Export all past summaries as JSON",
-    "description": "Bulk export button accessible name"
+  "exportSavedAria": {
+    "message": "Export saved summaries",
+    "description": "Accessible name of the saved summaries export button"
+  },
+  "exportFormatLabel": {
+    "message": "Format",
+    "description": "Label of the export format list"
+  },
+  "exportFormatText": {
+    "message": "Plain text",
+    "description": "Export format option"
+  },
+  "exportFormatHtml": {
+    "message": "Web page (HTML)",
+    "description": "Export format option"
+  },
+  "exportFormatPdf": {
+    "message": "PDF (print dialog)",
+    "description": "Export format option"
+  },
+  "exportContentLabel": {
+    "message": "Content",
+    "description": "Heading of the export content choice"
+  },
+  "exportSummary": {
+    "message": "Summary",
+    "description": "Export content choice"
+  },
+  "exportTranscript": {
+    "message": "Full transcript",
+    "description": "Export content choice"
+  },
+  "exportNoTranscript": {
+    "message": "Needs a video or podcast transcript, summarized while this window stays open.",
+    "description": "Why the transcript choice is disabled"
+  },
+  "exportSavedLabel": {
+    "message": "Saved summaries",
+    "description": "Heading of the saved summaries list in the export dialog"
+  },
+  "exportSelectAll": {
+    "message": "Select all",
+    "description": "Ticks every saved summary"
+  },
+  "exportSavedNoTranscript": {
+    "message": "Saved summaries hold no transcript.",
+    "description": "Note under the saved summaries list"
+  },
+  "exportTimestamps": {
+    "message": "Include timestamps",
+    "description": "Export option"
+  },
+  "exportSpeakers": {
+    "message": "Include speakers",
+    "description": "Export option"
+  },
+  "exportNothing": {
+    "message": "Nothing to export.",
+    "description": "Shown when there are no saved summaries"
+  },
+  "exportFailed": {
+    "message": "Export failed. Try again.",
+    "description": "Export error"
+  },
+  "exportPrintTitle": {
+    "message": "Apogee export",
+    "description": "Title of the print tab; generic because it is kept in history"
+  },
+  "exportPrintEmpty": {
+    "message": "Nothing to print. Start the export again from Apogee.",
+    "description": "Print tab opened or reloaded without content"
+  },
+  "exportDone": {
+    "message": "Export ready",
+    "description": "Screen reader announcement after an export"
   },
   "summaryView": {
     "message": "Summary",
@@ -169,10 +333,6 @@
   "copyAsMarkdown": {
     "message": "Copy as Markdown",
     "description": "Copy markdown button"
-  },
-  "exportAsJson": {
-    "message": "Export as JSON",
-    "description": "Export JSON button"
   },
   "summaryPlaceholder": {
     "message": "Summary will appear here.",
@@ -261,6 +421,58 @@
     "message": "Local LLM",
     "description": "Local model list title"
   },
+  "transcriptionCard": {
+    "message": "Media Transcription",
+    "description": "Media transcription settings card title"
+  },
+  "transcriptionModelLabel": {
+    "message": "Speech Model",
+    "description": "Transcription model select label"
+  },
+  "transcriptionRuntimeLabel": {
+    "message": "Transcription Runtime",
+    "description": "Transcription runtime select label"
+  },
+  "transcriptionRuntimeAuto": {
+    "message": "Auto (WebGPU with WASM fallback)",
+    "description": "Auto transcription runtime option"
+  },
+  "transcriptionLoading": {
+    "message": "Loading local speech models ($RUNTIME$)...",
+    "description": "Loading indicator during transcription",
+    "placeholders": {
+      "runtime": { "content": "$1" }
+    }
+  },
+  "transcriptionDone": {
+    "message": "Transcribed via $RUNTIME$",
+    "description": "Transcription completion status",
+    "placeholders": {
+      "runtime": { "content": "$1" }
+    }
+  },
+  "transcriptionDoneFallback": {
+    "message": "Transcribed via $RUNTIME$ ($REASON$)",
+    "description": "Transcription completion status with fallback reason",
+    "placeholders": {
+      "runtime": { "content": "$1" },
+      "reason": { "content": "$2" }
+    }
+  },
+  "transcriptionModelSet": {
+    "message": "Transcription model set to $MODEL$",
+    "description": "Announcement when transcription model changes",
+    "placeholders": {
+      "model": { "content": "$1" }
+    }
+  },
+  "transcriptionRuntimeSet": {
+    "message": "Transcription runtime set to $RUNTIME$",
+    "description": "Announcement when transcription runtime changes",
+    "placeholders": {
+      "runtime": { "content": "$1" }
+    }
+  },
   "llamacppCard": {
     "message": "Local LLaMA.cpp",
     "description": "llama.cpp settings title"
@@ -320,7 +532,7 @@
     "description": "Light theme option"
   },
   "themeSystem": {
-    "message": "System Preference",
+    "message": "System",
     "description": "System theme option"
   },
   "customInstructions": {
@@ -342,6 +554,54 @@
   "sponsorBlockOff": {
     "message": "Disable SponsorBlock requests",
     "description": "SponsorBlock off option"
+  },
+  "keylessFallbackTitle": {
+    "message": "Blocked page fallback",
+    "description": "Blocked page fallback settings card title"
+  },
+  "keylessFallbackOff": {
+    "message": "Direct extraction only (default)",
+    "description": "Option to keep extraction direct only"
+  },
+  "keylessFallbackOn": {
+    "message": "Allow third-party keyless fallback (r.jina.ai) when blocked",
+    "description": "Option to allow opt-in r.jina.ai fallback"
+  },
+  "keylessFallbackHint": {
+    "message": "Opt-in only. Requests access to https://r.jina.ai/*. When direct extraction fails on a public page, its URL (without fragments) is sent to r.jina.ai with no API key or cookies. Private hosts, sensitive sites, PDFs, and URLs with credentials are skipped.",
+    "description": "Disclosure hint for opt-in keyless fallback"
+  },
+  "speakerIdentityTitle": {
+    "message": "Speaker identification",
+    "description": "Speaker identification settings card title"
+  },
+  "speakerIdentityOff": {
+    "message": "Keep generic speaker labels (default)",
+    "description": "Keep Speaker 1 / Speaker 2 labels"
+  },
+  "speakerIdentityOn": {
+    "message": "Resolve speaker names from anchors and remembered mappings",
+    "description": "Enable opt-in speaker identification"
+  },
+  "speakerAnchorsLabel": {
+    "message": "Timestamp anchors",
+    "description": "Label for speaker anchor input"
+  },
+  "speakerAnchorsPlaceholder": {
+    "message": "0:12=Alice, 1:05=Bob",
+    "description": "Placeholder for speaker anchor input"
+  },
+  "speakerProfilesLabel": {
+    "message": "Reusable speaker profiles",
+    "description": "Label for reusable speaker profiles input"
+  },
+  "speakerProfilesPlaceholder": {
+    "message": "Alice, Bob",
+    "description": "Placeholder for reusable speaker profiles input"
+  },
+  "speakerIdentityHint": {
+    "message": "Local by default. Remembered mappings are keyed by the full SHA-256 hash of the raw diarized transcript and stored separately from cached transcripts.",
+    "description": "Hint explaining speaker identification privacy and hashing"
   },
   "privacy": { "message": "Privacy", "description": "Privacy card title" },
   "saveHistoryOn": {
@@ -455,7 +715,7 @@
     "description": "Remote provider opt-in badge"
   },
   "remoteSetupPreview": {
-    "message": "Catalog consent sends your key only to the selected provider. Generation consent also sends page, selected or uploaded text, included titles and URLs, questions, instructions and derived follow-up data to that provider and its upstream model providers. OpenRouter uses free models only; OpenCode Zen is paid.",
+    "message": "Data is sent to the selected provider and its upstream model providers. OpenRouter is free; OpenCode Zen is paid.",
     "description": "Remote provider catalog and generation disclosure"
   },
   "remoteOpenRouter": {
@@ -1028,5 +1288,214 @@
   "dismissReviewAsk": {
     "message": "Dismiss review request",
     "description": "Accessible label for the dismiss review request button"
+  },
+  "transcriptionSettingsTitle": {
+    "message": "Media transcription"
+  },
+  "transcriptionDisclosure": {
+    "message": "Transcription runs locally by default. Cloud transcription sends your media to the selected provider only with your explicit consent."
+  },
+  "transcriptionLocalFirst": {
+    "message": "Local first (recommended)"
+  },
+  "transcriptionPreferredProviderLabel": {
+    "message": "Preferred transcription provider"
+  },
+  "transcriptionProviderNote": {
+    "message": "Cloud transcription requires explicit permission before uploading your media."
+  },
+  "transcriptionApiKey": {
+    "message": "Transcription API key"
+  },
+  "transcriptionSaveKey": {
+    "message": "Save API key"
+  },
+  "transcriptionClearKey": {
+    "message": "Clear API key"
+  },
+  "transcriptionGrantConsent": {
+    "message": "Allow cloud transcription"
+  },
+  "transcriptionRevokeConsent": {
+    "message": "Revoke consent"
+  },
+  "transcriptionKeySaved": {
+    "message": "API key saved"
+  },
+  "transcriptionKeyMissing": {
+    "message": "No API key saved"
+  },
+  "transcriptionConsentGranted": {
+    "message": "Cloud transcription allowed"
+  },
+  "transcriptionConsentMissing": {
+    "message": "Cloud transcription disabled"
+  },
+  "transcriptionPermissionDenied": {
+    "message": "Browser permission was denied."
+  },
+  "transcriptionSettingsError": {
+    "message": "Unable to update transcription settings."
+  },
+  "transcriptionSettingsLoading": {
+    "message": "Loading transcription settings..."
+  },
+  "transcriptionConsentTitle": {
+    "message": "Cloud transcription"
+  },
+  "transcriptionConsentDescription": {
+    "message": "Your media file will be sent to $PROVIDER$ ($ORIGIN$) for transcription. The provider may process or retain your audio according to its privacy policy. Do you allow this upload?",
+    "placeholders": {
+      "provider": { "content": "$1" },
+      "origin": { "content": "$2" }
+    }
+  },
+  "transcriptionConsentAllow": {
+    "message": "Allow upload"
+  },
+  "transcriptionCloudNotEnabled": {
+    "message": "Cloud transcription is not enabled for this provider."
+  },
+  "transcriptionSourceLocal": {
+    "message": "Transcribed locally on your device."
+  },
+  "transcriptionSourceCloud": {
+    "message": "Transcribed using $PROVIDER$.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionAttemptingLocal": {
+    "message": "Attempting local transcription..."
+  },
+  "transcriptionLocalFailed": {
+    "message": "Local transcription failed."
+  },
+  "transcriptionLocalFailedWithReason": {
+    "message": "Local transcription failed: $REASON$",
+    "placeholders": {
+      "reason": { "content": "$1" }
+    }
+  },
+  "transcriptionRequestingConsent": {
+    "message": "Requesting consent for $PROVIDER$...",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionProviderNotConfigured": {
+    "message": "$PROVIDER$ is not configured.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionTranscribingWith": {
+    "message": "Transcribing with $PROVIDER$...",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudFailed": {
+    "message": "$PROVIDER$ transcription failed.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudCancelled": {
+    "message": "Cloud transcription cancelled. No audio was uploaded."
+  },
+  "transcriptionCloudCancelledAfterUpload": {
+    "message": "Cloud transcription cancelled. No further audio was uploaded."
+  },
+  "transcriptionCloudFileTooLarge": {
+    "message": "This file is too large for cloud transcription (limit: $LIMIT$ MB).",
+    "placeholders": {
+      "limit": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudFileEmpty": {
+    "message": "This file is empty and cannot be transcribed."
+  },
+  "transcriptionFailedWithDetails": {
+    "message": "Transcription failed. $DETAIL$ Check your transcription settings and try again.",
+    "placeholders": {
+      "detail": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudFailedGeneric": {
+    "message": "Cloud transcription failed."
+  },
+  "transcriptionCloudInvalidKey": {
+    "message": "$PROVIDER$ rejected the API key. Check the key in Settings.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudProviderTooLarge": {
+    "message": "$PROVIDER$ rejected the upload as too large.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudRateLimited": {
+    "message": "$PROVIDER$ rate limit reached. Try again later.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudRejected": {
+    "message": "$PROVIDER$ could not transcribe this audio.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudUnavailable": {
+    "message": "$PROVIDER$ is unavailable. Try again later.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudFailedWithStatus": {
+    "message": "$PROVIDER$ transcription failed (HTTP $STATUS$).",
+    "placeholders": {
+      "provider": { "content": "$1" },
+      "status": { "content": "$2" }
+    }
+  },
+  "transcriptionCloudInvalidResponse": {
+    "message": "$PROVIDER$ returned an unreadable transcription response.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudResponseTooLarge": {
+    "message": "$PROVIDER$ returned an oversized transcription response.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudNoTranscript": {
+    "message": "$PROVIDER$ returned no transcript. The audio may not contain speech.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudNetworkError": {
+    "message": "Could not reach $PROVIDER$. Check your connection and try again.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudMissingKey": {
+    "message": "No API key is saved for $PROVIDER$.",
+    "placeholders": {
+      "provider": { "content": "$1" }
+    }
+  },
+  "transcriptionCloudConsentRequired": {
+    "message": "Explicit cloud transcription consent is required."
+  },
+  "transcriptionCloudPermissionRequired": {
+    "message": "Cloud transcription browser permission is required."
   }
 }

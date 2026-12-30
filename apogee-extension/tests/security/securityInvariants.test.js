@@ -359,16 +359,22 @@ const EXPECTED_OPTIONAL_HOST_PERMISSIONS = [
   "*://*.googlevideo.com/*",
   "*://*.bsky.app/*",
   "https://sponsor.ajay.app/*",
+  "https://r.jina.ai/*",
 ];
 
 const EXPECTED_CSP_CONNECT_SRC = [
   "'self'",
+  // Scheme sources cover user-selected direct media URLs, whose host is only
+  // known at runtime. Every cross-origin request still requires a host grant.
+  "http:",
+  "https:",
   "http://127.0.0.1:*",
   "http://localhost:*",
   "https://huggingface.co",
   "https://*.huggingface.co",
   "https://*.hf.co",
   "https://sponsor.ajay.app",
+  "https://r.jina.ai",
   "https://api.bilibili.com",
   "https://*.hdslb.com",
   "https://public.api.bsky.app",
@@ -381,11 +387,14 @@ const EXPECTED_FETCH_FILES = [
   "content/extractors/bluesky.js",
   "content/extractors/reddit.js",
   "content/extractors/youtube.js",
+  "lib/engines/cloudTranscription.js",
   "lib/engines/httpChatStream.js",
   "lib/engines/llamaCppClient.js",
   "lib/engines/ollamaClient.js",
   "lib/engines/onnxWasm.js",
   "lib/engines/remoteClient.js",
+  "lib/extract/keylessFallback.js",
+  "lib/extract/mediaTranscribe.js",
   "lib/extract/pageExtraction.js",
 ];
 

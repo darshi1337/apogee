@@ -1,5 +1,6 @@
 adbkit
 advertised
+ALAC
 console
 Console
 credentials
@@ -27,6 +28,7 @@ crowdsourced
 devicefarmer
 devto
 Devto
+domutils
 ggml
 gguf
 GGUF
@@ -79,3 +81,5 @@ HARPA
 Kagi
 Mixtral
 MITNC
+Groq
+jina

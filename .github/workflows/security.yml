@@ -2,17 +2,20 @@ name: Security scans
 
 # Complements CodeQL + dependency-review:
 # - Gitleaks is BLOCKING (fake test keys are allowlisted in .gitleaks.toml).
-# - OSV + npm audit are REPORT-ONLY: the only findings trace to two advisories
-#   with no patched version published upstream —
+# - OSV + npm audit are REPORT-ONLY: the known findings are dev-only and either
+#   unpatched upstream or blocked on a parent upgrade.
 #     * adm-zip symlink traversal (latest 0.6.0 still flagged; pinned via
 #       overrides; audit's only "fix" is downgrading transformers, rejected)
 #     * image-size parser DoS (latest 2.0.2 still flagged; latest
 #       addons-linter 10.11.0 still ships it)
-#   Both are dev-only/install-time and never ship in dist/ (enforced by the
+#     * domutils DoS advisories (fixed in 4.1.0). addons-linter 10.18.0 uses
+#       cheerio 1.2.0, which does not work with domutils 4. Forcing 4.1.2
+#       breaks npm run lint:webext. Re-test when cheerio supports domutils 4.1.0.
+#   All are dev-only/install-time and never ship in dist/ (enforced by the
 #   "vulnerable dev-only packages" guard in the CI package job), so failing the build
 #   here would keep main red with no actionable upgrade. Triage the uploaded
 #   reports instead, and re-test an addons-linter bump whenever upstream
-#   publishes fixed image-parser dependencies.
+#   publishes fixed dependencies.
 
 on:
   push:
@@ -88,7 +91,7 @@ jobs:
           npm audit --audit-level=high --json > "$NPM_AUDIT_JSON" || true
           HIGH=$(node -e 'const r=require(process.env.NPM_AUDIT_JSON); const v=(r.metadata&&r.metadata.vulnerabilities)||{}; console.log((v.high||0)+" high, "+(v.critical||0)+" critical")')
           echo "### npm audit (report-only): $HIGH" >> "$GITHUB_STEP_SUMMARY"
-          echo "Known issues, both unpatched upstream and dev-only (never in dist/): adm-zip via onnxruntime-node/firefox-profile, image-size via addons-linter/web-ext. Triage before promoting to blocking." >> "$GITHUB_STEP_SUMMARY"
+          echo "Known issues, all dev-only and never in dist/: adm-zip via onnxruntime-node/firefox-profile, image-size via addons-linter/web-ext, domutils via addons-linter/cheerio and linkedom/css-select. Triage before promoting to blocking." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload audit reports
         if: always()

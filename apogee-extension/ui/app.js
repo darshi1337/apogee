@@ -21,7 +21,13 @@ import {
   resolveCandidateChain,
 } from "../lib/engines/engineRules.js";
 import { estimateTokens } from "../lib/engines/modelLimits.js";
+import {
+  MAX_HISTORY_TURNS,
+  buildFollowupContext,
+  resolveAskPageData,
+} from "../lib/summarize/askContext.js";
 import { runStreamingJob, createJobStartGate } from "./jobs.js";
+import { createThemeController } from "./theme.js";
 import { renderSummaryStream } from "./summaryStream.js";
 import { formatEffectiveConfigJSON } from "./effectiveConfig.js";
 import {
@@ -31,10 +37,28 @@ import {
   savedSummaryRestorePlan,
 } from "./promptsContext.js";
 import {
+  KEYLESS_FALLBACK_HOST_PATTERN,
+  fetchKeylessFallbackPage,
+  isKeylessFallbackEligibleUrl,
+} from "../lib/extract/keylessFallback.js";
+import {
+  collectGenericSpeakers,
+  hashDiarizedTranscript,
+  identifySpeakersInTranscript,
+} from "../lib/extract/speakerIdentity.js";
+import {
+  clearSpeakerMappings,
+  getRememberedSpeakerMapping,
+  listSpeakerProfiles,
+  saveRememberedSpeakerMapping,
+  saveSpeakerProfiles,
+} from "../lib/storage/speakerProfiles.js";
+import {
   gateFocusKeyword,
   isFocusKeywordSupportedType,
   createKeywordPageTracker,
 } from "./focusKeyword.js";
+import { pageKey, isRouteChange } from "./routeChange.js";
 import {
   syncCappedInputMaxLengths,
   updateCappedInputCount,
@@ -44,6 +68,8 @@ import {
   PROVIDERS,
   WEBLLM_MODELS,
   TRANSFORMERS_MODELS,
+  TRANSCRIPTION_MODELS,
+  TRANSCRIPTION_RUNTIMES,
   LOCAL_MODELS,
   DEFAULT_OLLAMA_HOST,
   DEFAULT_LLAMACPP_HOST,
@@ -60,10 +86,12 @@ import {
 } from "../lib/util/ollamaHost.js";
 import {
   formatSummaryAsJSON,
+  exportSource,
   formatSummaryAsMarkdown,
-  formatSummariesBulkAsJSON,
-  safeExportFilename,
 } from "../lib/util/exportFormat.js";
+import { transcriptRows } from "../lib/util/transcript.js";
+import { createExportDialog } from "./exportDialog.js";
+import { openPrintTab } from "./printHandoff.js";
 import {
   formatDiagnosticSettings,
   formatDiagnosticsMarkdown,
@@ -90,6 +118,7 @@ import {
   parseSummaryCacheKey,
   persistContent,
   getCachedContent,
+  isPrivateUrl,
   shouldPersist,
   clearCachedPages,
   removeCachedSummary,
@@ -115,17 +144,31 @@ import {
   MAX_PASTED_CHARS,
   readTextHead,
   truncateWithNote,
+  uploadExtension,
+  MEDIA_MIME_TYPES,
+  isDirectMediaUrl,
 } from "../lib/extract/fileLimits.js";
+import {
+  pairKeyframesWithTranscript,
+  resolveSocialVideoDownloadTranscribe,
+} from "../lib/extract/mediaEmbeds.js";
 import {
   activateSelectionCapture,
   MIN_SELECTION_LENGTH,
 } from "../lib/extract/selection.js";
-import { ensurePermissionsOrThrow } from "../lib/util/permissions.js";
+import {
+  ensurePermissionsOrThrow,
+  hasHostPermissions,
+  requestHostPermissions,
+  requestSiteAccessFromGesture,
+  permissionBlockedMessage,
+} from "../lib/util/permissions.js";
 import {
   setLinkifyOriginFromUrl,
   setMarkdownHtml,
   resolveNavigableHttpUrl,
   cleanModelOutput,
+  stripEchoedFences,
 } from "../lib/util/markdown.js";
 import {
   linkifyTimestamps,
@@ -140,6 +183,7 @@ import {
   PDF_TOO_LARGE_ERROR_MSG,
 } from "../lib/util/messages.js";
 import { initRemoteSettings } from "./remoteSettings.js";
+import { initTranscriptionSettings } from "./transcriptionSettings.js";
 import { createLlamaModelPicker } from "./llamaModelPicker.js";
 import { t, applyI18nToDom } from "../lib/util/i18n.js";
 import { safeDisconnect } from "../lib/util/streamBroadcast.js";
@@ -236,7 +280,15 @@ if (isSidePanelSurface) {
 if (typeof chrome.tabs?.onUpdated === "function") {
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     if (tabId !== activeTabId || !changeInfo.url) return;
+    activeTranscriptionController?.abort();
+    activeTabUrl = changeInfo.url;
     clearKeywordOnPageChange(tabId, changeInfo.url);
+    if (isSidePanelSurface && isRouteChange(activePageUrl, changeInfo.url)) {
+      activePageUrl = changeInfo.url;
+      currentPageData = null;
+      clearAskHistory();
+      refreshSidePanelForActiveTab();
+    }
   });
 }
 
@@ -293,7 +345,7 @@ const timeSavedBadge = document.getElementById("timeSavedBadge");
 const tokensPerSecBadgeSummary = document.getElementById(
   "tokensPerSecBadgeSummary",
 );
-const exportJsonBtn = document.getElementById("exportJsonBtn");
+const exportBtn = document.getElementById("exportBtn");
 const copyMarkdownBtn = document.getElementById("copyMarkdownBtn");
 const copyAnswerBtn = document.getElementById("copyAnswerBtn");
 const cancelAskBtn = document.getElementById("cancelAskBtn");
@@ -301,7 +353,12 @@ const tokensPerSecBadgeAsk = document.getElementById("tokensPerSecBadgeAsk");
 const pastSummariesSection = document.getElementById("pastSummariesSection");
 const pastSummariesList = document.getElementById("pastSummariesList");
 const pastSummariesFilter = document.getElementById("pastSummariesFilter");
-const exportAllJsonBtn = document.getElementById("exportAllJsonBtn");
+const pastSummariesFrom = document.getElementById("pastSummariesFrom");
+const pastSummariesTo = document.getElementById("pastSummariesTo");
+const pastSummariesType = document.getElementById("pastSummariesType");
+const pastSummariesSort = document.getElementById("pastSummariesSort");
+const pastSummariesReset = document.getElementById("pastSummariesReset");
+const exportSavedBtn = document.getElementById("exportSavedBtn");
 const settingsBtn = document.getElementById("settingsBtn");
 const settingsBtn2 = document.getElementById("settingsBtn2");
 const openSidePanelBtns = document.querySelectorAll(".open-side-panel-btn");
@@ -332,6 +389,12 @@ const translationEngineRadios = document.querySelectorAll(
 const providerRadios = document.querySelectorAll('input[name="provider"]');
 const themeRadios = document.querySelectorAll('input[name="theme"]');
 const themeToggleBtns = document.querySelectorAll(".side-panel-theme-btn");
+const themeController = createThemeController(
+  document.documentElement,
+  window.matchMedia("(prefers-color-scheme: dark)"),
+  window.requestAnimationFrame.bind(window),
+);
+let hasAppliedTheme = false;
 const backendUrlInput = document.getElementById("backendUrlInput");
 const promptsCloseBtn = document.querySelector(".prompts-toggle");
 const togglePromptsBtn = document.getElementById("togglePromptsBtn");
@@ -357,6 +420,15 @@ const llamaModelSelect = document.getElementById("llamaModelSelect");
 const llamaModelStatus = document.getElementById("llamaModelStatus");
 const webllmModelList = document.getElementById("webllmModelList");
 const transformersModelList = document.getElementById("transformersModelList");
+const transcriptionModelSelect = document.getElementById(
+  "transcriptionModelSelect",
+);
+const transcriptionRuntimeSelect = document.getElementById(
+  "transcriptionRuntimeSelect",
+);
+const transcriptionRuntimeStatus = document.getElementById(
+  "transcriptionRuntimeStatus",
+);
 const localModelList = document.getElementById("localModelList");
 const localModelStatus = document.getElementById("localModelStatus");
 const autoEngineCheckbox = document.getElementById("autoEngineCheckbox");
@@ -381,6 +453,14 @@ const saveHistoryRadios = document.querySelectorAll(
 const sponsorBlockRadios = document.querySelectorAll(
   'input[name="useSponsorBlock"]',
 );
+const keylessFallbackRadios = document.querySelectorAll(
+  'input[name="allowKeylessFallback"]',
+);
+const identifySpeakersRadios = document.querySelectorAll(
+  'input[name="identifySpeakers"]',
+);
+const speakerAnchorsInput = document.getElementById("speakerAnchorsInput");
+const speakerProfilesInput = document.getElementById("speakerProfilesInput");
 const debugLogsRadios = document.querySelectorAll('input[name="debugLogs"]');
 const clearDataBtn = document.getElementById("clearDataBtn");
 const clearDataStatus = document.getElementById("clearDataStatus");
@@ -439,8 +519,22 @@ if (versionText) {
 
 let currentPageData = null;
 let currentSummaryText = "";
+// Page data behind the last finished run, tagged with its text: once other text
+// is on screen, export no longer trusts the data.
+let currentSummarySource = { text: "", pageData: null };
 let currentSummaryLanguage = null;
 let currentTranslationEngine = null;
+let askHistory = [];
+let askHistoryContextKey = "";
+
+function clearAskHistory() {
+  askHistory = [];
+  askHistoryContextKey = "";
+}
+
+function getAskContextKey(pageData, summaryText) {
+  return `${pageData?.url || ""}\0${pageData?.title || ""}\0${summaryText || ""}`;
+}
 
 // Review prompt is shown only when a successfully saved summary is available.
 async function refreshReviewAsk() {
@@ -524,6 +618,8 @@ const askStartGate = createJobStartGate();
 let settingsEntryView = "homeView";
 
 let activeTabId = null;
+let activePageUrl = null;
+let activeTabUrl = "";
 
 // Bumps on every side-panel tab restore so an in-flight restore for a
 // previous tab stands down instead of painting stale content.
@@ -822,25 +918,9 @@ function buildLocalModelUI(selectedId, models = LOCAL_MODELS) {
 }
 
 function applyTheme(themeName) {
-  document.documentElement.classList.remove("theme-light", "theme-dark");
-  let activeTheme = themeName;
-  if (themeName === "system") {
-    const prefersDark = window.matchMedia(
-      "(prefers-color-scheme: dark)",
-    ).matches;
-    activeTheme = prefersDark ? "dark" : "light";
-  }
-  document.documentElement.classList.add(`theme-${activeTheme}`);
+  themeController.setPreference(themeName);
+  hasAppliedTheme = true;
 }
-
-window
-  .matchMedia("(prefers-color-scheme: dark)")
-  .addEventListener("change", async () => {
-    const settings = await getSettings();
-    if (settings.theme === "system") {
-      applyTheme("system");
-    }
-  });
 
 async function applySettingsToUI(settings) {
   const themeRadio = document.querySelector(
@@ -907,6 +987,33 @@ async function applySettingsToUI(settings) {
     summaryLanguageSelect.value = settings.summaryLanguage;
   }
 
+  if (transcriptionModelSelect) {
+    if (transcriptionModelSelect.options.length === 0) {
+      for (const modelId of TRANSCRIPTION_MODELS) {
+        const opt = document.createElement("option");
+        opt.value = modelId;
+        opt.textContent = modelId.replace("onnx-community/", "");
+        transcriptionModelSelect.appendChild(opt);
+      }
+    }
+    transcriptionModelSelect.value = settings.transcriptionModel;
+  }
+
+  if (transcriptionRuntimeSelect) {
+    if (transcriptionRuntimeSelect.options.length === 0) {
+      for (const runtime of TRANSCRIPTION_RUNTIMES) {
+        const opt = document.createElement("option");
+        opt.value = runtime;
+        opt.textContent =
+          runtime === "auto"
+            ? t("transcriptionRuntimeAuto")
+            : runtime.toUpperCase();
+        transcriptionRuntimeSelect.appendChild(opt);
+      }
+    }
+    transcriptionRuntimeSelect.value = settings.transcriptionRuntime;
+  }
+
   const translationRadio = document.querySelector(
     `input[name="translationEngine"][value="${settings.translationEngine}"]`,
   );
@@ -922,6 +1029,23 @@ async function applySettingsToUI(settings) {
     `input[name="useSponsorBlock"][value="${settings.useSponsorBlock === false ? "off" : "on"}"]`,
   );
   if (sponsorBlockRadio) sponsorBlockRadio.checked = true;
+
+  const keylessFallbackRadio = document.querySelector(
+    `input[name="allowKeylessFallback"][value="${settings.allowKeylessFallback ? "on" : "off"}"]`,
+  );
+  if (keylessFallbackRadio) keylessFallbackRadio.checked = true;
+
+  const identifySpeakersRadio = document.querySelector(
+    `input[name="identifySpeakers"][value="${settings.identifySpeakers ? "on" : "off"}"]`,
+  );
+  if (identifySpeakersRadio) identifySpeakersRadio.checked = true;
+  if (speakerAnchorsInput) {
+    speakerAnchorsInput.value = settings.speakerAnchors || "";
+  }
+  if (speakerProfilesInput) {
+    const profiles = await listSpeakerProfiles();
+    speakerProfilesInput.value = profiles.join(", ");
+  }
 
   const debugLogsRadio = document.querySelector(
     `input[name="debugLogs"][value="${settings.debugLogs === true ? "on" : "off"}"]`,
@@ -1072,14 +1196,27 @@ function updateExtractorChip(pageData) {
   for (const { chip, iconEl, labelEl } of chips) {
     if (!chip) continue;
     if (info) {
+      const isThirdParty = Boolean(pageData?.extractedViaThirdParty);
+      const label = isThirdParty
+        ? `Third-party fallback (${pageData.fallbackProvider || "r.jina.ai"})`
+        : info.label;
       if (iconEl) iconEl.innerHTML = ICONS[info.icon] || "";
-      // Icon-only chip: keep the label accessible but don't render text.
-      if (labelEl) labelEl.classList.add("hidden");
-      chip.setAttribute("title", info.label);
-      chip.setAttribute("aria-label", info.label);
-      chip.dataset.label = info.label;
+      if (labelEl) {
+        if (isThirdParty) {
+          labelEl.textContent = pageData.fallbackProvider || "r.jina.ai";
+          labelEl.classList.remove("hidden");
+        } else {
+          labelEl.textContent = "";
+          labelEl.classList.add("hidden");
+        }
+      }
+      chip.classList.toggle("extractor-chip--third-party", isThirdParty);
+      chip.setAttribute("title", pageData?.disclosure || label);
+      chip.setAttribute("aria-label", label);
+      chip.dataset.label = label;
       chip.classList.remove("hidden");
     } else {
+      chip.classList.remove("extractor-chip--third-party");
       chip.classList.add("hidden");
     }
   }
@@ -1110,10 +1247,47 @@ async function getPageData(tab) {
   if (tab?.url) {
     await ensurePermissionsOrThrow(tab.url);
   }
-  const pageData = await extractFromActiveTab(tab);
-  if (pageData?.isPdf) {
-    pageData.content = await extractPdfContent(tab);
+  let resolvedPageData = null;
+  let directError = null;
+  let isPdfPage = false;
+  try {
+    const pageData = await extractFromActiveTab(tab);
+    resolvedPageData = pageData;
+    isPdfPage = Boolean(pageData?.isPdf);
+  } catch (error) {
+    directError = error;
   }
+  if (isPdfPage) {
+    resolvedPageData.content = await extractPdfContent(tab);
+  } else if (
+    !resolvedPageData?.content &&
+    directError?.name !== "AbortError" &&
+    tab?.url &&
+    isKeylessFallbackEligibleUrl(tab.url)
+  ) {
+    const settings = await getSettings();
+    if (
+      settings.allowKeylessFallback &&
+      !(await isPrivateUrl(tab.url, settings)) &&
+      (await hasHostPermissions([KEYLESS_FALLBACK_HOST_PATTERN]))
+    ) {
+      try {
+        resolvedPageData = await fetchKeylessFallbackPage(tab.url);
+      } catch (fallbackError) {
+        if (directError) {
+          throw new UserFacingError(
+            `${toUserMessage(directError)} ${toUserMessage(fallbackError)}`,
+            { cause: fallbackError },
+          );
+        }
+        throw fallbackError;
+      }
+    }
+  }
+  if (!resolvedPageData && directError) {
+    throw directError;
+  }
+  const pageData = resolvedPageData;
   if (pageData) {
     currentPageData = pageData;
     updateExtractorChip(pageData);
@@ -1376,7 +1550,9 @@ function setSuggestedQuestionsLoading() {
 const PAST_SUMMARIES_SHOWN = 8;
 
 function firstLineOf(text) {
-  const lines = (text || "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  const lines = stripEchoedFences(text || "")
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== "");
   const line =
     lines.find((l) => !/^#{1,6}\s+/.test(l.trim())) || lines[0] || "";
   return line
@@ -1526,19 +1702,35 @@ async function fetchPastSummaryTexts(entries) {
 
 function renderPastSummaryCards(entries, stored) {
   pastSummariesList.innerHTML = "";
+
+  let renderedCount = 0;
+
   for (const entry of entries) {
     const text = stored[entry.s];
     if (!text) continue;
+
     pastSummariesList.appendChild(buildPastSummaryCard(entry, text));
+    renderedCount++;
   }
+
+  if (renderedCount === 0) {
+    const emptyMessage = document.createElement("p");
+    emptyMessage.className = "past-summaries-empty";
+    emptyMessage.textContent = t("noMatchingSummaries");
+    pastSummariesList.appendChild(emptyMessage);
+  }
+
+  return renderedCount;
 }
 
-function showPastSummariesEmpty() {
-  pastSummariesList.querySelector(".past-summaries-empty")?.remove();
-  const msg = document.createElement("div");
-  msg.className = "past-summaries-empty";
-  msg.textContent = t("noMatchingSummaries");
-  pastSummariesList.appendChild(msg);
+function hasActivePastSummaryFilters() {
+  return Boolean(
+    pastSummariesFilter?.value.trim() ||
+    pastSummariesFrom?.value ||
+    pastSummariesTo?.value ||
+    (pastSummariesType && pastSummariesType.value !== "all") ||
+    (pastSummariesSort && pastSummariesSort.value !== "newest"),
+  );
 }
 
 const pastSummariesController = createPastSummariesController({
@@ -1547,24 +1739,42 @@ const pastSummariesController = createPastSummariesController({
   search: searchPastSummaries,
   clearSearchCache: clearPastSummariesSearchCache,
   recentCount: PAST_SUMMARIES_SHOWN,
+  getFilters: () => ({
+    from: pastSummariesFrom?.value || "",
+    to: pastSummariesTo?.value || "",
+    type: pastSummariesType?.value || "all",
+    sort: pastSummariesSort?.value || "newest",
+  }),
   renderRecent(entries, stored) {
-    renderPastSummaryCards(entries, stored);
-    const hasCards = pastSummariesList.children.length > 0;
-    pastSummariesSection.classList.toggle("hidden", !hasCards);
+    const renderedCount = renderPastSummaryCards(entries, stored);
+    const showSection = renderedCount > 0 || hasActivePastSummaryFilters();
+
+    pastSummariesSection.classList.toggle("hidden", !showSection);
+
     if (pastSummariesFilter) {
-      pastSummariesFilter.value = "";
-      pastSummariesFilter.classList.toggle("hidden", !hasCards);
+      pastSummariesFilter.classList.toggle("hidden", !showSection);
+    }
+
+    for (const filter of [
+      pastSummariesFrom,
+      pastSummariesTo,
+      pastSummariesType,
+      pastSummariesSort,
+    ]) {
+      filter?.classList.toggle("hidden", !showSection);
     }
   },
   renderResults(entries, stored) {
     renderPastSummaryCards(entries, stored);
-    if (pastSummariesList.children.length === 0) showPastSummariesEmpty();
+    pastSummariesSection.classList.remove("hidden");
+    pastSummariesFilter?.classList.remove("hidden");
   },
   onError: (err) => console.error("Past summaries filter error:", err),
 });
 
 async function loadPastSummaries() {
   if (pastSummariesFilter) pastSummariesFilter.value = "";
+  updateRelevanceOption();
   await pastSummariesController.loadRecent();
 }
 
@@ -1580,13 +1790,63 @@ chrome.storage.onChanged.addListener((changes, area) => {
   loadPastSummaries().catch((err) => console.error(err));
 });
 
+function updateRelevanceOption() {
+  const relevanceOption = pastSummariesSort?.querySelector(
+    'option[value="relevance"]',
+  );
+
+  if (!relevanceOption) return;
+
+  const hasSearchQuery = Boolean(pastSummariesFilter?.value.trim());
+
+  relevanceOption.disabled = !hasSearchQuery;
+
+  if (!hasSearchQuery && pastSummariesSort.value === "relevance") {
+    pastSummariesSort.value = "newest";
+  }
+}
+
 if (pastSummariesFilter) {
   pastSummariesFilter.addEventListener("input", () => {
+    updateRelevanceOption();
     pastSummariesController.input(pastSummariesFilter.value);
   });
 }
 
+updateRelevanceOption();
+for (const filter of [
+  pastSummariesFrom,
+  pastSummariesTo,
+  pastSummariesType,
+  pastSummariesSort,
+]) {
+  filter?.addEventListener("change", () => {
+    pastSummariesController
+      .searchNow(pastSummariesFilter?.value || "")
+      .catch((err) => console.error("Past summaries filter error:", err));
+  });
+}
+pastSummariesReset?.addEventListener("click", () => {
+  if (pastSummariesFilter) pastSummariesFilter.value = "";
+  if (pastSummariesFrom) pastSummariesFrom.value = "";
+  if (pastSummariesTo) pastSummariesTo.value = "";
+  if (pastSummariesType) pastSummariesType.value = "all";
+  if (pastSummariesSort) pastSummariesSort.value = "newest";
+
+  updateRelevanceOption();
+
+  pastSummariesController
+    .loadRecent()
+    .catch((err) => console.error("Past summaries reset error:", err));
+});
+
 function showSummarizingContext() {
+  const heading = document.querySelector(
+    '[data-i18n="summarizeThisPageHeading"]',
+  );
+  if (heading) {
+    heading.textContent = t("summarizeThisPageHeading");
+  }
   // Hide the review request while a new summary is being generated.
   reviewAsk?.classList.add("hidden");
   resetRemoteQuestionsAction();
@@ -1601,6 +1861,196 @@ function showSummarizingContext() {
   setSummaryCopyButtonsVisible(false);
   updateTimeSavedBadge(null, null);
   setTokensPerSecBadge(tokensPerSecBadgeSummary, null);
+  renderVideoSlides([]);
+}
+
+let selectedRunSource = "auto";
+
+function ensureRunSourceToggle(pageData) {
+  if (!homeView) return;
+  let container = document.getElementById("runSourceToggle");
+  const hasMedia =
+    Boolean(pageData?.requiresDownloadAndTranscribe) ||
+    (Array.isArray(pageData?.mediaCandidates) &&
+      pageData.mediaCandidates.length > 0);
+  if (!hasMedia) {
+    if (container) container.classList.add("hidden");
+    selectedRunSource = "auto";
+    return;
+  }
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "runSourceToggle";
+    container.setAttribute("data-testid", "run-source-toggle");
+    container.style.cssText =
+      "display:flex;gap:6px;align-items:center;margin:8px 0;font-size:12px;";
+    const label = document.createElement("span");
+    label.textContent = "Source:";
+    const pageBtn = document.createElement("button");
+    pageBtn.type = "button";
+    pageBtn.textContent = "Page";
+    pageBtn.dataset.runSource = "page";
+    const mediaBtn = document.createElement("button");
+    mediaBtn.type = "button";
+    mediaBtn.textContent = "Media";
+    mediaBtn.dataset.runSource = "media";
+    for (const btn of [pageBtn, mediaBtn]) {
+      btn.addEventListener("click", () => {
+        selectedRunSource = btn.dataset.runSource;
+        for (const b of [pageBtn, mediaBtn]) {
+          b.setAttribute(
+            "aria-pressed",
+            String(b.dataset.runSource === selectedRunSource),
+          );
+        }
+      });
+    }
+    container.append(label, pageBtn, mediaBtn);
+    homeView.appendChild(container);
+  }
+  if (selectedRunSource === "auto") {
+    selectedRunSource = pageData?.requiresDownloadAndTranscribe
+      ? "media"
+      : "page";
+  }
+  container.classList.remove("hidden");
+  for (const btn of container.querySelectorAll("button[data-run-source]")) {
+    btn.setAttribute(
+      "aria-pressed",
+      String(btn.dataset.runSource === selectedRunSource),
+    );
+  }
+}
+
+async function seekActiveTabMedia(seconds) {
+  if (typeof chrome === "undefined" || !chrome.scripting?.executeScript) return;
+  try {
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true,
+    });
+    if (!tab?.id) return;
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (t) => {
+        const media = document.querySelector("video, audio");
+        if (media) {
+          media.currentTime = t;
+        }
+      },
+      args: [seconds],
+    });
+  } catch {
+    // Best-effort seek.
+  }
+}
+
+function renderVideoSlides(slides) {
+  if (!summaryCard) return;
+  let strip = document.getElementById("videoSlidesStrip");
+  if (!Array.isArray(slides) || slides.length === 0) {
+    if (strip) {
+      strip.innerHTML = "";
+      strip.classList.add("hidden");
+    }
+    return;
+  }
+  if (!strip) {
+    strip = document.createElement("div");
+    strip.id = "videoSlidesStrip";
+    strip.setAttribute("data-testid", "video-slides");
+    strip.style.cssText =
+      "display:flex;gap:8px;overflow-x:auto;padding:6px 0;margin-bottom:8px;";
+    summaryCard.insertBefore(strip, summaryText);
+  }
+  strip.innerHTML = "";
+  strip.classList.remove("hidden");
+  for (const slide of slides) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("data-seek-seconds", String(slide.seekSeconds));
+    btn.style.cssText =
+      "display:flex;flex-direction:column;align-items:flex-start;min-width:110px;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:11px;";
+    if (slide.imageDataUrl) {
+      const img = document.createElement("img");
+      img.src = slide.imageDataUrl;
+      img.alt = slide.timestampLabel;
+      img.style.cssText =
+        "width:100px;height:56px;object-fit:cover;border-radius:4px;margin-bottom:4px;";
+      btn.appendChild(img);
+    }
+    const tsSpan = document.createElement("span");
+    tsSpan.textContent = slide.timestampLabel;
+    btn.appendChild(tsSpan);
+    btn.addEventListener("click", () => {
+      seekActiveTabMedia(slide.seekSeconds);
+    });
+    strip.appendChild(btn);
+  }
+}
+
+async function extractVideoKeyframes(mediaUrl, maxFrames = 4) {
+  if (typeof document === "undefined" || !mediaUrl) return [];
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.preload = "metadata";
+    video.crossOrigin = "anonymous";
+    const cleanup = () => {
+      video.removeAttribute("src");
+      video.load?.();
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve([]);
+    }, 3000);
+    video.onerror = () => {
+      clearTimeout(timer);
+      cleanup();
+      resolve([]);
+    };
+    video.onloadedmetadata = async () => {
+      clearTimeout(timer);
+      const duration = Number(video.duration);
+      if (!Number.isFinite(duration) || duration <= 0) {
+        cleanup();
+        resolve([]);
+        return;
+      }
+      const frames = [];
+      const canvas = document.createElement("canvas");
+      canvas.width = 160;
+      canvas.height = 90;
+      const ctx = canvas.getContext?.("2d");
+      if (!ctx) {
+        cleanup();
+        resolve([]);
+        return;
+      }
+      const step = duration / (maxFrames + 1);
+      for (let i = 1; i <= maxFrames; i++) {
+        const ts = Math.round(step * i);
+        await new Promise((res) => {
+          video.onseeked = () => {
+            try {
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              frames.push({
+                timestamp: ts,
+                imageDataUrl: canvas.toDataURL("image/jpeg", 0.6),
+              });
+            } catch {
+              // Tainted canvas or unsupported frame draw.
+            }
+            res();
+          };
+          video.currentTime = ts;
+        });
+      }
+      cleanup();
+      resolve(frames);
+    };
+    video.src = mediaUrl;
+  });
 }
 
 function setBadgeLabel(el, label) {
@@ -1646,7 +2096,7 @@ function statsHandlerFor(badge) {
 function setSummaryCopyButtonsVisible(hasText) {
   copyMarkdownBtn?.classList.toggle("hidden", !hasText);
   resummarizeBtn?.classList.toggle("hidden", !hasText);
-  exportJsonBtn?.classList.toggle("hidden", !hasText);
+  exportBtn?.classList.toggle("hidden", !hasText);
 }
 
 async function copyToClipboard(text, btn) {
@@ -1667,7 +2117,7 @@ async function copyToClipboard(text, btn) {
   return true;
 }
 
-// Shared download step for the single and bulk JSON exports.
+// Shared download step for the file exports.
 function downloadTextFile({ filename, text, mimeType = "application/json" }) {
   const blob = new Blob([text], { type: mimeType });
   const objectUrl = URL.createObjectURL(blob);
@@ -1680,75 +2130,109 @@ function downloadTextFile({ filename, text, mimeType = "application/json" }) {
   URL.revokeObjectURL(objectUrl);
 }
 
-// Bulk export (#244): one JSON file holding every past summary in
-// cacheOrder, oldest first. Entries without stored text are skipped, and
-// the source URL stays empty — cache keys hold a one-way hash of it.
-exportAllJsonBtn?.addEventListener("click", async () => {
-  try {
-    const cacheOrder = await sweepExpiredSummaries();
-    const stored = await chrome.storage.local.get(
-      cacheOrder.flatMap((entry) => [entry?.s, entry?.p].filter(Boolean)),
-    );
+function currentExportPageData() {
+  return currentSummarySource.text === currentSummaryText
+    ? currentSummarySource.pageData
+    : null;
+}
 
-    const items = [];
-    for (const entry of cacheOrder) {
-      const text = entry?.s ? stored[entry.s] : "";
-      if (!text) continue;
-      items.push(pastSummaryToExportItem(entry, text, stored));
-    }
-    if (items.length === 0) return;
+// A reopened upload or paste has no page data left and must not borrow the tab's.
+function customRunData(text) {
+  const live = currentSummarySource.pageData;
+  return live?.custom && currentSummarySource.text === text
+    ? live
+    : { custom: { title: "", url: "" } };
+}
 
-    downloadTextFile({
-      filename: "apogee-summaries.json",
-      text: formatSummariesBulkAsJSON(items),
-    });
-  } catch (err) {
-    console.error("Export all summaries error:", err);
-  }
+// Job ids are unique per run, so a later run retires the flag by itself.
+function isCustomRunState(state) {
+  return Boolean(state.customJobId) && state.customJobId === state.jobId;
+}
+
+const exportDialog = createExportDialog({
+  dialog: document.getElementById("exportDialog"),
+  t,
+  announce,
+  deliver: ({ format, filename, text, mimeType }) =>
+    format === "pdf"
+      ? openPrintTab(chrome, text)
+      : downloadTextFile({ filename, text, mimeType }),
 });
 
-exportJsonBtn?.addEventListener("click", async () => {
+// Every past summary in cacheOrder, oldest first (#244). Entries without stored
+// text are skipped, and the source URL stays empty — cache keys hold a one-way
+// hash of it.
+async function loadSavedExport() {
+  const cacheOrder = await sweepExpiredSummaries();
+  const stored = await chrome.storage.local.get(
+    cacheOrder.flatMap((entry) => [entry?.s, entry?.p].filter(Boolean)),
+  );
+
+  const items = [];
+  for (const entry of cacheOrder) {
+    const text = entry?.s ? stored[entry.s] : "";
+    if (!text) continue;
+    items.push({
+      ...pastSummaryToExportItem(entry, text, stored),
+      date: entry.at ? new Date(entry.at).toISOString() : "",
+      stored: true,
+      label: entry.t || firstLineOf(text),
+    });
+  }
+  return { items };
+}
+
+async function loadCurrentExport() {
+  // Read before the first await, so a tab switch cannot mix two summaries.
+  const summary = currentSummaryText;
+  const pageData = currentExportPageData();
+  const plain =
+    currentSummarySource.text === summary && currentSummarySource.plain;
+  const promptsKey = currentPromptsCacheKey;
+  const language = currentSummaryLanguage;
+
   const [tab] = await chrome.tabs.query({
     active: true,
     currentWindow: true,
   });
-
   const settings = await getSettings();
+  const { title, url } = exportSource(pageData, tab);
+  const prompts = promptsKey ? await chrome.storage.local.get(promptsKey) : {};
 
-  const title = currentPageData?.title || tab?.title || "";
-  const url = currentPageData?.url || tab?.url || "";
-
-  const prompts = currentPromptsCacheKey
-    ? await chrome.storage.local.get(currentPromptsCacheKey)
-    : {};
-
-  const suggestedQuestions = Array.isArray(prompts[currentPromptsCacheKey])
-    ? prompts[currentPromptsCacheKey]
-    : [];
-
-  const json = formatSummaryAsJSON({
+  const item = {
     title,
     url,
     model: getModelForSettings(settings),
     format: settings.responseFormat,
-    language: currentSummaryLanguage || settings.summaryLanguage,
-    summary: currentSummaryText,
-    suggestedQuestions,
-  });
+    language: language || settings.summaryLanguage,
+    summary,
+    suggestedQuestions: Array.isArray(prompts[promptsKey])
+      ? prompts[promptsKey]
+      : [],
+    date: new Date().toISOString(),
+    plain,
+  };
+  return { items: [item], rows: transcriptRows(pageData) };
+}
 
-  downloadTextFile({
-    filename: `${safeExportFilename(title)}.json`,
-    text: json,
-  });
-});
+exportSavedBtn?.addEventListener("click", () =>
+  exportDialog.open({ batch: true, load: loadSavedExport }),
+);
+
+exportBtn?.addEventListener("click", () =>
+  exportDialog.open({ load: loadCurrentExport }),
+);
 
 copyMarkdownBtn?.addEventListener("click", async () => {
+  if (currentExportPageData()?.isExtractedFile) {
+    await copyToClipboard(currentSummaryText, copyMarkdownBtn);
+    return;
+  }
   const [tab] = await chrome.tabs.query({
     active: true,
     currentWindow: true,
   });
-  const title = currentPageData?.title || tab?.title || "";
-  const url = currentPageData?.url || tab?.url || "";
+  const { title, url } = exportSource(currentExportPageData(), tab);
   const markdown = formatSummaryAsMarkdown({
     title,
     url,
@@ -1765,6 +2249,12 @@ resummarizeBtn?.addEventListener("click", () => summarizeActivePage());
 
 // One controller per stream slot keeps the cancel button, active stream id,
 // and the hide race in one place. A stale job cannot hide a newer job's button.
+let activeTranscriptionController = null;
+
+window.addEventListener("pagehide", () => {
+  activeTranscriptionController?.abort();
+});
+
 function createCancelControl(btn, getActiveId, setActiveId) {
   const show = (streamId) => {
     setActiveId(streamId);
@@ -1779,6 +2269,13 @@ function createCancelControl(btn, getActiveId, setActiveId) {
     modelProgress?.classList.add("hidden");
   };
   btn?.addEventListener("click", () => {
+    if (btn === cancelSummarizeBtn && activeTranscriptionController) {
+      btn.disabled = true;
+      btn.textContent = t("cancelling");
+      activeTranscriptionController.abort();
+      return;
+    }
+
     const streamId = getActiveId();
     if (!streamId) return;
     btn.disabled = true;
@@ -2047,6 +2544,7 @@ function returnToAskAfterCancel(tabId) {
 // blank success. Callers add their own announce / badge / persistence.
 function showEmptySummaryFault() {
   currentSummaryText = "";
+  clearAskHistory();
   renderError(summaryText, EMPTY_SUMMARY_MESSAGE);
   setSummaryCopyButtonsVisible(false);
 }
@@ -2103,6 +2601,7 @@ async function consumeSummaryStream(
     pageType = "",
     selectionText = "",
     focusKeyword = "",
+    customRun = false,
   },
 ) {
   // A job supplies the page context captured when it started, so a tab
@@ -2128,6 +2627,11 @@ async function consumeSummaryStream(
   if (isCurrent()) {
     if (hasSummary) {
       currentSummaryText = text;
+      clearAskHistory();
+      currentSummarySource = {
+        text,
+        pageData: customRun ? customRunData(text) : context.pageData,
+      };
       makeSummaryPassagesFocusable();
       showSummaryContext();
       setSummaryCopyButtonsVisible(true);
@@ -2205,6 +2709,8 @@ async function extractAndCopyPage() {
     summaryText.textContent = content;
     currentSummaryText = content;
     currentPageData = result;
+    // Raw page text, not Markdown. Not on pageData: a later summary reuses it.
+    currentSummarySource = { text: content, pageData: result, plain: true };
 
     setSummaryCopyButtonsVisible(!!content.trim());
     updateExtractorChip(result);
@@ -2232,8 +2738,19 @@ async function summarizeActivePage() {
   // "Current" means the panel is showing this job's tab. The restore epoch
   // cannot be used here: leaving and returning to the same tab bumps it, and
   // the job must be allowed to finish on the tab it belongs to.
-  const isCurrent = () => tab?.id != null && tab.id === activeTabId;
+  const isCurrent = () =>
+    tab?.id != null &&
+    tab.id === activeTabId &&
+    pageKey(tab.url) === pageKey(activePageUrl);
   try {
+    // Optional host permissions must be requested while the Summarize click
+    // still carries user activation. Do this before the first await instead
+    // of waiting for tab/cache/settings extraction to finish.
+    const mediaUrlForPermission = activeTabUrl || currentPageData?.url || "";
+    const mediaPermissionPromise = isDirectMediaUrl(mediaUrlForPermission)
+      ? requestSiteAccessFromGesture(mediaUrlForPermission)
+      : null;
+
     if (activeSummarizeStreamId) {
       cancelStream(activeSummarizeStreamId);
     }
@@ -2248,6 +2765,20 @@ async function summarizeActivePage() {
       currentWindow: true,
     });
     await ensureTabUrl(tab);
+    if (mediaPermissionPromise) {
+      const granted = await mediaPermissionPromise;
+      if (!granted) {
+        throw new UserFacingError(
+          permissionBlockedMessage(mediaUrlForPermission),
+        );
+      }
+      if (tab.url !== mediaUrlForPermission) {
+        throw new UserFacingError(
+          "The active tab changed during the media permission request. Click Summarize again.",
+        );
+      }
+    }
+    activeTabUrl = tab.url || activeTabUrl;
     activeSummaryJob = { tabId: tab?.id, jobId };
     await saveViewState(tab.id, {
       view: "summaryView",
@@ -2280,6 +2811,62 @@ async function summarizeActivePage() {
     if (!pageData) {
       renderError(summaryText, COULD_NOT_READ_THIS_PAGE_ERROR_MSG);
       return;
+    }
+    ensureRunSourceToggle(pageData);
+    const wantsMediaRun =
+      pageData.type === "media" ||
+      (pageData.requiresDownloadAndTranscribe &&
+        selectedRunSource !== "page") ||
+      (selectedRunSource === "media" &&
+        Array.isArray(pageData.mediaCandidates) &&
+        pageData.mediaCandidates.length > 0);
+
+    if (pageData.type === "media") {
+      const mediaResult = await transcribeMediaInput({ url: pageData.url });
+      const keyframes = await extractVideoKeyframes(pageData.url);
+      const paired = pairKeyframesWithTranscript(
+        keyframes,
+        mediaResult.segments || [],
+      );
+      renderVideoSlides(paired.slides);
+      pageData.content = paired.markdown
+        ? `${mediaResult.transcript}\n\n${paired.markdown}`
+        : mediaResult.transcript;
+    } else if (wantsMediaRun && pageData.requiresDownloadAndTranscribe) {
+      const socialResult = await resolveSocialVideoDownloadTranscribe(
+        pageData.socialVideo
+          ? { ...pageData.socialVideo, mediaUrl: pageData.mediaUrl }
+          : pageData.url,
+        {
+          downloadAndTranscribeFn: async (mediaUrl) => {
+            const res = await transcribeMediaInput({ url: mediaUrl });
+            const keyframes = await extractVideoKeyframes(mediaUrl);
+            const paired = pairKeyframesWithTranscript(
+              keyframes,
+              res.segments || [],
+            );
+            renderVideoSlides(paired.slides);
+            return paired.markdown
+              ? `${res.transcript}\n\n${paired.markdown}`
+              : res.transcript;
+          },
+        },
+      );
+      if (socialResult?.transcript) {
+        pageData.content = socialResult.transcript;
+      }
+    } else if (wantsMediaRun && pageData.mediaCandidates?.length > 0) {
+      const targetUrl = pageData.mediaCandidates[0].src;
+      const mediaResult = await transcribeMediaInput({ url: targetUrl });
+      const keyframes = await extractVideoKeyframes(targetUrl);
+      const paired = pairKeyframesWithTranscript(
+        keyframes,
+        mediaResult.segments || [],
+      );
+      renderVideoSlides(paired.slides);
+      pageData.content = paired.markdown
+        ? `${mediaResult.transcript}\n\n${paired.markdown}`
+        : mediaResult.transcript;
     }
     if (!pageData.isPdf && !pageData.content) {
       renderError(summaryText, NOTHING_TO_SUMMARIZE_ERROR_MSG);
@@ -2351,6 +2938,10 @@ async function summarizeActivePage() {
         language: currentSummaryLanguage,
         translationEngine: currentTranslationEngine,
       };
+      const domSnapshot =
+        pageType !== "selection" && typeof pageData.domSnapshot === "string"
+          ? pageData.domSnapshot
+          : "";
       const summarizeArgs = {
         title: pageData.title,
         url: pageData.url,
@@ -2360,6 +2951,7 @@ async function summarizeActivePage() {
         language: settings.summaryLanguage,
         translationEngine: settings.translationEngine,
         focusKeyword,
+        domSnapshot,
         finalize,
         onStats: statsHandlerFor(tokensPerSecBadgeSummary),
       };
@@ -2454,6 +3046,12 @@ async function consumeAnswerStream(stream, { tab, question }) {
   else renderError(answerBox, EMPTY_ANSWER_MESSAGE);
 
   currentAnswerText = cleanModelOutput(fullText);
+  if (started && currentAnswerText) {
+    askHistory.push({ question, answer: currentAnswerText });
+    if (askHistory.length > MAX_HISTORY_TURNS) {
+      askHistory = askHistory.slice(-MAX_HISTORY_TURNS);
+    }
+  }
   copyAnswerBtn.classList.toggle("hidden", !started);
   announce(started ? t("answerReady") : EMPTY_ANSWER_MESSAGE);
 
@@ -2495,27 +3093,25 @@ async function submitQuestion(question) {
       question: trimmed,
       answerText: "",
     });
-    let pageData;
-    try {
-      pageData = await getPageData(tab);
-    } catch (error) {
-      if (!currentSummaryText) {
-        console.warn("Could not read page for Ask context:", error);
-      }
-    }
-    if (!pageData) {
-      pageData = {
-        title: tab.title || t("generalQuestion"),
-        url: tab.url,
-        content:
-          currentSummaryText ||
-          "No page context is available. Answer the user's question using general knowledge.",
-      };
-    }
+    const pageData = await resolveAskPageData({
+      tab,
+      currentPageData,
+      currentSummaryText,
+      getPageDataFn: getPageData,
+    });
     currentPageData = pageData;
+    const nextAskKey = getAskContextKey(pageData, currentSummaryText);
+    if (askHistoryContextKey !== nextAskKey) {
+      askHistory = [];
+      askHistoryContextKey = nextAskKey;
+    }
 
     const settings = await getSettings();
-    const content = pageData.content || currentSummaryText;
+    const content = buildFollowupContext({
+      sourceContent: pageData.content || currentSummaryText,
+      currentSummaryText,
+      conversationHistory: askHistory,
+    });
     if (!content) {
       throw new Error("Could not extract enough page content to answer.");
     }
@@ -2703,6 +3299,16 @@ function updateConnectionUI(connected) {
 }
 
 function showOnlyView(view) {
+  if (view !== "summaryView") {
+    activeTranscriptionController?.abort();
+
+    const notice = document.getElementById("transcriptionNotice");
+    if (notice) {
+      notice.textContent = "";
+      notice.classList.add("hidden");
+    }
+  }
+
   resetRemoteQuestionsAction();
   homeView.classList.toggle("hidden", view !== "homeView");
   summaryView.classList.toggle("hidden", view !== "summaryView");
@@ -2745,6 +3351,7 @@ async function updateSummarizeShortcutHint() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  void initTranscriptionSettings();
   void initRemoteSettings({
     onChange: async (provider) => {
       const settings = await getSettings();
@@ -2809,10 +3416,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Unsummarized tabs fall through to home; summarized tabs re-render
     // their saved summary plus suggested prompts.
     async function restoreTabView(tab, settings) {
+      if (tab?.id !== activeTabId || (tab?.url && tab.url !== activePageUrl)) {
+        activeTranscriptionController?.abort();
+
+        const notice = document.getElementById("transcriptionNotice");
+        if (notice) {
+          notice.textContent = "";
+          notice.classList.add("hidden");
+        }
+      }
+
       const epoch = ++tabViewEpoch;
       const stale = () => epoch !== tabViewEpoch;
       activeTabId = tab?.id;
+      activeTabUrl = tab?.url || "";
       await ensureTabUrl(tab);
+      if (stale()) return;
+      activePageUrl = tab?.url;
+      activeTabUrl = tab?.url || activeTabUrl;
       // Same reasoning as the tab-switch and navigation resets above, for
       // a fresh open on another page: the panel document survives, the
       // input still holds the old keyword, and neither listener runs.
@@ -2886,6 +3507,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     ? state.selectionText || ""
                     : "",
                   focusKeyword: state.focusKeyword || "",
+                  customRun: isCustomRunState(state),
                 },
               );
             } catch (error) {
@@ -3013,6 +3635,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                 return;
               }
               currentSummaryText = cleanModelOutput(state.summaryText);
+              if (isCustomRunState(state)) {
+                currentSummarySource = {
+                  text: currentSummaryText,
+                  pageData: customRunData(currentSummaryText),
+                };
+              }
               setMarkdownHtml(summaryText, cleanModelOutput(state.summaryText));
               makeSummaryPassagesFocusable();
               setSummaryCopyButtonsVisible(!!state.summaryText.trim());
@@ -3109,6 +3737,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     restoreTabViewFn = restoreTabView;
   } catch (error) {
+    if (!hasAppliedTheme) applyTheme("system");
     console.error(error);
   }
 });
@@ -3165,7 +3794,12 @@ document.getElementById("askBtn")?.addEventListener("click", async () => {
   });
 });
 
-async function summarizeCustomContent(title, content, url = "") {
+async function summarizeCustomContent(
+  title,
+  content,
+  url = "",
+  transcriptionNotice = "",
+) {
   const startToken = summaryStartGate.tryStart();
   if (!startToken) return;
   let startedStreamId = null;
@@ -3173,7 +3807,10 @@ async function summarizeCustomContent(title, content, url = "") {
   let tab = null;
   // Same rule as summarizeActivePage: the job belongs to its tab, not to a
   // one-shot restore epoch.
-  const isCurrent = () => tab?.id != null && tab.id === activeTabId;
+  const isCurrent = () =>
+    tab?.id != null &&
+    tab.id === activeTabId &&
+    pageKey(tab.url) === pageKey(activePageUrl);
   try {
     if (activeSummarizeStreamId) {
       cancelStream(activeSummarizeStreamId);
@@ -3186,8 +3823,16 @@ async function summarizeCustomContent(title, content, url = "") {
       announce(t("pastedTextTruncated", [MAX_PASTED_CHARS.toLocaleString()]));
     }
     content = capped.text;
-    currentPageData = { type: "article", content };
+    currentPageData = { type: "article", content, custom: { title, url } };
+    clearAskHistory();
     showOnlyView("summaryView");
+
+    const notice = document.getElementById("transcriptionNotice");
+
+    if (notice) {
+      notice.textContent = transcriptionNotice;
+      notice.classList.toggle("hidden", !transcriptionNotice);
+    }
     showSummarizingContext();
     setLoadingIndicator(summaryText, randomSummarizeVerb());
 
@@ -3247,6 +3892,7 @@ async function summarizeCustomContent(title, content, url = "") {
             url: tab.url,
             streamId,
             jobId,
+            customJobId: jobId,
             summaryText: "",
             timeSaved: timeSavedInputsFor({ type: "article", content }),
             promptsCacheKey: execution?.promptsCacheKey || promptsCacheKey,
@@ -3376,15 +4022,183 @@ function setFileUploadError(message = "") {
   fileUploadError.classList.toggle("hidden", !message);
 }
 
-async function summarizeFile(file) {
+async function transcribeMediaInput({ file = null, url = "", signal } = {}) {
+  const settings = await getSettings();
+  const modelId = settings.transcriptionModel;
+  const runtimePreference = settings.transcriptionRuntime;
+
+  let result;
+
+  signal?.throwIfAborted();
+
+  if (!file) {
+    const { resolveMediaTranscript } =
+      await import("../lib/extract/mediaTranscribe.js");
+
+    setLoadingIndicator(
+      summaryText,
+      t("transcriptionLoading", [runtimePreference]),
+    );
+
+    result = await resolveMediaTranscript({
+      file,
+      url,
+      modelId,
+      runtimePreference,
+    });
+  } else {
+    const { transcribeWithUserConsent } =
+      await import("./transcriptionWorkflow.js");
+
+    const selectedProvider = document.getElementById(
+      "transcriptionPreferredProvider",
+    )?.value;
+
+    const preferredProvider = ["local", "openai", "groq"].includes(
+      selectedProvider,
+    )
+      ? selectedProvider
+      : "local";
+
+    result = await transcribeWithUserConsent({
+      file,
+      url,
+      preferredProvider,
+      modelId,
+      runtimePreference,
+      signal,
+
+      onStatus(message) {
+        setLoadingIndicator(summaryText, message);
+        announce(message);
+      },
+    });
+  }
+
+  signal?.throwIfAborted();
+
+  if (result.fallbackNotes?.length) {
+    announce(result.fallbackNotes.join(" "));
+  }
+
+  if (result?.runtime) {
+    const runtimeLabel = result.runtime.toUpperCase();
+
+    const statusText = result.fallbackReason
+      ? t("transcriptionDoneFallback", [runtimeLabel, result.fallbackReason])
+      : t("transcriptionDone", [runtimeLabel]);
+
+    if (transcriptionRuntimeStatus) {
+      transcriptionRuntimeStatus.textContent = statusText;
+    }
+
+    setLoadingIndicator(summaryText, statusText);
+  } else if (transcriptionRuntimeStatus) {
+    transcriptionRuntimeStatus.textContent = "";
+  }
+
+  if (
+    Array.isArray(result?.segments) &&
+    collectGenericSpeakers(result.segments).length > 0
+  ) {
+    const settings = await getSettings();
+    if (settings.identifySpeakers) {
+      const profiles = await listSpeakerProfiles();
+      const rawTranscript = String(result.transcript || "");
+      const rawHash = await hashDiarizedTranscript(rawTranscript);
+      const remembered = await getRememberedSpeakerMapping(rawHash);
+      const identified = await identifySpeakersInTranscript({
+        transcript: rawTranscript,
+        segments: result.segments,
+        anchors: settings.speakerAnchors || "",
+        profiles,
+        remembered,
+      });
+      if (identified.changed) {
+        await saveRememberedSpeakerMapping(
+          identified.transcriptHash,
+          identified.labelMap,
+        );
+        result = {
+          ...result,
+          transcript: identified.transcript,
+          segments: identified.segments,
+          rawTranscript,
+          speakerIdentity: {
+            transcriptHash: identified.transcriptHash,
+            labelMap: identified.labelMap,
+            sources: identified.sources,
+            conflicts: identified.conflicts,
+            unresolved: identified.unresolved,
+          },
+        };
+      }
+    }
+  }
+
+  return result;
+}
+
+async function extractUploadedFile(file, { onNotice } = {}) {
   // Kind and size both gate before any read, so an unsupported or oversized
   // file never enters memory (#472, #184). The PDF branch below parses
   // straight from bytes (#267): the old arrayBuffer -> binary string ->
   // base64 -> decode round-trip held ~3x the file concurrently.
-  const extension = assertUploadOk(file);
+  const extension = uploadExtension(file.name);
+  if (MEDIA_MIME_TYPES[extension]) {
+    if (activeTranscriptionController) return null;
+
+    const controller = new AbortController();
+    activeTranscriptionController = controller;
+
+    showOnlyView("summaryView");
+    cancelSummarizeBtn.textContent = t("cancel");
+    cancelSummarizeBtn.disabled = false;
+    cancelSummarizeBtn.classList.remove("hidden");
+
+    let mediaResult;
+
+    try {
+      mediaResult = await transcribeMediaInput({
+        file,
+        signal: controller.signal,
+      });
+
+      controller.signal.throwIfAborted();
+    } finally {
+      if (activeTranscriptionController === controller) {
+        activeTranscriptionController = null;
+        cancelSummarizeBtn.classList.add("hidden");
+      }
+    }
+    const cloudProviderLabels = {
+      "cloud-transcription:openai": "OpenAI",
+      "cloud-transcription:groq": "Groq",
+    };
+    const sourceLabel =
+      mediaResult.source === "on-device-transcription"
+        ? t("transcriptionSourceLocal")
+        : cloudProviderLabels[mediaResult.source]
+          ? t("transcriptionSourceCloud", [
+              cloudProviderLabels[mediaResult.source],
+            ])
+          : "";
+
+    const notice = [...(mediaResult.fallbackNotes || []), sourceLabel]
+      .filter(Boolean)
+      .join(" ");
+
+    if (!mediaResult.transcript || !mediaResult.transcript.trim()) {
+      throw new UserFacingError(t("fileHasNoText"));
+    }
+    if (notice) onNotice?.(notice);
+    return mediaResult.transcript;
+  }
+  assertUploadOk(file);
+  const checkedExtension = extension;
   let text;
   let truncationNotice = "";
-  if (extension === ".pdf") {
+  if (checkedExtension === ".pdf") {
     let arrayBuffer = await file.arrayBuffer();
     try {
       // file.size can be missing or wrong; re-check the actual bytes.
@@ -3398,6 +4212,12 @@ async function summarizeFile(file) {
         const result = await extractPdfTextFromBytes(bytes, {
           maxChars: MAX_EXTRACTED_TEXT_CHARS,
           label: "PDF",
+          ocrPage: async (page) => {
+            const { extractScannedPdfPage } =
+              await import("../lib/extract/ocrExtract.js");
+
+            return extractScannedPdfPage(page);
+          },
         });
         text = result.text;
         if (result.truncated) {
@@ -3413,7 +4233,7 @@ async function summarizeFile(file) {
       // eslint-disable-next-line no-useless-assignment
       arrayBuffer = null;
     }
-  } else if (extension === ".docx") {
+  } else if (checkedExtension === ".docx") {
     let arrayBuffer = await file.arrayBuffer();
     try {
       assertUploadSizeOk(arrayBuffer.byteLength, "DOCX file");
@@ -3434,6 +4254,98 @@ async function summarizeFile(file) {
       // eslint-disable-next-line no-useless-assignment
       arrayBuffer = null;
     }
+  } else if (
+    [".rtf", ".odt", ".mdx", ".tex", ".csv", ".tsv"].includes(extension)
+  ) {
+    const { extractDocumentText } =
+      await import("../lib/extract/documentExtract.js");
+
+    const result = await extractDocumentText(file, extension, {
+      maxChars: MAX_EXTRACTED_TEXT_CHARS,
+    });
+
+    text = result.text;
+
+    if (result.truncated) {
+      truncationNotice = t("fileTextTruncated", [
+        String(MAX_EXTRACTED_TEXT_CHARS),
+      ]);
+    }
+  } else if ([".png", ".jpg", ".jpeg", ".webp"].includes(extension)) {
+    const { extractUploadedImageText } =
+      await import("../lib/extract/ocrExtract.js");
+
+    const result = await extractUploadedImageText(file, {
+      maxChars: MAX_EXTRACTED_TEXT_CHARS,
+    });
+
+    text = result.text;
+
+    if (result.truncated) {
+      truncationNotice = t("fileTextTruncated", [
+        String(MAX_EXTRACTED_TEXT_CHARS),
+      ]);
+    }
+  } else if (extension === ".pptx") {
+    let arrayBuffer = await file.arrayBuffer();
+    try {
+      assertUploadSizeOk(arrayBuffer.byteLength, "PPTX file");
+      const { extractPptxText } = await import("../lib/extract/pptxExtract.js");
+      const capped = truncateWithNote(
+        await extractPptxText(arrayBuffer),
+        MAX_EXTRACTED_TEXT_CHARS,
+        "PPTX file",
+      );
+      text = capped.text;
+      if (capped.truncated) {
+        truncationNotice = t("fileTextTruncated", [
+          String(MAX_EXTRACTED_TEXT_CHARS),
+        ]);
+      }
+    } finally {
+      // eslint-disable-next-line no-useless-assignment
+      arrayBuffer = null;
+    }
+  } else if (extension === ".xlsx") {
+    let arrayBuffer = await file.arrayBuffer();
+    try {
+      assertUploadSizeOk(arrayBuffer.byteLength, "XLSX file");
+      const { extractXlsxText } = await import("../lib/extract/xlsxExtract.js");
+      const capped = truncateWithNote(
+        await extractXlsxText(arrayBuffer),
+        MAX_EXTRACTED_TEXT_CHARS,
+        "XLSX file",
+      );
+      text = capped.text;
+      if (capped.truncated) {
+        truncationNotice = t("fileTextTruncated", [
+          String(MAX_EXTRACTED_TEXT_CHARS),
+        ]);
+      }
+    } finally {
+      // eslint-disable-next-line no-useless-assignment
+      arrayBuffer = null;
+    }
+  } else if (extension === ".epub") {
+    let arrayBuffer = await file.arrayBuffer();
+    try {
+      assertUploadSizeOk(arrayBuffer.byteLength, "EPUB file");
+      const { extractEpubText } = await import("../lib/extract/epubExtract.js");
+      const capped = truncateWithNote(
+        await extractEpubText(arrayBuffer),
+        MAX_EXTRACTED_TEXT_CHARS,
+        "EPUB file",
+      );
+      text = capped.text;
+      if (capped.truncated) {
+        truncationNotice = t("fileTextTruncated", [
+          String(MAX_EXTRACTED_TEXT_CHARS),
+        ]);
+      }
+    } finally {
+      // eslint-disable-next-line no-useless-assignment
+      arrayBuffer = null;
+    }
   } else {
     // Plain-text branch (txt/md/json/html): stream only the head of the file
     // so a 50 MB upload never materializes as a 50 MB string (#267).
@@ -3451,10 +4363,75 @@ async function summarizeFile(file) {
     throw new UserFacingError(t("fileHasNoText"));
   }
   if (truncationNotice) announce(truncationNotice);
-  await summarizeCustomContent(file.name, text.trim());
+  return text.trim();
+}
+async function summarizeFile(file) {
+  let notice = "";
+  const text = await extractUploadedFile(file, {
+    onNotice: (value) => {
+      notice = value;
+    },
+  });
+  if (text === null) return;
+  if (notice) {
+    await summarizeCustomContent(file.name, text, "", notice);
+  } else {
+    await summarizeCustomContent(file.name, text);
+  }
+}
+async function extractAndCopyFile(file) {
+  const content = await extractUploadedFile(file);
+  if (content === null) return;
+
+  showOnlyView("summaryView");
+  showSummarizingContext();
+
+  summaryText.textContent = content;
+  currentSummaryText = content;
+  currentPageData = {
+    type: "article",
+    title: file.name,
+    content,
+    isExtractedFile: true,
+  };
+  currentSummarySource = {
+    text: content,
+    pageData: currentPageData,
+    plain: true,
+  };
+
+  setSummaryCopyButtonsVisible(true);
+
+  const heading = document.querySelector(
+    '[data-i18n="summarizeThisPageHeading"]',
+  );
+
+  if (heading) {
+    heading.textContent = t("textExtracted");
+  }
+
+  resummarizeBtn?.classList.add("hidden");
+  exportBtn?.classList.add("hidden");
+
+  announce(t("textExtracted"));
+
+  const copied = await copyToClipboard(content, copyMarkdownBtn);
+
+  if (!copied) {
+    setTimeSavedBadgeLabel(t("pressCopyHint"));
+    announce(t("textExtractedPressCopy"));
+  }
 }
 
+let copyFileMode = false;
+
 document.getElementById("uploadFileBtn")?.addEventListener("click", () => {
+  copyFileMode = false;
+  fileUploadInput?.click();
+});
+
+document.getElementById("copyFileTextBtn")?.addEventListener("click", () => {
+  copyFileMode = true;
   fileUploadInput?.click();
 });
 
@@ -3463,14 +4440,31 @@ async function handleFile(file) {
   setFileUploadError();
 
   try {
-    await summarizeFile(file);
+    // Transcription reports progress inside the summary view.
+    if (MEDIA_MIME_TYPES[uploadExtension(file.name)]) {
+      showOnlyView("summaryView");
+      showSummarizingContext();
+    }
+
+    if (copyFileMode) {
+      await extractAndCopyFile(file);
+    } else {
+      await summarizeFile(file);
+    }
   } catch (err) {
+    if (err?.name === "AbortError") {
+      showOnlyView("homeView");
+      return;
+    }
+
     console.error("File read failed:", err);
     showOnlyView("homeView");
     // User-facing messages already name the problem; a raw browser or
     // library string never reaches the page, it gets a plain fallback.
     setFileUploadError(toUserMessage(err, t("fileReadFailed")));
   } finally {
+    // copyFileMode is left alone: each button and drop sets it, and another
+    // picker may be open by now.
     if (fileUploadInput) fileUploadInput.value = "";
   }
 }
@@ -3486,6 +4480,7 @@ document.getElementById("homeView")?.addEventListener("dragover", (e) => {
 document.getElementById("homeView")?.addEventListener("drop", async (e) => {
   if (!e.dataTransfer?.files?.length) return;
   e.preventDefault();
+  copyFileMode = false;
   await handleFile(e.dataTransfer.files[0]);
 });
 
@@ -3580,6 +4575,20 @@ summaryLanguageSelect?.addEventListener("change", async () => {
     summaryLanguage: summaryLanguageSelect.value,
   });
   await updateResummarizeHint(settings);
+});
+
+transcriptionModelSelect?.addEventListener("change", async () => {
+  const settings = await saveSettings({
+    transcriptionModel: transcriptionModelSelect.value,
+  });
+  announce(t("transcriptionModelSet", [settings.transcriptionModel]));
+});
+
+transcriptionRuntimeSelect?.addEventListener("change", async () => {
+  const settings = await saveSettings({
+    transcriptionRuntime: transcriptionRuntimeSelect.value,
+  });
+  announce(t("transcriptionRuntimeSet", [settings.transcriptionRuntime]));
 });
 
 translationEngineRadios.forEach((radio) => {
@@ -3680,6 +4689,42 @@ sponsorBlockRadios.forEach((radio) => {
   });
 });
 
+keylessFallbackRadios.forEach((radio) => {
+  radio.addEventListener("change", async () => {
+    const enable = radio.value === "on";
+    if (enable) {
+      const granted = await requestHostPermissions([
+        KEYLESS_FALLBACK_HOST_PATTERN,
+      ]);
+      if (!granted) {
+        keylessFallbackRadios.forEach((r) => {
+          r.checked = r.value === "off";
+        });
+        await saveSettings({ allowKeylessFallback: false });
+        return;
+      }
+    }
+    await saveSettings({ allowKeylessFallback: enable });
+  });
+});
+
+identifySpeakersRadios.forEach((radio) => {
+  radio.addEventListener("change", async () => {
+    await saveSettings({ identifySpeakers: radio.value === "on" });
+  });
+});
+
+speakerAnchorsInput?.addEventListener("change", async () => {
+  await saveSettings({
+    speakerAnchors: speakerAnchorsInput.value.slice(0, 1000),
+  });
+});
+
+speakerProfilesInput?.addEventListener("change", async () => {
+  const saved = await saveSpeakerProfiles(speakerProfilesInput.value);
+  speakerProfilesInput.value = saved.join(", ");
+});
+
 function syncDebugLogsRadios(on) {
   debugLogsRadios.forEach((radio) => {
     radio.checked = radio.value === (on ? "on" : "off");
@@ -3701,6 +4746,7 @@ async function clearCachedData() {
   const pages = await clearCachedPages();
   const viewStates = await clearAllViewStates();
   const auditLogs = await clearActivityAuditLog();
+  await clearSpeakerMappings();
   currentSummaryText = "";
   currentSummaryLanguage = null;
   currentTranslationEngine = null;

@@ -49,6 +49,7 @@ export default [
     languageOptions: {
       globals: {
         extractGeneric: "readonly",
+        extractDomSnapshot: "readonly",
         extractGmail: "readonly",
         extractYoutube: "readonly",
         extractBilibili: "readonly",
@@ -65,6 +66,9 @@ export default [
         extractDiscourse: "readonly",
         extractDevto: "readonly",
         extractBluesky: "readonly",
+        extractFeed: "readonly",
+        extractSocialVideo: "readonly",
+        detectEmbeddedMediaOnPage: "readonly",
       },
     },
   },
@@ -118,6 +122,8 @@ export default [
       "content/extractors/gmail.js",
       "content/extractors/youtube.js",
       "content/extractors/bilibili.js",
+      "content/extractors/feed.js",
+      "content/extractors/embeddedMedia.js",
     ],
     languageOptions: {
       globals: {
