@@ -36,6 +36,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Retry and cache WebLLM model lib downloads (#970) ([626f364](https://github.com/darshi1337/apogee/commit/626f36458a0f11bda86e6f5a3614157566266a12))
 - Show plain WebGPU fallback reason and log raw error to console (#952) ([0141cf2](https://github.com/darshi1337/apogee/commit/0141cf263db5127e53c291eec6c80051d4b2369d))
 - Reject non-speech audio before Whisper transcription (#953) ([1bc5e20](https://github.com/darshi1337/apogee/commit/1bc5e20a83f2817a2cc2efa5b833565cebb9243b))
+- Bump vite in /apogee-extension in the npm-minor-patch group (#982) ([d7106f6](https://github.com/darshi1337/apogee/commit/d7106f6feefe9249f52f00715e10139c49853e96))
+- Bump the github-actions group with 2 updates (#983) ([cc041f2](https://github.com/darshi1337/apogee/commit/cc041f22e1056805294c7247b40949f92ae45280))
+- Bump node-forge from 1.4.5 to 1.5.0 in /apogee-extension (#987) ([80d0a2b](https://github.com/darshi1337/apogee/commit/80d0a2b2759583daf0bb3e00e3dda726ccf95850))
+- Guard answer stream state writes against newer subviews (#839) (#851) ([3be1493](https://github.com/darshi1337/apogee/commit/3be1493524dcccd25f36692133ba244c89a0bb4c))
 
 ## [0.3.1](https://github.com/darshi1337/apogee/compare/v0.2.5...v0.3.1) (2026-12-24)
 
