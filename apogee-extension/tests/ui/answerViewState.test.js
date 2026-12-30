@@ -62,6 +62,8 @@ function loadAppHelpers() {
     copyAnswerBtn: { classList: { toggle() {} } },
     EMPTY_ANSWER_MESSAGE: "No answer",
     currentAnswerText: "",
+    askHistory: [],
+    MAX_HISTORY_TURNS: 4,
     setMarkdownHtml: (element, text) => {
       element.textContent = text;
     },
