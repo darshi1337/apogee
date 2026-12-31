@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Add opt-in keyless fallback for blocked pages (#945) ([980dfab](https://github.com/darshi1337/apogee/commit/980dfabb1e443b32ac6375e4320000d9f308056f))
 - Identify speaker names in diarized transcripts (#854) (#948) ([cdd7243](https://github.com/darshi1337/apogee/commit/cdd7243403239286a7990760a77c6f4b10621d93))
 - Add Summarize link or media with Apogee menu item (#979) ([b5c26c5](https://github.com/darshi1337/apogee/commit/b5c26c50690d9812e2ef0ddda763c59939a2cc14))
+- Add opt-in local JS rendering wait for SPA article pages (#981) ([cd2cf0a](https://github.com/darshi1337/apogee/commit/cd2cf0a58b0b5e1ebc6228eef1512db873aab098))
 
 ### Fixed
 
