@@ -1,4 +1,5 @@
 import { UserFacingError } from "../util/userError.js";
+import { MAX_EXTRACTED_TEXT_CHARS, truncateWithNote } from "./fileLimits.js";
 import { createZipReader } from "./zipExtract.js";
 import { parseXmlDocument } from "./xml.js";
 
@@ -82,18 +83,27 @@ export async function extractPptxText(
 
   const slideIds = presentation.getElementsByTagName("p:sldId");
   const slides = [];
+  let totalChars = 0;
+  let cut = false;
 
   for (const slideId of slideIds) {
     const relationshipId = slideId.getAttribute("r:id");
 
     const path = relationshipMap.get(relationshipId);
     if (!path) continue;
+    if (totalChars >= MAX_EXTRACTED_TEXT_CHARS) {
+      cut = true;
+      break;
+    }
 
     const slideBytes = await zip.read(path);
     if (!slideBytes) continue;
 
     const text = extractSlideText(decoder.decode(slideBytes), Parser);
-    if (text) slides.push(text);
+    if (text) {
+      slides.push(text);
+      totalChars += text.length + (slides.length > 1 ? 2 : 0);
+    }
   }
 
   if (!slides.length) {
@@ -102,5 +112,10 @@ export async function extractPptxText(
     );
   }
 
-  return slides.join("\n\n");
+  return truncateWithNote(
+    slides.join("\n\n"),
+    MAX_EXTRACTED_TEXT_CHARS,
+    "PPTX file",
+    { cut },
+  ).text;
 }

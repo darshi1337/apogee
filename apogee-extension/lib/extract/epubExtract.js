@@ -1,4 +1,5 @@
 import { UserFacingError } from "../util/userError.js";
+import { MAX_EXTRACTED_TEXT_CHARS, truncateWithNote } from "./fileLimits.js";
 import { createZipReader } from "./zipExtract.js";
 import { parseXmlDocument } from "./xml.js";
 
@@ -84,24 +85,38 @@ export async function extractEpubText(
   }
 
   const chapters = [];
+  let totalChars = 0;
+  let cut = false;
 
   for (const itemref of book.getElementsByTagName("itemref")) {
     const id = itemref.getAttribute("idref");
     const path = manifest.get(id);
 
     if (!path) continue;
+    if (totalChars >= MAX_EXTRACTED_TEXT_CHARS) {
+      cut = true;
+      break;
+    }
 
     const chapterBytes = await zip.read(path);
     if (!chapterBytes) continue;
 
     const text = extractXhtmlText(decoder.decode(chapterBytes), Parser);
 
-    if (text) chapters.push(text);
+    if (text) {
+      chapters.push(text);
+      totalChars += text.length + (chapters.length > 1 ? 2 : 0);
+    }
   }
 
   if (!chapters.length) {
     throw new UserFacingError("This EPUB file contains no readable book text.");
   }
 
-  return chapters.join("\n\n");
+  return truncateWithNote(
+    chapters.join("\n\n"),
+    MAX_EXTRACTED_TEXT_CHARS,
+    "EPUB file",
+    { cut },
+  ).text;
 }
