@@ -984,7 +984,15 @@ export async function decodeAudioChunks({
         chunkBytes,
         fetchFn,
         onChunk: async (chunkBytesArr, meta) => {
-          const frames = await decodeWebCodecsFn(chunkBytesArr.buffer, meta);
+          // A streamed chunk can be a view into a larger backing buffer;
+          // hand the decoder exactly this chunk's bytes, not the whole
+          // ArrayBuffer (#997).
+          const { buffer, byteOffset, byteLength } = chunkBytesArr;
+          const bytes =
+            byteOffset === 0 && byteLength === buffer.byteLength
+              ? buffer
+              : buffer.slice(byteOffset, byteOffset + byteLength);
+          const frames = await decodeWebCodecsFn(bytes, meta);
           for (const frame of Array.isArray(frames) ? frames : [frames]) {
             if (frame?.channels) pushDecoded(frame);
           }

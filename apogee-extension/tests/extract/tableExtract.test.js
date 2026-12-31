@@ -78,6 +78,50 @@ test("title rows stay above the table and blank rows are skipped (#916)", () => 
   );
 });
 
+test("a comma in a title line does not decide the table's delimiter (#984)", () => {
+  const expected = table(
+    "Table: 2 rows, 3 columns.",
+    "Sales report, Q1",
+    "| Product | Units | Region |",
+    "| --- | --- | --- |",
+    "| Tea | 12 | East |",
+    "| Coffee | 14 | West |",
+  );
+  for (const title of ["Sales report, Q1", "Sales report, Q1, draft, final"]) {
+    assert.equal(
+      convert(`${title}\nProduct;Units;Region\nTea;12;East\nCoffee;14;West\n`)
+        .text,
+      expected.replace("Sales report, Q1", title),
+      title,
+    );
+  }
+  assert.equal(
+    convert(
+      "Sales report, Q1\n\nProduct;Units;Region\nTea;12;East\nCoffee;14;West\n",
+    ).text,
+    expected,
+  );
+  assert.equal(
+    convert(
+      "Sales report; Q1\nProduct,Units,Region\nTea,12,East\nCoffee,14,West\n",
+    ).text,
+    table(
+      "Table: 2 rows, 3 columns.",
+      "Sales report; Q1",
+      "| Product | Units | Region |",
+      "| --- | --- | --- |",
+      "| Tea | 12 | East |",
+      "| Coffee | 14 | West |",
+    ),
+  );
+  assert.match(
+    convert(
+      "Sales report, Q1\nProduct,Units,Region\nTea,12,East\nCoffee,14,West\n",
+    ).text,
+    /^Table: 3 rows, 3 columns\..*\n\| Tea \| 12 \| East \|/s,
+  );
+});
+
 test("ragged rows are padded or extend the header, pipes are escaped (#916)", () => {
   assert.equal(
     convert("a,b,,\n1\n1,2,x|y,c:\\|\n").text,

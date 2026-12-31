@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Support AI-generated Chinese captions and ai_subtitles (#944) ([ceb61c7](https://github.com/darshi1337/apogee/commit/ceb61c71b3cb1f2e89ee0d7509dbda83cd9fd9c3))
 - Add opt-in keyless fallback for blocked pages (#945) ([980dfab](https://github.com/darshi1337/apogee/commit/980dfabb1e443b32ac6375e4320000d9f308056f))
 - Identify speaker names in diarized transcripts (#854) (#948) ([cdd7243](https://github.com/darshi1337/apogee/commit/cdd7243403239286a7990760a77c6f4b10621d93))
+- Add Summarize link or media with Apogee menu item (#979) ([b5c26c5](https://github.com/darshi1337/apogee/commit/b5c26c50690d9812e2ef0ddda763c59939a2cc14))
+- Add opt-in local JS rendering wait for SPA article pages (#981) ([cd2cf0a](https://github.com/darshi1337/apogee/commit/cd2cf0a58b0b5e1ebc6228eef1512db873aab098))
 
 ### Fixed
 
@@ -40,6 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump the github-actions group with 2 updates (#983) ([cc041f2](https://github.com/darshi1337/apogee/commit/cc041f22e1056805294c7247b40949f92ae45280))
 - Bump node-forge from 1.4.5 to 1.5.0 in /apogee-extension (#987) ([80d0a2b](https://github.com/darshi1337/apogee/commit/80d0a2b2759583daf0bb3e00e3dda726ccf95850))
 - Guard answer stream state writes against newer subviews (#839) (#851) ([3be1493](https://github.com/darshi1337/apogee/commit/3be1493524dcccd25f36692133ba244c89a0bb4c))
+- Comma in CSV title row causes incorrect delimiter (#984) (#985) ([24d003c](https://github.com/darshi1337/apogee/commit/24d003c64fb54dc8d08ba65de39a7afdd7c19f2d))
+- WebCodecs decoder receives only the bytes of each streamed chunk… (#1006) ([1174d97](https://github.com/darshi1337/apogee/commit/1174d97c531e2dd3e3403aafc082f844fadd6a47))
+- Bump minimatch from 11.0.10 to 11.0.31 in /apogee-extension (#1009) ([d1f7cff](https://github.com/darshi1337/apogee/commit/d1f7cff3a769445babccd54b2ac235438101c555))
 
 ## [0.3.1](https://github.com/darshi1337/apogee/compare/v0.2.5...v0.3.1) (2026-12-24)
 

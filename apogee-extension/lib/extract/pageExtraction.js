@@ -5,6 +5,7 @@ import {
 } from "../util/permissions.js";
 import { MAX_UPLOAD_FILE_BYTES, isDirectMediaUrl } from "./fileLimits.js";
 import { getCachedMedia, putCachedMedia } from "../storage/mediaCache.js";
+import { getSettings } from "../storage/settings.js";
 import { tryParseUrl } from "../util/url.js";
 
 // Pages the browser itself refuses to let extensions script, even though they are ordinary https URLs. Without this the raw engine error ("The extensions gallery cannot be scripted.") leaks into the popup.
@@ -137,6 +138,67 @@ async function injectExtractors(tabId, expectedVersion) {
   });
 }
 
+export async function waitForRenderedDom(
+  tabId,
+  settleMs = 300,
+  maxWaitMs = 1500,
+) {
+  if (
+    typeof chrome === "undefined" ||
+    !chrome.scripting?.executeScript ||
+    tabId == null
+  ) {
+    return false;
+  }
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    func: (settle, maxWait) =>
+      new Promise((resolve) => {
+        let settleTimer = null;
+        let deadline = null;
+        let observer = null;
+        // Always go through finish so a timeout also disconnects the
+        // observer and clears the settle timer (#909 review).
+        const finish = () => {
+          if (deadline) clearTimeout(deadline);
+          if (settleTimer) clearTimeout(settleTimer);
+          if (observer) observer.disconnect();
+          resolve(true);
+        };
+        deadline = setTimeout(finish, maxWait);
+        const bump = () => {
+          if (settleTimer) clearTimeout(settleTimer);
+          settleTimer = setTimeout(finish, settle);
+        };
+        observer = new MutationObserver(bump);
+        if (document.body) {
+          observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+          });
+        }
+        bump();
+      }),
+    args: [settleMs, maxWaitMs],
+  });
+  return true;
+}
+
+export async function prepareOptInLocalRendering(
+  tab,
+  { allowLocalJsRendering = false, waitFn = waitForRenderedDom } = {},
+) {
+  if (!allowLocalJsRendering || tab?.id == null) {
+    return false;
+  }
+  try {
+    return await waitFn(tab.id);
+  } catch {
+    return false;
+  }
+}
+
 export async function extractFromActiveTab(tab) {
   const tabId = tab.id;
 
@@ -166,6 +228,18 @@ export async function extractFromActiveTab(tab) {
     );
   }
   if (!tab.url) tab.url = url;
+
+  // Opt-in wait for dynamic JS rendering, after URL and permission checks
+  // so blocked or media tabs never wait (#909 review). Settings storage can
+  // be unavailable in minimal contexts; default to no wait in that case.
+  let allowLocalJsRendering = false;
+  try {
+    const extractionSettings = await getSettings();
+    allowLocalJsRendering = extractionSettings.allowLocalJsRendering;
+  } catch {
+    // Keep the default: standard extraction only.
+  }
+  await prepareOptInLocalRendering(tab, { allowLocalJsRendering });
 
   const expectedVersion = chrome.runtime.getManifest().version;
   let injectedVersion = null;
