@@ -4,6 +4,7 @@ import assert from "node:assert";
 import {
   saveViewState,
   saveViewStateIfJobMatches,
+  saveViewStateIfSubviewMatches,
   loadViewState,
   clearAllViewStates,
   isViewStateKey,
@@ -409,6 +410,61 @@ test("saveViewStateIfJobMatches respects subview mismatch with same jobId", asyn
   assert.strictEqual((await loadViewState(7)).summaryText, undefined);
 });
 
+test("saveViewStateIfSubviewMatches writes only when subview matches (#839)", async () => {
+  installFakeStorage({ settings: { saveHistory: true } });
+  const url = "https://example.com/article";
+
+  assert.throws(
+    () => saveViewStateIfSubviewMatches(7, null, { streamId: null }),
+    TypeError,
+  );
+  assert.throws(
+    () => saveViewStateIfSubviewMatches(7, "", { streamId: null }),
+    TypeError,
+  );
+
+  await saveViewState(7, {
+    view: "summaryView",
+    subview: "summarizing",
+    url,
+    jobId: "job-1",
+    streamId: "sum-stream",
+  });
+  assert.strictEqual(
+    await saveViewStateIfSubviewMatches(7, "answer", {
+      subview: "answer",
+      url,
+      streamId: null,
+      answerText: "Stale answer",
+    }),
+    null,
+  );
+  const stillSummarizing = await loadViewState(7);
+  assert.strictEqual(stillSummarizing.subview, "summarizing");
+  assert.strictEqual(stillSummarizing.streamId, "sum-stream");
+  assert.strictEqual(stillSummarizing.answerText, undefined);
+
+  await saveViewState(7, {
+    view: "summaryView",
+    subview: "answer",
+    url,
+    streamId: "ans-stream",
+    question: "What happened?",
+    answerText: "",
+  });
+  const updated = await saveViewStateIfSubviewMatches(7, "answer", {
+    subview: "answer",
+    url,
+    streamId: null,
+    question: "What happened?",
+    answerText: "Final answer",
+  });
+  assert.strictEqual(updated.view, "summaryView");
+  assert.strictEqual(updated.subview, "answer");
+  assert.strictEqual(updated.streamId, null);
+  assert.strictEqual(updated.answerText, "Final answer");
+});
+
 test("removeViewState deletes state and order entry, tolerates null", async () => {
   const data = installFakeStorage({ settings: { saveHistory: true } });
   await saveViewState(7, { ...CONTENT, url: "https://example.com/a" });
@@ -517,4 +573,36 @@ test("clearAllViewStates reads indexes only, never a full-store scan (#312)", as
   }
 
   assert.strictEqual(scanned, false);
+});
+
+test("saveViewStateIfSubviewMatches guards on streamId when provided (#839)", async () => {
+  installFakeStorage({ settings: { saveHistory: true } });
+  await saveViewState(7, {
+    view: "summaryView",
+    subview: "answer",
+    url: "https://example.com/a",
+    streamId: "answer-stream-new",
+    question: "New question?",
+  });
+
+  const blocked = await saveViewStateIfSubviewMatches(
+    7,
+    "answer",
+    { question: "Stale question?" },
+    { streamId: "answer-stream-old" },
+  );
+  assert.strictEqual(blocked, null);
+  const state = await loadViewState(7);
+  assert.strictEqual(state.streamId, "answer-stream-new");
+  assert.strictEqual(state.question, "New question?");
+
+  await saveViewStateIfSubviewMatches(
+    7,
+    "answer",
+    { streamId: null, question: "Updated question?" },
+    { streamId: "answer-stream-new" },
+  );
+  const updated = await loadViewState(7);
+  assert.strictEqual(updated.streamId, null);
+  assert.strictEqual(updated.question, "Updated question?");
 });
