@@ -108,6 +108,7 @@ import { formatRunMetrics } from "../lib/util/throughput.js";
 import {
   saveViewState,
   saveViewStateIfJobMatches,
+  saveViewStateIfSubviewMatches,
   loadViewState,
   clearAllViewStates,
 } from "../lib/storage/viewState.js";
@@ -454,6 +455,9 @@ const sponsorBlockRadios = document.querySelectorAll(
 );
 const keylessFallbackRadios = document.querySelectorAll(
   'input[name="allowKeylessFallback"]',
+);
+const localJsRenderingRadios = document.querySelectorAll(
+  'input[name="allowLocalJsRendering"]',
 );
 const identifySpeakersRadios = document.querySelectorAll(
   'input[name="identifySpeakers"]',
@@ -1033,6 +1037,11 @@ async function applySettingsToUI(settings) {
     `input[name="allowKeylessFallback"][value="${settings.allowKeylessFallback ? "on" : "off"}"]`,
   );
   if (keylessFallbackRadio) keylessFallbackRadio.checked = true;
+
+  const localJsRenderingRadio = document.querySelector(
+    `input[name="allowLocalJsRendering"][value="${settings.allowLocalJsRendering ? "on" : "off"}"]`,
+  );
+  if (localJsRenderingRadio) localJsRenderingRadio.checked = true;
 
   const identifySpeakersRadio = document.querySelector(
     `input[name="identifySpeakers"][value="${settings.identifySpeakers ? "on" : "off"}"]`,
@@ -2444,7 +2453,12 @@ async function returnHomeAfterCancel(tabId, jobId, isCurrent) {
 
 // A failed stream must not leave its id in the saved view state, or a later
 // restore tries to attach to a dead stream and shows the spinner again.
-async function clearFailedStreamState(tabId, jobId = null, subview = null) {
+async function clearFailedStreamState(
+  tabId,
+  jobId = null,
+  subview = null,
+  { streamId } = {},
+) {
   if (tabId == null) return;
   try {
     if (jobId) {
@@ -2458,8 +2472,13 @@ async function clearFailedStreamState(tabId, jobId = null, subview = null) {
     }
     // Without a job id, do not clear a stream that a different subview owns.
     if (subview) {
-      const state = await loadViewState(tabId);
-      if (state?.subview !== subview) return;
+      await saveViewStateIfSubviewMatches(
+        tabId,
+        subview,
+        { streamId: null },
+        { streamId },
+      );
+      return;
     }
     await saveViewState(tabId, { streamId: null });
   } catch (error) {
@@ -3025,7 +3044,7 @@ const EMPTY_ANSWER_MESSAGE = t("emptyAnswer");
 
 const EMPTY_SUMMARY_MESSAGE = t("emptySummary");
 
-async function consumeAnswerStream(stream, { tab, question }) {
+async function consumeAnswerStream(stream, { tab, question, streamId }) {
   let fullText = "";
   let started = false;
   for await (const chunk of stream) {
@@ -3054,14 +3073,18 @@ async function consumeAnswerStream(stream, { tab, question }) {
   copyAnswerBtn.classList.toggle("hidden", !started);
   announce(started ? t("answerReady") : EMPTY_ANSWER_MESSAGE);
 
-  await saveViewState(tab.id, {
-    view: "summaryView",
-    subview: "answer",
-    url: tab.url,
-    streamId: null,
-    question,
-    answerText: fullText,
-  });
+  await saveViewStateIfSubviewMatches(
+    tab.id,
+    "answer",
+    {
+      subview: "answer",
+      url: tab.url,
+      streamId: null,
+      question,
+      answerText: fullText,
+    },
+    { streamId },
+  );
   return fullText;
 }
 
@@ -3159,7 +3182,11 @@ async function submitQuestion(question) {
       showCancel: askCancel.show,
       hideCancel: askCancel.hide,
       consume: (stream) =>
-        consumeAnswerStream(stream, { tab, question: trimmed }),
+        consumeAnswerStream(stream, {
+          tab,
+          question: trimmed,
+          streamId: startedStreamId,
+        }),
       renderFallback: (fallbackText) =>
         renderExtractedTextFallback(answerBox, fallbackText),
     });
@@ -3172,7 +3199,9 @@ async function submitQuestion(question) {
       renderError(answerBox, toUserMessage(error));
       // Only clear the answer view. A summary may have started in the same tab
       // while this stream was finishing.
-      await clearFailedStreamState(jobTabId, null, "answer");
+      await clearFailedStreamState(jobTabId, null, "answer", {
+        streamId: startedStreamId,
+      });
     }
   } finally {
     askStartGate.release(startToken);
@@ -3539,7 +3568,11 @@ document.addEventListener("DOMContentLoaded", async () => {
                       "summarizing",
                     );
                   } else {
-                    await saveViewState(tab.id, { streamId: null });
+                    await clearFailedStreamState(
+                      tab.id,
+                      null,
+                      state.subview ?? undefined,
+                    );
                   }
                 }
               }
@@ -3563,6 +3596,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 {
                   tab,
                   question: state.question || "",
+                  streamId: restoringStreamId,
                 },
               );
             } catch (error) {
@@ -3571,7 +3605,11 @@ document.addEventListener("DOMContentLoaded", async () => {
               } else {
                 console.error(error);
                 if (!stale()) renderError(answerBox, toUserMessage(error));
-                await saveViewState(tab.id, { streamId: null });
+                // Only clear the answer view. A summary may have started in the
+                // same tab while this restore was failing.
+                await clearFailedStreamState(tab.id, null, "answer", {
+                  streamId: restoringStreamId,
+                });
               }
             } finally {
               if (!stale()) askCancel.hide(restoringStreamId);
@@ -4709,6 +4747,12 @@ keylessFallbackRadios.forEach((radio) => {
 identifySpeakersRadios.forEach((radio) => {
   radio.addEventListener("change", async () => {
     await saveSettings({ identifySpeakers: radio.value === "on" });
+  });
+});
+
+localJsRenderingRadios.forEach((radio) => {
+  radio.addEventListener("change", async () => {
+    await saveSettings({ allowLocalJsRendering: radio.value === "on" });
   });
 });
 
