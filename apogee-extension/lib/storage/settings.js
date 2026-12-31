@@ -46,6 +46,7 @@ function sanitizeSettings(settings) {
   // defaults and revalidate through the shared loopback validator.
   clean.autoEngine = Boolean(clean.autoEngine);
   clean.allowKeylessFallback = Boolean(clean.allowKeylessFallback);
+  clean.allowLocalJsRendering = Boolean(clean.allowLocalJsRendering);
   clean.identifySpeakers = Boolean(clean.identifySpeakers);
   clean.speakerAnchors =
     typeof clean.speakerAnchors === "string"

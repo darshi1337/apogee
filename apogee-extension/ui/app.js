@@ -456,6 +456,9 @@ const sponsorBlockRadios = document.querySelectorAll(
 const keylessFallbackRadios = document.querySelectorAll(
   'input[name="allowKeylessFallback"]',
 );
+const localJsRenderingRadios = document.querySelectorAll(
+  'input[name="allowLocalJsRendering"]',
+);
 const identifySpeakersRadios = document.querySelectorAll(
   'input[name="identifySpeakers"]',
 );
@@ -1034,6 +1037,11 @@ async function applySettingsToUI(settings) {
     `input[name="allowKeylessFallback"][value="${settings.allowKeylessFallback ? "on" : "off"}"]`,
   );
   if (keylessFallbackRadio) keylessFallbackRadio.checked = true;
+
+  const localJsRenderingRadio = document.querySelector(
+    `input[name="allowLocalJsRendering"][value="${settings.allowLocalJsRendering ? "on" : "off"}"]`,
+  );
+  if (localJsRenderingRadio) localJsRenderingRadio.checked = true;
 
   const identifySpeakersRadio = document.querySelector(
     `input[name="identifySpeakers"][value="${settings.identifySpeakers ? "on" : "off"}"]`,
@@ -4739,6 +4747,12 @@ keylessFallbackRadios.forEach((radio) => {
 identifySpeakersRadios.forEach((radio) => {
   radio.addEventListener("change", async () => {
     await saveSettings({ identifySpeakers: radio.value === "on" });
+  });
+});
+
+localJsRenderingRadios.forEach((radio) => {
+  radio.addEventListener("change", async () => {
+    await saveSettings({ allowLocalJsRendering: radio.value === "on" });
   });
 });
 

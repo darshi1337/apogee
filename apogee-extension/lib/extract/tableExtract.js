@@ -14,34 +14,62 @@ const DATE =
 const MISSING = /^(?:na|n\/a|null|nan|-)?$/i;
 // Rows below a candidate header that are compared with it.
 const EVIDENCE_ROWS = 100;
+// Lines sampled to tell a title's delimiters from the table's.
+const DETECT_LINES = 10;
 
-// The delimiter most frequent outside quotes on the first line that has one.
-// An export may put a title line, with no delimiter at all, above the header.
+// The delimiter used most consistently outside quotes across the first lines.
+// An export may put a title line above the header, and that line can itself
+// contain a delimiter that is not the table's.
 function detectDelimiter(source) {
-  const counts = new Map(DELIMITERS.map((d) => [d, 0]));
+  const perLine = [];
+  let counts = new Map(DELIMITERS.map((d) => [d, 0]));
   let quoted = false;
   let fieldStart = true;
-  let found = false;
-  for (let i = 0; i < source.length; i++) {
+  for (let i = 0; i < source.length && perLine.length < DETECT_LINES; i++) {
     const c = source[i];
     if (quoted) {
       if (c !== '"') continue;
       if (source[i + 1] === '"') i++;
       else quoted = false;
     } else if (c === "\n" || c === "\r") {
-      if (found) break;
+      if (c === "\r" && source[i + 1] === "\n") i++;
+      perLine.push(counts);
+      counts = new Map(DELIMITERS.map((d) => [d, 0]));
       fieldStart = true;
     } else {
       if (c === '"' && fieldStart) quoted = true;
       fieldStart = counts.has(c);
-      if (fieldStart) {
-        counts.set(c, counts.get(c) + 1);
-        found = true;
-      }
+      if (fieldStart) counts.set(c, counts.get(c) + 1);
     }
   }
+  perLine.push(counts);
+
+  const score = (d) => {
+    let best = 0;
+    let streak = 0;
+    let last = 0;
+    let lines = 0;
+    let total = 0;
+    for (const counts of perLine) {
+      const n = counts.get(d);
+      if (!n) continue;
+      lines++;
+      total += n;
+      streak = n === last ? streak + 1 : 1;
+      last = n;
+      if (streak > best) best = streak;
+    }
+    return [best, lines, total];
+  };
   // Stable sort: a comma wins a tie, and no candidate at all.
-  return [...counts].sort((a, b) => b[1] - a[1])[0][0];
+  return [...DELIMITERS]
+    .map((d) => [d, score(d)])
+    .sort((a, b) => {
+      for (let i = 0; i < 3; i++) {
+        if (a[1][i] !== b[1][i]) return b[1][i] - a[1][i];
+      }
+      return 0;
+    })[0][0];
 }
 
 // Keeps the first `keep` non-empty rows and only counts the rest: millions of
