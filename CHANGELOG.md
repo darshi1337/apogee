@@ -43,6 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Bump node-forge from 1.4.5 to 1.5.0 in /apogee-extension (#987) ([80d0a2b](https://github.com/darshi1337/apogee/commit/80d0a2b2759583daf0bb3e00e3dda726ccf95850))
 - Guard answer stream state writes against newer subviews (#839) (#851) ([3be1493](https://github.com/darshi1337/apogee/commit/3be1493524dcccd25f36692133ba244c89a0bb4c))
 - Comma in CSV title row causes incorrect delimiter (#984) (#985) ([24d003c](https://github.com/darshi1337/apogee/commit/24d003c64fb54dc8d08ba65de39a7afdd7c19f2d))
+- WebCodecs decoder receives only the bytes of each streamed chunk… (#1006) ([1174d97](https://github.com/darshi1337/apogee/commit/1174d97c531e2dd3e3403aafc082f844fadd6a47))
 
 ## [0.3.1](https://github.com/darshi1337/apogee/compare/v0.2.5...v0.3.1) (2026-12-24)
 
