@@ -25,6 +25,7 @@ import { chunkBySections } from "../lib/summarize/sections.js";
 import { UserFacingError } from "../lib/util/userError.js";
 import { t } from "../lib/util/i18n.js";
 import {
+  getOptionalOriginsForUrl,
   hasHostPermissions,
   requestHostPermissions,
   siteOriginsForUrl,
@@ -3217,6 +3218,37 @@ export async function summarizeMultiTab(tabsToSummarize, opts = {}) {
   }
 }
 
+// Wait until a newly opened background tab has finished loading and has a
+// real URL, so extraction never races the initial navigation (#907).
+async function waitForTabReady(tab, { timeoutMs = 15000 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let current = tab;
+  while (Date.now() < deadline) {
+    if (
+      current.url &&
+      current.url !== "about:blank" &&
+      current.status !== "loading"
+    ) {
+      return current;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    try {
+      current = (await chrome.tabs?.get?.(tab.id)) || current;
+    } catch {
+      return current;
+    }
+  }
+  return current;
+}
+
+async function closeTabQuietly(tabId) {
+  try {
+    await chrome.tabs?.remove?.(tabId);
+  } catch {
+    // The tab may already be closed; nothing to do.
+  }
+}
+
 export async function handleContextMenuClick(
   info,
   tab,
@@ -3224,6 +3256,8 @@ export async function handleContextMenuClick(
     runSummarizeFn = runBackgroundSummarize,
     requestPermFn = requestHostPermissions,
     openTabFn = (opts) => chrome.tabs?.create?.(opts),
+    waitForTabFn = waitForTabReady,
+    closeTabFn = closeTabQuietly,
     notifyFailedFn = notifyJobFailed,
   } = {},
 ) {
@@ -3240,6 +3274,12 @@ export async function handleContextMenuClick(
     }).catch((err) => notifyFailedFn(err));
   } else if (info.menuItemId === SUMMARIZE_LINK_OR_MEDIA_CONTEXT_MENU_ID) {
     try {
+      // Image/audio/video clicks carry srcUrl without linkUrl. The background
+      // flow can neither transcribe nor OCR them, so give explicit guidance
+      // instead of opening a stray background tab (#907).
+      if (!info.linkUrl && info.srcUrl) {
+        throw new UserFacingError(MEDIA_TAB_PANEL_GUIDANCE_MSG);
+      }
       const targetUrl = info.linkUrl || info.srcUrl || "";
       const parsed = tryParseUrl(targetUrl);
       if (
@@ -3250,7 +3290,14 @@ export async function handleContextMenuClick(
           "Only HTTP(S) links and media URLs can be summarized from the context menu.",
         );
       }
-      const origins = siteOriginsForUrl(targetUrl);
+      // Special sites also need their extractor origins (googlevideo,
+      // hdslb, sponsor.ajay.app, ...), not just the page host (#907).
+      const origins = [
+        ...new Set([
+          ...siteOriginsForUrl(targetUrl),
+          ...getOptionalOriginsForUrl(targetUrl),
+        ]),
+      ];
       if (origins.length > 0) {
         const granted = await requestPermFn(origins);
         if (!granted) {
@@ -3259,15 +3306,24 @@ export async function handleContextMenuClick(
           );
         }
       }
-      const createdTab = (await openTabFn({
+      const createdTab = await openTabFn({
         url: targetUrl,
         active: false,
-      })) || {
-        id: tab?.id,
-        url: targetUrl,
-        title: info.linkText || targetUrl,
-      };
-      await runSummarizeFn(createdTab, { notifyOnFinish: true });
+      });
+      // Never pair the clicked URL with the source tab's id: that would
+      // overwrite the current tab's state and extract the wrong page (#907).
+      if (!createdTab || createdTab.id == null) {
+        throw new UserFacingError("Could not open a tab for that link.");
+      }
+      try {
+        const readyTab = await waitForTabFn(createdTab);
+        await runSummarizeFn(
+          readyTab.url ? readyTab : { ...readyTab, url: targetUrl },
+          { notifyOnFinish: true },
+        );
+      } finally {
+        await closeTabFn(createdTab.id);
+      }
     } catch (error) {
       notifyFailedFn(error);
     }
@@ -3301,7 +3357,7 @@ if (
   typeof chrome !== "undefined" &&
   chrome.contextMenus?.onClicked?.addListener
 ) {
-  chrome.contextMenus.onClicked.addListener((info, tab) => {
-    void handleContextMenuClick(info, tab);
-  });
+  chrome.contextMenus.onClicked.addListener((info, tab) =>
+    handleContextMenuClick(info, tab),
+  );
 }
