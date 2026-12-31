@@ -1651,7 +1651,7 @@
           <div class="settings-card">
             <div class="card-title">
               <span class="ico" data-ico="zap" aria-hidden="true"></span>
-              <span>JS-heavy page rendering</span>
+              <span data-i18n="jsRenderingTitle">JS-heavy page rendering</span>
             </div>
 
             <label class="radio-option">
@@ -1661,12 +1661,16 @@
                 value="off"
                 checked
               />
-              <span>Standard extraction only (default)</span>
+              <span data-i18n="jsRenderingOff"
+                >Standard extraction only (default)</span
+              >
             </label>
 
             <label class="radio-option">
               <input type="radio" name="allowLocalJsRendering" value="on" />
-              <span>Wait for dynamic JS rendering on SPA/article pages</span>
+              <span data-i18n="jsRenderingOn"
+                >Wait for dynamic JS rendering on SPA/article pages</span
+              >
             </label>
           </div>
 

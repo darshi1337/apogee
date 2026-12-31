@@ -135,7 +135,6 @@ import {
   extractFromActiveTab,
   extractPdfContent,
   ensureTabUrl,
-  prepareOptInLocalRendering,
 } from "../lib/extract/pageExtraction.js";
 import {
   assertUploadOk,
@@ -1255,10 +1254,6 @@ async function getPageData(tab) {
   if (tab?.url) {
     await ensurePermissionsOrThrow(tab.url);
   }
-  const settingsForExtract = await getSettings();
-  await prepareOptInLocalRendering(tab, {
-    allowLocalJsRendering: settingsForExtract.allowLocalJsRendering,
-  });
   let resolvedPageData = null;
   let directError = null;
   let isPdfPage = false;
