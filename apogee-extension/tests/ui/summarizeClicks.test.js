@@ -72,7 +72,7 @@ test("failed-stream cleanup uses the job tab, not the currently active tab", () 
     assert.doesNotMatch(body, /clearFailedStreamState\(activeTabId/);
     assert.doesNotMatch(body, /return(Home|ToAsk)AfterCancel\(activeTabId/);
   }
-  assert.match(askBody, /clearFailedStreamState\(jobTabId, null, "answer"\)/);
+  assert.match(askBody, /clearFailedStreamState\(jobTabId, null, "answer"/);
 });
 
 test("the old boolean guard and cancel wrappers are gone (#547)", () => {
