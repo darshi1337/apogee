@@ -267,21 +267,31 @@ async function readEntry(bytes, view, entry, label, budget) {
   );
 }
 
-export function createZipReader(arrayBuffer, { label = "document" } = {}) {
+export function createZipReader(
+  arrayBuffer,
+  { label = "document", maxTotalBytes = MAX_DOCX_XML_BYTES } = {},
+) {
   const bytes = new Uint8Array(arrayBuffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
   const entries = centralDirectoryEntries(bytes, view, label);
+  const defaultBudget = { left: maxTotalBytes };
+  const cache = new Map();
 
   return {
     listEntries() {
       return entries.map(({ name }) => name);
     },
 
-    async read(name, budget = { left: Infinity }) {
+    async read(name, budget = defaultBudget) {
+      if (cache.has(name)) {
+        return cache.get(name);
+      }
       const entry = entries.find((item) => item.name === name);
       if (!entry) return null;
-      return readEntry(bytes, view, entry, label, budget);
+      const result = await readEntry(bytes, view, entry, label, budget);
+      cache.set(name, result);
+      return result;
     },
   };
 }

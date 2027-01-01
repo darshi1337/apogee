@@ -1,4 +1,5 @@
 import { UserFacingError } from "../util/userError.js";
+import { MAX_EXTRACTED_TEXT_CHARS, truncateWithNote } from "./fileLimits.js";
 import { createZipReader } from "./zipExtract.js";
 import { parseXmlDocument } from "./xml.js";
 
@@ -125,6 +126,8 @@ export async function extractXlsxText(
 
   const sheets = workbook.getElementsByTagName("sheet");
   const output = [];
+  let totalChars = 0;
+  let cut = false;
 
   for (const sheet of sheets) {
     const name = sheet.getAttribute("name") || "Sheet";
@@ -132,6 +135,10 @@ export async function extractXlsxText(
     const path = relationshipMap.get(relationshipId);
 
     if (!path) continue;
+    if (totalChars >= MAX_EXTRACTED_TEXT_CHARS) {
+      cut = true;
+      break;
+    }
 
     const sheetBytes = await zip.read(path);
     if (!sheetBytes) continue;
@@ -142,12 +149,21 @@ export async function extractXlsxText(
       Parser,
     );
 
-    if (text) output.push(`${name}\n${text}`);
+    if (text) {
+      const section = `${name}\n${text}`;
+      output.push(section);
+      totalChars += section.length + (output.length > 1 ? 2 : 0);
+    }
   }
 
   if (!output.length) {
     throw new UserFacingError("This XLSX file contains no readable cell text.");
   }
 
-  return output.join("\n\n");
+  return truncateWithNote(
+    output.join("\n\n"),
+    MAX_EXTRACTED_TEXT_CHARS,
+    "XLSX file",
+    { cut },
+  ).text;
 }
