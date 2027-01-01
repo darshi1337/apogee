@@ -186,7 +186,7 @@ export function registerTranscriptionRequest(provider) {
   };
 }
 
-export function abortTranscriptionRequests(provider) {
+function abortTranscriptionRequests(provider) {
   const requests = activeRequests.get(provider);
 
   if (!requests) return;
