@@ -6,9 +6,9 @@ name: Sync issue labels to PR
 # the only thing that runs, and it only calls the GitHub API.
 
 on:
-  # pull_request_target is safe here: PR code is never checked out and the
-  # inline script only makes GitHub API calls with a least-privilege token.
-  pull_request_target: # zizmor: ignore[artipacked]
+  # zizmor: ignore[dangerous-triggers] -- safe use: no checkout of PR code,
+  # the inline script only calls the GitHub API with a least-privilege token.
+  pull_request_target:
     types: [opened, synchronize, ready_for_review]
   workflow_dispatch:
     inputs:
