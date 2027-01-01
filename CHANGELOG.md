@@ -46,6 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - WebCodecs decoder receives only the bytes of each streamed chunk… (#1006) ([1174d97](https://github.com/darshi1337/apogee/commit/1174d97c531e2dd3e3403aafc082f844fadd6a47))
 - Bump minimatch from 11.0.10 to 11.0.31 in /apogee-extension (#1009) ([d1f7cff](https://github.com/darshi1337/apogee/commit/d1f7cff3a769445babccd54b2ac235438101c555))
 - Reasoning tags no longer appear in summaries (#910) (#986) ([9686b39](https://github.com/darshi1337/apogee/commit/9686b396cfdb52567d49b1003efd53bd8d5bb4d9))
+- Serialize ASR pipeline load/reconfigure to prevent model/runtime race (#1018) ([a6ec979](https://github.com/darshi1337/apogee/commit/a6ec979cae6d456989485f2ba965308c837e129a))
 
 ## [0.3.1](https://github.com/darshi1337/apogee/compare/v0.2.5...v0.3.1) (2026-12-24)
 
