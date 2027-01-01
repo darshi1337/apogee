@@ -3,13 +3,13 @@ import { sha256Hex } from "../util/hash.js";
 import { createLock } from "../util/mutex.js";
 import { isPrivateUrl } from "./pageCache.js";
 
-export const MEDIA_CACHE_DB_NAME = "apogee-media-cache";
-export const MEDIA_CACHE_DB_VERSION = 1;
-export const MEDIA_CACHE_STORE = "entries";
+const MEDIA_CACHE_DB_NAME = "apogee-media-cache";
+const MEDIA_CACHE_DB_VERSION = 1;
+const MEDIA_CACHE_STORE = "entries";
 
-export const MEDIA_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-export const MEDIA_CACHE_MAX_BYTES = 50 * 1024 * 1024; // 50 MB
-export const MEDIA_CACHE_MAX_ENTRY_BYTES = MAX_UPLOAD_FILE_BYTES;
+const MEDIA_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const MEDIA_CACHE_MAX_BYTES = 50 * 1024 * 1024; // 50 MB
+const MEDIA_CACHE_MAX_ENTRY_BYTES = MAX_UPLOAD_FILE_BYTES;
 
 const acquireMediaCacheLock = createLock("apogee-media-cache");
 
@@ -53,7 +53,7 @@ function idbRequest(req) {
   });
 }
 
-export function createIndexedDbBackend() {
+function createIndexedDbBackend() {
   return {
     async get(key) {
       const db = await openMediaCacheDb();

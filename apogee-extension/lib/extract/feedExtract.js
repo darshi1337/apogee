@@ -2,8 +2,8 @@ import { tryParseUrl } from "../util/url.js";
 import { formatSecondsAsTimestamp } from "../summarize/timestamps.js";
 
 export const MAX_FEED_BYTES = 5 * 1024 * 1024;
-export const MAX_FEED_ITEMS = 500;
-export const MAX_FEED_TRANSCRIPT_CHARS = 500 * 1024;
+const MAX_FEED_ITEMS = 500;
+const MAX_FEED_TRANSCRIPT_CHARS = 500 * 1024;
 const TRANSCRIPT_SEGMENT_INTERVAL_S = 30;
 
 function decodeXmlEntities(text) {

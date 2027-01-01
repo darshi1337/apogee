@@ -2,7 +2,7 @@ import { UserFacingError } from "../util/userError.js";
 import { tryParseUrl } from "../util/url.js";
 
 export const KEYLESS_FALLBACK_PROVIDER = "r.jina.ai";
-export const KEYLESS_FALLBACK_ORIGIN = `https://${KEYLESS_FALLBACK_PROVIDER}`;
+const KEYLESS_FALLBACK_ORIGIN = `https://${KEYLESS_FALLBACK_PROVIDER}`;
 export const KEYLESS_FALLBACK_HOST_PATTERN = `${KEYLESS_FALLBACK_ORIGIN}/*`;
 const MAX_FALLBACK_CHARS = 2 * 1024 * 1024;
 const MAX_FALLBACK_BYTES = MAX_FALLBACK_CHARS * 4;
