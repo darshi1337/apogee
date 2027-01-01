@@ -43,6 +43,8 @@ export function isDiarizationSpeakerClass(classId) {
 }
 
 let asrPipelinePromise = null;
+let asrLoadQueue = Promise.resolve();
+const asrPipelineMeta = new WeakMap();
 let diarizationPromise = null;
 let mediaWasmPromise = null;
 let activeAsrRuntime = null;
@@ -52,6 +54,16 @@ let lastFallbackReason = null;
 let browserCacheEnabled = false;
 let idleEvictionTimer = null;
 let idleEvictedCount = 0;
+
+function runWithAsrLoadLock(fn) {
+  const run = asrLoadQueue.then(fn, fn);
+  asrLoadQueue = run.catch(() => {});
+  return run;
+}
+
+export function getAsrPipelineMetadata(pipeline) {
+  return (pipeline && asrPipelineMeta.get(pipeline)) || null;
+}
 
 export async function detectTranscriptionRuntime({
   runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
@@ -233,66 +245,84 @@ export async function loadAsrPipeline({
   pipelineFactory = null,
   configureWasmFn = configureMediaWasm,
 } = {}) {
-  clearTranscriptionIdleTimer();
-  const resolvedModelId = TRANSCRIPTION_MODELS.includes(modelId)
-    ? modelId
-    : ASR_MODEL_ID;
-  if (
-    asrPipelinePromise &&
-    (activeAsrModelId !== resolvedModelId ||
-      activeRuntimePreference !== runtimePreference)
-  ) {
-    await disposeTranscriptionPipelines({ reason: "reconfigure" });
-  }
-  if (!asrPipelinePromise) {
-    activeAsrModelId = resolvedModelId;
-    activeRuntimePreference = runtimePreference;
-    asrPipelinePromise = (async () => {
-      const createPipeline =
-        pipelineFactory || (await getTransformers()).pipeline;
-      await configureWasmFn();
-      const detected = await detectTranscriptionRuntime({
-        runtimePreference,
-        gpu,
-      });
-      lastFallbackReason = detected.fallbackReason;
-      if (detected.device === "webgpu") {
-        try {
-          const pipe = await createPipeline(
-            "automatic-speech-recognition",
-            resolvedModelId,
-            {
-              dtype: "q8",
-              device: "webgpu",
-            },
-          );
-          activeAsrRuntime = "webgpu";
-          return pipe;
-        } catch (err) {
-          console.warn(
-            "WebGPU ASR initialization failed; falling back to WASM:",
-            err,
-          );
-          lastFallbackReason = "WebGPU could not start";
+  return runWithAsrLoadLock(async () => {
+    clearTranscriptionIdleTimer();
+    const resolvedModelId = TRANSCRIPTION_MODELS.includes(modelId)
+      ? modelId
+      : ASR_MODEL_ID;
+    if (
+      asrPipelinePromise &&
+      (activeAsrModelId !== resolvedModelId ||
+        activeRuntimePreference !== runtimePreference)
+    ) {
+      await disposeTranscriptionPipelines({ reason: "reconfigure" });
+    }
+    if (
+      !asrPipelinePromise ||
+      activeAsrModelId !== resolvedModelId ||
+      activeRuntimePreference !== runtimePreference
+    ) {
+      activeAsrModelId = resolvedModelId;
+      activeRuntimePreference = runtimePreference;
+      asrPipelinePromise = (async () => {
+        const createPipeline =
+          pipelineFactory || (await getTransformers()).pipeline;
+        await configureWasmFn();
+        const detected = await detectTranscriptionRuntime({
+          runtimePreference,
+          gpu,
+        });
+        let fallbackReason = detected.fallbackReason;
+        if (detected.device === "webgpu") {
+          try {
+            const pipe = await createPipeline(
+              "automatic-speech-recognition",
+              resolvedModelId,
+              {
+                dtype: "q8",
+                device: "webgpu",
+              },
+            );
+            asrPipelineMeta.set(pipe, {
+              runtime: "webgpu",
+              modelId: resolvedModelId,
+              fallbackReason,
+            });
+            activeAsrRuntime = "webgpu";
+            lastFallbackReason = fallbackReason;
+            return pipe;
+          } catch (err) {
+            console.warn(
+              "WebGPU ASR initialization failed; falling back to WASM:",
+              err,
+            );
+            fallbackReason = "WebGPU could not start";
+          }
         }
-      }
-      const wasmPipe = await createPipeline(
-        "automatic-speech-recognition",
-        resolvedModelId,
-        {
-          dtype: "q8",
-          device: "wasm",
-        },
-      );
-      activeAsrRuntime = "wasm";
-      return wasmPipe;
-    })().catch((error) => {
-      asrPipelinePromise = null;
-      activeAsrRuntime = null;
-      throw error;
-    });
-  }
-  return asrPipelinePromise;
+        const wasmPipe = await createPipeline(
+          "automatic-speech-recognition",
+          resolvedModelId,
+          {
+            dtype: "q8",
+            device: "wasm",
+          },
+        );
+        asrPipelineMeta.set(wasmPipe, {
+          runtime: "wasm",
+          modelId: resolvedModelId,
+          fallbackReason,
+        });
+        activeAsrRuntime = "wasm";
+        lastFallbackReason = fallbackReason;
+        return wasmPipe;
+      })().catch((error) => {
+        asrPipelinePromise = null;
+        activeAsrRuntime = null;
+        throw error;
+      });
+    }
+    return await asrPipelinePromise;
+  });
 }
 
 async function loadDiarizationModel() {

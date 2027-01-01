@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert";
 import fs from "node:fs";
 import { createExtensionApiMock } from "../helpers/extensionApiMock.js";
+import { MAX_FINALIZE_TEXT_CHARS } from "../../lib/extract/fileLimits.js";
 
 // --- #265: unhandled async finalize can silently lose summaries ---
 //
@@ -471,5 +472,139 @@ test("failed summary persistence does not trigger review prompt (#669)", async (
   } finally {
     quotaFailure = false;
     pendingFinalizeRetries.clear();
+  }
+});
+
+test("finalizeSummaryJob strips leading reasoning tags before persisting", async () => {
+  quotaFailure = false;
+  try {
+    await chrome.storage.local.set({
+      "popupViewState:77": {
+        subview: "summarizing",
+        jobId: "job-reasoning-strip",
+      },
+    });
+    const result = await finalizeSummaryJob({
+      finalize: makeFinalize({
+        cacheKey: "summary:reasoning-strip",
+        promptsCacheKey: null,
+        jobId: "job-reasoning-strip",
+        tabId: 77,
+      }),
+      model: "model-x",
+      title: "Reasoning test",
+      url: "https://example.com/reasoning-test",
+      text: "<think>\nInternal thoughts\n</think>\n## Summary\nClean persisted summary.",
+    });
+
+    assert.strictEqual(result?.ok, true);
+    const stored = await chrome.storage.local.get([
+      "summary:reasoning-strip",
+      "popupViewState:77",
+    ]);
+    assert.strictEqual(
+      stored["summary:reasoning-strip"],
+      "Clean persisted summary.",
+    );
+    assert.strictEqual(
+      stored["popupViewState:77"]?.summaryText,
+      "Clean persisted summary.",
+    );
+  } finally {
+    quotaFailure = true;
+  }
+});
+
+test("finalizeSummaryJob treats reasoning-only output as empty without caching or announcing success", async () => {
+  quotaFailure = false;
+  notifications.length = 0;
+  try {
+    await chrome.storage.local.remove("reviewAskState");
+    await chrome.storage.local.set({
+      "popupViewState:78": {
+        subview: "summarizing",
+        jobId: "job-reasoning-only",
+      },
+    });
+    const result = await finalizeSummaryJob({
+      finalize: makeFinalize({
+        cacheKey: "summary:reasoning-only",
+        promptsCacheKey: null,
+        jobId: "job-reasoning-only",
+        tabId: 78,
+        notifyOnFinish: true,
+      }),
+      model: "model-x",
+      title: "Reasoning only test",
+      url: "https://example.com/reasoning-only",
+      text: "<think>\nOnly internal thoughts\n</think>",
+    });
+
+    assert.strictEqual(result?.ok, true);
+    assert.strictEqual(result?.persisted, false);
+    const stored = await chrome.storage.local.get([
+      "summary:reasoning-only",
+      "popupViewState:78",
+      "reviewAskState",
+    ]);
+    assert.strictEqual(stored["summary:reasoning-only"], undefined);
+    assert.strictEqual(stored.reviewAskState, undefined);
+    assert.strictEqual(stored["popupViewState:78"]?.subview, "summary");
+    assert.strictEqual(stored["popupViewState:78"]?.summaryText, "");
+    assert.strictEqual(
+      notifications.some((n) => n.opts?.title === "Summary ready"),
+      false,
+    );
+    assert.ok(
+      notifications.some(
+        (n) =>
+          n.opts?.title === "Summarize failed" &&
+          String(n.opts?.message).includes("No summary came back"),
+      ),
+    );
+  } finally {
+    quotaFailure = true;
+  }
+});
+
+test("finalizeSummaryJob strips an oversized leading think block before truncating so the answer survives", async () => {
+  quotaFailure = false;
+  try {
+    await chrome.storage.local.set({
+      "popupViewState:79": {
+        subview: "summarizing",
+        jobId: "job-oversized-think",
+      },
+    });
+    const oversizedThink = "x".repeat(MAX_FINALIZE_TEXT_CHARS + 128);
+    const result = await finalizeSummaryJob({
+      finalize: makeFinalize({
+        cacheKey: "summary:oversized-think",
+        promptsCacheKey: null,
+        jobId: "job-oversized-think",
+        tabId: 79,
+      }),
+      model: "model-x",
+      title: "Oversized think test",
+      url: "https://example.com/oversized-think",
+      text: `<think>${oversizedThink}</think>\nSurviving summary after oversized reasoning.`,
+    });
+
+    assert.strictEqual(result?.ok, true);
+    assert.strictEqual(result?.persisted, true);
+    const stored = await chrome.storage.local.get([
+      "summary:oversized-think",
+      "popupViewState:79",
+    ]);
+    assert.strictEqual(
+      stored["summary:oversized-think"],
+      "Surviving summary after oversized reasoning.",
+    );
+    assert.strictEqual(
+      stored["popupViewState:79"]?.summaryText,
+      "Surviving summary after oversized reasoning.",
+    );
+  } finally {
+    quotaFailure = true;
   }
 });

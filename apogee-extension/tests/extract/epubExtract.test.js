@@ -147,3 +147,33 @@ test("rejects EPUB chapter paths that escape the archive root", async () => {
     /no readable book text/,
   );
 });
+
+test("caps aggregate extracted text across many repeated itemrefs", async () => {
+  const { MAX_EXTRACTED_TEXT_CHARS } =
+    await import("../../lib/extract/fileLimits.js");
+  const repeatedParagraph = "A".repeat(1000);
+  const spineRefs = Array.from(
+    { length: 1500 },
+    () => '<itemref idref="ch1"/>',
+  ).join("");
+  const epub = createZip({
+    "META-INF/container.xml": `
+      <container>
+        <rootfiles>
+          <rootfile full-path="OEBPS/content.opf"/>
+        </rootfiles>
+      </container>`,
+    "OEBPS/content.opf": `
+      <package>
+        <manifest>
+          <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+        </manifest>
+        <spine>${spineRefs}</spine>
+      </package>`,
+    "OEBPS/ch1.xhtml": `<html><body><p>${repeatedParagraph}</p></body></html>`,
+  });
+
+  const text = await extractEpubText(epub, DOMParser);
+  assert.ok(text.length <= MAX_EXTRACTED_TEXT_CHARS);
+  assert.match(text, /EPUB file content truncated to the first/);
+});

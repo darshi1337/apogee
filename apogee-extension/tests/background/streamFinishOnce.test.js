@@ -100,7 +100,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 test("a done stream ignores a second finish: one done, one save (#628)", async () => {
   const streamId = "summary-finish-twice";
   const cacheKey = "summary:finish-twice";
-  const { stream, finish } = createBufferedStream(streamId, {
+  const { stream, emitChunk, finish } = createBufferedStream(streamId, {
     finalize: makeFinalize(cacheKey),
     model: "model-x",
     title: "Example",
@@ -109,6 +109,7 @@ test("a done stream ignores a second finish: one done, one save (#628)", async (
   const port = createCollectingPort();
   stream.subscribers.add(port);
 
+  emitChunk("Finished summary.");
   finish({ type: "done" });
   finish({ type: "done" });
 

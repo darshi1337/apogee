@@ -3,6 +3,7 @@ import {
   UserFacingError,
   formatNotificationMessage,
 } from "../lib/util/userError.js";
+import { t } from "../lib/util/i18n.js";
 import { errorHelpUrl } from "../lib/util/errorHelp.js";
 import { getSettings } from "../lib/storage/settings.js";
 import { NotificationTargetManager } from "../lib/util/notificationTargets.js";
@@ -21,7 +22,7 @@ import {
   getModelForSettings,
 } from "../lib/engines/providers.js";
 import { MAX_FINALIZE_TEXT_CHARS } from "../lib/extract/fileLimits.js";
-import { stripEchoedFences } from "../lib/util/markdown.js";
+import { cleanModelOutput } from "../lib/util/markdown.js";
 import { isRemoteProvider } from "../lib/engines/remoteModels.js";
 import { broadcastToStream } from "../lib/util/streamBroadcast.js";
 import { activeStreams, registerStreamJob } from "./streams.js";
@@ -310,6 +311,9 @@ export async function finalizeSummaryJob(
   if (!finalize) return { ok: true, persisted: false };
   await assertAuthorized?.();
   model = finalize.model || model;
+  // Clean before bounding so an oversized leading <think> block does not
+  // push the closing tag and final answer past the truncation cutoff.
+  if (typeof text === "string") text = cleanModelOutput(text);
   // stream-finished text arrives via extension messaging and fans out into
   // cache/history/view-state: bound it at the trust boundary before use.
   if (typeof text === "string" && text.length > MAX_FINALIZE_TEXT_CHARS) {
@@ -317,10 +321,6 @@ export async function finalizeSummaryJob(
       `${text.slice(0, MAX_FINALIZE_TEXT_CHARS).trim()}\n\n` +
       `[...summary truncated to the first ${MAX_FINALIZE_TEXT_CHARS} characters...]`;
   }
-  // Small models sometimes echo the input fences into their answer. Strip
-  // them here so every downstream consumer (past summaries, export) sees
-  // clean text instead of relying on each display path to clean again.
-  if (typeof text === "string") text = stripEchoedFences(text);
   const {
     cacheKey,
     promptsCacheKey,
@@ -384,6 +384,18 @@ export async function finalizeSummaryJob(
         "summarizing",
         { assertAuthorized: assertCommitAuthorized },
       );
+
+    if (typeof text !== "string" || !text.trim()) {
+      if (persist || isSelection) {
+        await saveSummaryViewState();
+      } else {
+        await assertCommitAuthorized?.();
+      }
+      if (notifyOnFinish) {
+        notifyJobFailed(new UserFacingError(t("emptySummary")));
+      }
+      return { ok: true, persisted: false };
+    }
 
     // `persist` is what was true when the job started. The write only happens if it is still true now, so turning history off mid-generation also excludes the summary that is running.
     // Keep the view-state commit inside the cache write so a revocation between

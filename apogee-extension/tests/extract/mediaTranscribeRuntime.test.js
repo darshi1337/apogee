@@ -290,3 +290,65 @@ test("transcribePcm configures the ONNX wasm runtime when the caller passes no c
     globalThis.fetch = prevFetch;
   }
 });
+
+test("loadAsrPipeline serializes concurrent model/runtime reconfigurations without returning the wrong pipeline", async () => {
+  await disposeTranscriptionPipelines({ reason: "test-reset" });
+  const { getAsrPipelineMetadata } =
+    await import("../../lib/extract/mediaTranscribe.js");
+
+  const modelA = "onnx-community/whisper-tiny";
+  const modelB = "onnx-community/whisper-base";
+
+  let releaseSlowA;
+  const slowAGate = new Promise((resolve) => {
+    releaseSlowA = resolve;
+  });
+  let slowAUsed = false;
+
+  const pipelineFactory = async (_task, modelId, options) => {
+    if (modelId === modelA && !slowAUsed) {
+      slowAUsed = true;
+      await slowAGate;
+    }
+    return Object.assign(
+      async () => ({ text: `${modelId}:${options.device}` }),
+      {
+        modelId,
+        device: options.device,
+        dispose: async () => {},
+      },
+    );
+  };
+
+  const p1 = loadAsrPipeline({
+    modelId: modelA,
+    runtimePreference: "wasm",
+    configureWasmFn: () => {},
+    pipelineFactory,
+  });
+  const p2 = loadAsrPipeline({
+    modelId: modelB,
+    runtimePreference: "wasm",
+    configureWasmFn: () => {},
+    pipelineFactory,
+  });
+  const p3 = loadAsrPipeline({
+    modelId: modelA,
+    runtimePreference: "wasm",
+    configureWasmFn: () => {},
+    pipelineFactory,
+  });
+
+  releaseSlowA();
+  const [res1, res2, res3] = await Promise.all([p1, p2, p3]);
+
+  assert.equal(res1.modelId, modelA);
+  assert.equal(res2.modelId, modelB);
+  assert.equal(res3.modelId, modelA);
+
+  assert.equal(getAsrPipelineMetadata(res1)?.modelId, modelA);
+  assert.equal(getAsrPipelineMetadata(res2)?.modelId, modelB);
+  assert.equal(getAsrPipelineMetadata(res3)?.modelId, modelA);
+
+  await disposeTranscriptionPipelines({ reason: "test-cleanup" });
+});

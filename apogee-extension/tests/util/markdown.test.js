@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert";
 
 import {
+  cleanModelOutput,
   escapeHtml,
   isSafeMarkdownHref,
   renderMarkdown,
@@ -11,6 +12,7 @@ import {
   setLinkifyOriginFromUrl,
   setLinkifyPageHostForTests,
   stripEchoedFences,
+  stripLeadingReasoning,
   stripLeadingSummaryHeading,
 } from "../../lib/util/markdown.js";
 
@@ -294,4 +296,93 @@ test("stripEchoedFences removes fence markers from model output", () => {
   assert.strictEqual(stripEchoedFences(""), "");
   assert.strictEqual(stripEchoedFences(null), "");
   assert.strictEqual(stripEchoedFences(undefined), "");
+});
+
+test("cleanModelOutput strips leading closed and multiple reasoning blocks", () => {
+  assert.strictEqual(
+    cleanModelOutput("<think>\nStep 1\nStep 2\n</think>\n\n- Key point"),
+    "- Key point",
+  );
+  assert.strictEqual(
+    cleanModelOutput(
+      "<think>First</think>\n\n<THINK>Second</THINK>\nFinal summary.",
+    ),
+    "Final summary.",
+  );
+});
+
+test("cleanModelOutput strips unclosed reasoning blocks and partial opening tags", () => {
+  assert.strictEqual(cleanModelOutput("<think>still thinking..."), "");
+  assert.strictEqual(
+    cleanModelOutput("<think>done</think>\n<think>still thinking..."),
+    "",
+  );
+  for (const partial of [
+    "<",
+    "  \n<t",
+    "<th",
+    "<thi",
+    "<thin",
+    "<think",
+    "<think>ok</think>\n<thi",
+  ]) {
+    assert.strictEqual(
+      cleanModelOutput(partial),
+      "",
+      `expected empty for partial ${JSON.stringify(partial)}`,
+    );
+  }
+  assert.strictEqual(
+    cleanModelOutput("<table>cell</table>"),
+    "<table>cell</table>",
+  );
+  assert.strictEqual(
+    cleanModelOutput("<thought>kept</thought>"),
+    "<thought>kept</thought>",
+  );
+});
+
+test("cleanModelOutput handles mixed-case reasoning tags", () => {
+  assert.strictEqual(
+    cleanModelOutput("<Think>Internal</tHiNk>\nVisible text"),
+    "Visible text",
+  );
+  assert.strictEqual(cleanModelOutput("<THINK>unclosed"), "");
+  assert.strictEqual(cleanModelOutput("<ThI"), "");
+});
+
+test("cleanModelOutput strips reasoning before a Summary heading or echoed fences", () => {
+  assert.strictEqual(
+    cleanModelOutput("<think>plan</think>\n## Summary\n- Bullet"),
+    "- Bullet",
+  );
+  assert.strictEqual(
+    cleanModelOutput(
+      "<<<APOGEE_CONTENT\n<think>plan</think>\n## Summary\n- Bullet\nAPOGEE_CONTENT>>>",
+    ),
+    "- Bullet\n",
+  );
+  assert.strictEqual(
+    cleanModelOutput(
+      "<think>plan</think>\n<<<APOGEE_CONTENT\n- Bullet\nAPOGEE_CONTENT>>>",
+    ),
+    "- Bullet\n",
+  );
+});
+
+test("cleanModelOutput preserves reasoning-like tags in the middle of the answer", () => {
+  const midAnswer =
+    "The guide explains `<think>` tags.\n\n<think>example block</think>\n\nEnd.";
+  assert.strictEqual(cleanModelOutput(midAnswer), midAnswer);
+  assert.strictEqual(
+    cleanModelOutput(`<think>internal</think>\n${midAnswer}`),
+    midAnswer,
+  );
+});
+
+test("cleanModelOutput treats reasoning-only output as empty", () => {
+  assert.strictEqual(stripLeadingReasoning("<think>only</think>   "), "");
+  assert.strictEqual(cleanModelOutput("<think>only</think>"), "");
+  assert.strictEqual(cleanModelOutput("  <think>only</think>\n\n"), "");
+  assert.strictEqual(cleanModelOutput("<think>only</think>\n## Summary\n"), "");
 });
