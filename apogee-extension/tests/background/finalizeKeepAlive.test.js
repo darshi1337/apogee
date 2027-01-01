@@ -117,13 +117,14 @@ test("a buffered stream stays in flight until its save resolves (#631)", async (
   const streamId = "summary-save-buffered";
   const cacheKey = "summary:pending-buffered";
   const { blocked, release } = deferSetFor(cacheKey);
-  const { stream, finish } = createBufferedStream(streamId, {
+  const { stream, emitChunk, finish } = createBufferedStream(streamId, {
     finalize: makeFinalize(cacheKey),
     model: "model-x",
     title: "Example",
     url: "https://example.com/article",
   });
 
+  emitChunk("Finished summary.");
   finish({ type: "done" });
   assert.strictEqual(stream.done, true, "the stream itself is finished");
   assert.strictEqual(
