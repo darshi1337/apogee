@@ -225,6 +225,7 @@ export const TRANSCRIPTION_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 export const DEFAULT_SETTINGS = {
   provider: DEFAULT_PROVIDER,
   autoEngine: false,
+  autoSummarize: false,
   webllmModel: DEFAULT_WEBLLM_MODEL,
   transformersModel: DEFAULT_TRANSFORMERS_MODEL,
   transcriptionModel: DEFAULT_TRANSCRIPTION_MODEL,

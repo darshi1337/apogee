@@ -543,6 +543,10 @@
     "message": "e.g. Keep it concise and highlight any action items.",
     "description": "Custom instructions placeholder"
   },
+  "autoSummarize": {
+    "message": "Summarize on tab switch (side panel)",
+    "description": "Toggle that starts a summary when the active tab changes while the side panel is open"
+  },
   "sponsorBlock": {
     "message": "SponsorBlock",
     "description": "SponsorBlock title"

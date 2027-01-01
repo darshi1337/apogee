@@ -163,6 +163,7 @@ import {
   requestSiteAccessFromGesture,
   permissionBlockedMessage,
 } from "../lib/util/permissions.js";
+import { canAutoSummarize } from "./autoSummarize.js";
 import {
   setLinkifyOriginFromUrl,
   setMarkdownHtml,
@@ -249,8 +250,37 @@ async function refreshSidePanelForActiveTab() {
   }
 }
 
+let autoSummarizeTimer = null;
+
+// Delayed so that flicking through tabs does not start a run on each one.
+function scheduleAutoSummarize() {
+  clearTimeout(autoSummarizeTimer);
+  autoSummarizeTimer = setTimeout(() => {
+    autoSummarizeActiveTab().catch((err) =>
+      console.error("Auto-summarize failed:", err),
+    );
+  }, 800);
+}
+
+async function autoSummarizeActiveTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.url || tab.id !== activeTabId || tab.status === "loading") return;
+  if (!(await canAutoSummarize(tab.url, await getSettings()))) return;
+  // Home is only showing when this tab has no saved result, and a run still
+  // in progress for another tab must not be cancelled.
+  if (homeView.classList.contains("hidden")) return;
+  if (activeSummaryJob || activeSummarizeStreamId) return;
+  await summarizeActivePage();
+}
+
 const isSidePanelSurface =
   new URLSearchParams(window.location.search).get("surface") === "side-panel";
+// onActivated is an event object, so test for addListener, not for a function.
+if (isSidePanelSurface && chrome.tabs?.onActivated?.addListener) {
+  chrome.tabs.onActivated.addListener(() => {
+    refreshSidePanelForActiveTab().then(scheduleAutoSummarize);
+  });
+}
 if (isSidePanelSurface) {
   document.documentElement.dataset.surface = "side-panel";
   chrome.tabs?.query({ active: true, currentWindow: true }).then(([tab]) => {
@@ -379,6 +409,7 @@ const customInstructionsInput = document.getElementById(
 const customInstructionsCount = document.getElementById(
   "customInstructionsCount",
 );
+const autoSummarizeCheckbox = document.getElementById("autoSummarizeCheckbox");
 const privateHostsInput = document.getElementById("privateHostsInput");
 const privateHostsCount = document.getElementById("privateHostsCount");
 const summaryLanguageSelect = document.getElementById("summaryLanguageSelect");
@@ -939,6 +970,10 @@ async function applySettingsToUI(settings) {
   if (autoEngineCheckbox) {
     autoEngineCheckbox.checked = Boolean(settings.autoEngine);
     autoEngineCheckbox.disabled = isRemoteProvider(provider);
+  }
+  if (autoSummarizeCheckbox) {
+    autoSummarizeCheckbox.checked = settings.autoSummarize === true;
+    autoSummarizeCheckbox.disabled = isRemoteProvider(provider);
   }
 
   const isWebllm = provider === PROVIDERS.WEBLLM;
@@ -3036,6 +3071,8 @@ async function summarizeActivePage() {
     if (activeSummaryJob?.jobId === jobId) activeSummaryJob = null;
     summaryStartGate.release(startToken);
     summaryCancel.hide(startedStreamId);
+    // A tab switched to during this run was skipped, so check it again.
+    if (tab?.id !== activeTabId) scheduleAutoSummarize();
   }
 }
 
@@ -3576,7 +3613,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
               }
             } finally {
-              if (!stale()) summaryCancel.hide(restoringStreamId);
+              summaryCancel.hide(restoringStreamId);
             }
             if (stale()) return;
             if (!resumeFromCompletedState) return;
@@ -4569,6 +4606,14 @@ autoEngineCheckbox?.addEventListener("change", async () => {
   const settings = await getSettings();
   autoEngineCheckbox.checked &&= !isRemoteProvider(settings.provider);
   await saveSettings({ autoEngine: autoEngineCheckbox.checked });
+});
+
+autoSummarizeCheckbox?.addEventListener("change", async () => {
+  if (autoSummarizeCheckbox.checked) {
+    // Must run before any other await so the browser still sees the click.
+    autoSummarizeCheckbox.checked = await requestHostPermissions(["*://*/*"]);
+  }
+  await saveSettings({ autoSummarize: autoSummarizeCheckbox.checked });
 });
 
 formatRadios.forEach((radio) => {
