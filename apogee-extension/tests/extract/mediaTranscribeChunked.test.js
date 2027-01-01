@@ -192,3 +192,25 @@ test("decodeAudioChunks enforces duration limits across chunk boundaries and pro
     UserFacingError,
   );
 });
+
+test("decodeAudioChunks passes the WebCodecs decoder only the bytes of a streamed chunk view", async () => {
+  const backing = new Uint8Array([9, 9, 1, 2, 3, 9, 9, 9]);
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(backing.subarray(2, 5));
+      controller.close();
+    },
+  });
+  const received = [];
+
+  await decodeAudioChunks({
+    url: "https://example.com/clip.mp3",
+    fetchFn: async () => new Response(body, { status: 200 }),
+    decodeWebCodecsFn: async (buffer) => {
+      received.push([...new Uint8Array(buffer)]);
+      return { channels: [new Float32Array(16)], sampleRate: 16000 };
+    },
+  });
+
+  assert.deepEqual(received, [[1, 2, 3]]);
+});

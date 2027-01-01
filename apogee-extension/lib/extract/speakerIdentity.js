@@ -3,10 +3,10 @@ import {
   timestampToSeconds,
 } from "../summarize/timestamps.js";
 
-export const DEFAULT_INFERENCE_CONFIDENCE_THRESHOLD = 0.8;
-export const DEFAULT_MAX_ANCHOR_DISTANCE_SECONDS = 5;
+const DEFAULT_INFERENCE_CONFIDENCE_THRESHOLD = 0.8;
+const DEFAULT_MAX_ANCHOR_DISTANCE_SECONDS = 5;
 export const MAX_SPEAKER_NAME_CHARS = 80;
-export const MAX_SPEAKER_TRANSCRIPT_CHARS = 500 * 1024;
+const MAX_SPEAKER_TRANSCRIPT_CHARS = 500 * 1024;
 export const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
 const GENERIC_SPEAKER_RE = /^Speaker\s+\d+$/i;

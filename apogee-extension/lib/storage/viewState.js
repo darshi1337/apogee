@@ -64,7 +64,7 @@ async function preparePartial(partial) {
 async function writeViewState(
   tabId,
   partial,
-  expectedJob = null,
+  expected = null,
   { assertAuthorized } = {},
 ) {
   if (!isValidTabId(tabId)) return null;
@@ -76,9 +76,10 @@ async function writeViewState(
     const { viewStateOrder = [], ...rest } = previous;
     const current = rest[key] || {};
     if (
-      expectedJob &&
-      (current.jobId !== expectedJob.jobId ||
-        (expectedJob.subview && current.subview !== expectedJob.subview))
+      expected &&
+      (("jobId" in expected && current.jobId !== expected.jobId) ||
+        (expected.subview && current.subview !== expected.subview) ||
+        ("streamId" in expected && current.streamId !== expected.streamId))
     ) {
       return null;
     }
@@ -163,6 +164,23 @@ export function saveViewStateIfJobMatches(
 ) {
   if (!jobId) return Promise.resolve(null);
   return writeViewState(tabId, partial, { jobId, subview }, options);
+}
+
+export function saveViewStateIfSubviewMatches(
+  tabId,
+  subview,
+  partial,
+  { streamId, ...options } = {},
+) {
+  if (!subview) {
+    throw new TypeError("saveViewStateIfSubviewMatches requires a subview");
+  }
+  return writeViewState(
+    tabId,
+    partial,
+    { subview, ...(streamId !== undefined ? { streamId } : {}) },
+    options,
+  );
 }
 
 export async function loadViewState(tabId) {

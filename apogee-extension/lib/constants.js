@@ -259,6 +259,7 @@ export const DEFAULT_SETTINGS = {
   privateHosts: "",
   useSponsorBlock: true,
   allowKeylessFallback: false,
+  allowLocalJsRendering: false,
   identifySpeakers: false,
   speakerAnchors: "",
   debugLogs: false,

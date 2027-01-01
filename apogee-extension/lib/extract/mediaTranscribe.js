@@ -20,7 +20,7 @@ import {
   isDirectMediaUrl,
 } from "./fileLimits.js";
 
-export const MAX_MEDIA_TRANSCRIPT_CHARS = 500 * 1024;
+const MAX_MEDIA_TRANSCRIPT_CHARS = 500 * 1024;
 const ASR_MODEL_ID = DEFAULT_TRANSCRIPTION_MODEL;
 const DIARIZATION_MODEL_ID = "onnx-community/pyannote-segmentation-3.0";
 const DIARIZATION_WINDOW_SECONDS = 10;
@@ -43,6 +43,8 @@ export function isDiarizationSpeakerClass(classId) {
 }
 
 let asrPipelinePromise = null;
+let asrLoadQueue = Promise.resolve();
+const asrPipelineMeta = new WeakMap();
 let diarizationPromise = null;
 let mediaWasmPromise = null;
 let activeAsrRuntime = null;
@@ -52,6 +54,16 @@ let lastFallbackReason = null;
 let browserCacheEnabled = false;
 let idleEvictionTimer = null;
 let idleEvictedCount = 0;
+
+function runWithAsrLoadLock(fn) {
+  const run = asrLoadQueue.then(fn, fn);
+  asrLoadQueue = run.catch(() => {});
+  return run;
+}
+
+export function getAsrPipelineMetadata(pipeline) {
+  return (pipeline && asrPipelineMeta.get(pipeline)) || null;
+}
 
 export async function detectTranscriptionRuntime({
   runtimePreference = DEFAULT_TRANSCRIPTION_RUNTIME,
@@ -118,7 +130,7 @@ export async function configureMediaWasm({
   return mediaWasmPromise;
 }
 
-export function clearTranscriptionIdleTimer() {
+function clearTranscriptionIdleTimer() {
   if (idleEvictionTimer !== null) {
     clearTimeout(idleEvictionTimer);
     idleEvictionTimer = null;
@@ -233,66 +245,84 @@ export async function loadAsrPipeline({
   pipelineFactory = null,
   configureWasmFn = configureMediaWasm,
 } = {}) {
-  clearTranscriptionIdleTimer();
-  const resolvedModelId = TRANSCRIPTION_MODELS.includes(modelId)
-    ? modelId
-    : ASR_MODEL_ID;
-  if (
-    asrPipelinePromise &&
-    (activeAsrModelId !== resolvedModelId ||
-      activeRuntimePreference !== runtimePreference)
-  ) {
-    await disposeTranscriptionPipelines({ reason: "reconfigure" });
-  }
-  if (!asrPipelinePromise) {
-    activeAsrModelId = resolvedModelId;
-    activeRuntimePreference = runtimePreference;
-    asrPipelinePromise = (async () => {
-      const createPipeline =
-        pipelineFactory || (await getTransformers()).pipeline;
-      await configureWasmFn();
-      const detected = await detectTranscriptionRuntime({
-        runtimePreference,
-        gpu,
-      });
-      lastFallbackReason = detected.fallbackReason;
-      if (detected.device === "webgpu") {
-        try {
-          const pipe = await createPipeline(
-            "automatic-speech-recognition",
-            resolvedModelId,
-            {
-              dtype: "q8",
-              device: "webgpu",
-            },
-          );
-          activeAsrRuntime = "webgpu";
-          return pipe;
-        } catch (err) {
-          console.warn(
-            "WebGPU ASR initialization failed; falling back to WASM:",
-            err,
-          );
-          lastFallbackReason = "WebGPU could not start";
+  return runWithAsrLoadLock(async () => {
+    clearTranscriptionIdleTimer();
+    const resolvedModelId = TRANSCRIPTION_MODELS.includes(modelId)
+      ? modelId
+      : ASR_MODEL_ID;
+    if (
+      asrPipelinePromise &&
+      (activeAsrModelId !== resolvedModelId ||
+        activeRuntimePreference !== runtimePreference)
+    ) {
+      await disposeTranscriptionPipelines({ reason: "reconfigure" });
+    }
+    if (
+      !asrPipelinePromise ||
+      activeAsrModelId !== resolvedModelId ||
+      activeRuntimePreference !== runtimePreference
+    ) {
+      activeAsrModelId = resolvedModelId;
+      activeRuntimePreference = runtimePreference;
+      asrPipelinePromise = (async () => {
+        const createPipeline =
+          pipelineFactory || (await getTransformers()).pipeline;
+        await configureWasmFn();
+        const detected = await detectTranscriptionRuntime({
+          runtimePreference,
+          gpu,
+        });
+        let fallbackReason = detected.fallbackReason;
+        if (detected.device === "webgpu") {
+          try {
+            const pipe = await createPipeline(
+              "automatic-speech-recognition",
+              resolvedModelId,
+              {
+                dtype: "q8",
+                device: "webgpu",
+              },
+            );
+            asrPipelineMeta.set(pipe, {
+              runtime: "webgpu",
+              modelId: resolvedModelId,
+              fallbackReason,
+            });
+            activeAsrRuntime = "webgpu";
+            lastFallbackReason = fallbackReason;
+            return pipe;
+          } catch (err) {
+            console.warn(
+              "WebGPU ASR initialization failed; falling back to WASM:",
+              err,
+            );
+            fallbackReason = "WebGPU could not start";
+          }
         }
-      }
-      const wasmPipe = await createPipeline(
-        "automatic-speech-recognition",
-        resolvedModelId,
-        {
-          dtype: "q8",
-          device: "wasm",
-        },
-      );
-      activeAsrRuntime = "wasm";
-      return wasmPipe;
-    })().catch((error) => {
-      asrPipelinePromise = null;
-      activeAsrRuntime = null;
-      throw error;
-    });
-  }
-  return asrPipelinePromise;
+        const wasmPipe = await createPipeline(
+          "automatic-speech-recognition",
+          resolvedModelId,
+          {
+            dtype: "q8",
+            device: "wasm",
+          },
+        );
+        asrPipelineMeta.set(wasmPipe, {
+          runtime: "wasm",
+          modelId: resolvedModelId,
+          fallbackReason,
+        });
+        activeAsrRuntime = "wasm";
+        lastFallbackReason = fallbackReason;
+        return wasmPipe;
+      })().catch((error) => {
+        asrPipelinePromise = null;
+        activeAsrRuntime = null;
+        throw error;
+      });
+    }
+    return await asrPipelinePromise;
+  });
 }
 
 async function loadDiarizationModel() {
@@ -380,7 +410,7 @@ export function hasSpeechActivity(pcm16k) {
   return false;
 }
 
-export const ASR_WINDOW_SECONDS = 30;
+const ASR_WINDOW_SECONDS = 30;
 const ASR_OVERLAP_SECONDS = 5;
 
 function parseAsrResultSegments(result, offsetSeconds, durationSeconds) {
@@ -777,12 +807,7 @@ export async function decodeAudio(rawBytes, { fallbackDecodeFn = null } = {}) {
   );
 }
 
-export async function fetchMediaRange(
-  url,
-  start,
-  end,
-  { fetchFn = null } = {},
-) {
+async function fetchMediaRange(url, start, end, { fetchFn = null } = {}) {
   if (!isDirectMediaUrl(url)) {
     throw new UserFacingError(
       "Only direct HTTP(S) media file URLs are supported.",
@@ -984,7 +1009,15 @@ export async function decodeAudioChunks({
         chunkBytes,
         fetchFn,
         onChunk: async (chunkBytesArr, meta) => {
-          const frames = await decodeWebCodecsFn(chunkBytesArr.buffer, meta);
+          // A streamed chunk can be a view into a larger backing buffer;
+          // hand the decoder exactly this chunk's bytes, not the whole
+          // ArrayBuffer (#997).
+          const { buffer, byteOffset, byteLength } = chunkBytesArr;
+          const bytes =
+            byteOffset === 0 && byteLength === buffer.byteLength
+              ? buffer
+              : buffer.slice(byteOffset, byteOffset + byteLength);
+          const frames = await decodeWebCodecsFn(bytes, meta);
           for (const frame of Array.isArray(frames) ? frames : [frames]) {
             if (frame?.channels) pushDecoded(frame);
           }
@@ -1077,14 +1110,5 @@ export async function resolveMediaTranscript({
     };
   } finally {
     scheduleTranscriptionIdleEviction(idleTimeoutMs);
-  }
-}
-
-export function isMediaUpload(file) {
-  try {
-    assertMediaUploadOk(file);
-    return true;
-  } catch {
-    return false;
   }
 }

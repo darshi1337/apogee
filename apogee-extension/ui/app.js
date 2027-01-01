@@ -108,6 +108,7 @@ import { formatRunMetrics } from "../lib/util/throughput.js";
 import {
   saveViewState,
   saveViewStateIfJobMatches,
+  saveViewStateIfSubviewMatches,
   loadViewState,
   clearAllViewStates,
 } from "../lib/storage/viewState.js";
@@ -167,7 +168,6 @@ import {
   setMarkdownHtml,
   resolveNavigableHttpUrl,
   cleanModelOutput,
-  stripEchoedFences,
 } from "../lib/util/markdown.js";
 import {
   linkifyTimestamps,
@@ -454,6 +454,9 @@ const sponsorBlockRadios = document.querySelectorAll(
 );
 const keylessFallbackRadios = document.querySelectorAll(
   'input[name="allowKeylessFallback"]',
+);
+const localJsRenderingRadios = document.querySelectorAll(
+  'input[name="allowLocalJsRendering"]',
 );
 const identifySpeakersRadios = document.querySelectorAll(
   'input[name="identifySpeakers"]',
@@ -1034,6 +1037,11 @@ async function applySettingsToUI(settings) {
   );
   if (keylessFallbackRadio) keylessFallbackRadio.checked = true;
 
+  const localJsRenderingRadio = document.querySelector(
+    `input[name="allowLocalJsRendering"][value="${settings.allowLocalJsRendering ? "on" : "off"}"]`,
+  );
+  if (localJsRenderingRadio) localJsRenderingRadio.checked = true;
+
   const identifySpeakersRadio = document.querySelector(
     `input[name="identifySpeakers"][value="${settings.identifySpeakers ? "on" : "off"}"]`,
   );
@@ -1549,7 +1557,7 @@ function setSuggestedQuestionsLoading() {
 const PAST_SUMMARIES_SHOWN = 8;
 
 function firstLineOf(text) {
-  const lines = stripEchoedFences(text || "")
+  const lines = cleanModelOutput(text || "")
     .split(/\r?\n/)
     .filter((l) => l.trim() !== "");
   const line =
@@ -1705,7 +1713,7 @@ function renderPastSummaryCards(entries, stored) {
   let renderedCount = 0;
 
   for (const entry of entries) {
-    const text = stored[entry.s];
+    const text = cleanModelOutput(stored[entry.s] || "");
     if (!text) continue;
 
     pastSummariesList.appendChild(buildPastSummaryCard(entry, text));
@@ -2169,7 +2177,7 @@ async function loadSavedExport() {
 
   const items = [];
   for (const entry of cacheOrder) {
-    const text = entry?.s ? stored[entry.s] : "";
+    const text = entry?.s ? cleanModelOutput(stored[entry.s] || "") : "";
     if (!text) continue;
     items.push({
       ...pastSummaryToExportItem(entry, text, stored),
@@ -2444,7 +2452,12 @@ async function returnHomeAfterCancel(tabId, jobId, isCurrent) {
 
 // A failed stream must not leave its id in the saved view state, or a later
 // restore tries to attach to a dead stream and shows the spinner again.
-async function clearFailedStreamState(tabId, jobId = null, subview = null) {
+async function clearFailedStreamState(
+  tabId,
+  jobId = null,
+  subview = null,
+  { streamId } = {},
+) {
   if (tabId == null) return;
   try {
     if (jobId) {
@@ -2458,8 +2471,13 @@ async function clearFailedStreamState(tabId, jobId = null, subview = null) {
     }
     // Without a job id, do not clear a stream that a different subview owns.
     if (subview) {
-      const state = await loadViewState(tabId);
-      if (state?.subview !== subview) return;
+      await saveViewStateIfSubviewMatches(
+        tabId,
+        subview,
+        { streamId: null },
+        { streamId },
+      );
+      return;
     }
     await saveViewState(tabId, { streamId: null });
   } catch (error) {
@@ -3025,44 +3043,48 @@ const EMPTY_ANSWER_MESSAGE = t("emptyAnswer");
 
 const EMPTY_SUMMARY_MESSAGE = t("emptySummary");
 
-async function consumeAnswerStream(stream, { tab, question }) {
+async function consumeAnswerStream(stream, { tab, question, streamId }) {
   let fullText = "";
   let started = false;
   for await (const chunk of stream) {
     fullText += chunk;
-    if (!started && fullText.trim() === "") continue;
+    const cleaned = cleanModelOutput(fullText);
+    if (!started && cleaned.trim() === "") continue;
     if (!started) {
       answerBox.textContent = "";
       started = true;
     }
-    answerBox.textContent = fullText.trimStart();
+    answerBox.textContent = cleaned;
   }
-  if (started)
-    setMarkdownHtml(
-      answerBox,
-      linkifyTimestamps(cleanModelOutput(fullText), tab.url),
-    );
+  const finalText = cleanModelOutput(fullText);
+  const hasAnswer = !!finalText.trim();
+  if (hasAnswer)
+    setMarkdownHtml(answerBox, linkifyTimestamps(finalText, tab.url));
   else renderError(answerBox, EMPTY_ANSWER_MESSAGE);
 
-  currentAnswerText = cleanModelOutput(fullText);
-  if (started && currentAnswerText) {
+  currentAnswerText = finalText;
+  if (hasAnswer) {
     askHistory.push({ question, answer: currentAnswerText });
     if (askHistory.length > MAX_HISTORY_TURNS) {
       askHistory = askHistory.slice(-MAX_HISTORY_TURNS);
     }
   }
-  copyAnswerBtn.classList.toggle("hidden", !started);
-  announce(started ? t("answerReady") : EMPTY_ANSWER_MESSAGE);
+  copyAnswerBtn.classList.toggle("hidden", !hasAnswer);
+  announce(hasAnswer ? t("answerReady") : EMPTY_ANSWER_MESSAGE);
 
-  await saveViewState(tab.id, {
-    view: "summaryView",
-    subview: "answer",
-    url: tab.url,
-    streamId: null,
-    question,
-    answerText: fullText,
-  });
-  return fullText;
+  await saveViewStateIfSubviewMatches(
+    tab.id,
+    "answer",
+    {
+      subview: "answer",
+      url: tab.url,
+      streamId: null,
+      question,
+      answerText: finalText,
+    },
+    { streamId },
+  );
+  return finalText;
 }
 
 async function submitQuestion(question) {
@@ -3159,7 +3181,11 @@ async function submitQuestion(question) {
       showCancel: askCancel.show,
       hideCancel: askCancel.hide,
       consume: (stream) =>
-        consumeAnswerStream(stream, { tab, question: trimmed }),
+        consumeAnswerStream(stream, {
+          tab,
+          question: trimmed,
+          streamId: startedStreamId,
+        }),
       renderFallback: (fallbackText) =>
         renderExtractedTextFallback(answerBox, fallbackText),
     });
@@ -3172,7 +3198,9 @@ async function submitQuestion(question) {
       renderError(answerBox, toUserMessage(error));
       // Only clear the answer view. A summary may have started in the same tab
       // while this stream was finishing.
-      await clearFailedStreamState(jobTabId, null, "answer");
+      await clearFailedStreamState(jobTabId, null, "answer", {
+        streamId: startedStreamId,
+      });
     }
   } finally {
     askStartGate.release(startToken);
@@ -3539,7 +3567,11 @@ document.addEventListener("DOMContentLoaded", async () => {
                       "summarizing",
                     );
                   } else {
-                    await saveViewState(tab.id, { streamId: null });
+                    await clearFailedStreamState(
+                      tab.id,
+                      null,
+                      state.subview ?? undefined,
+                    );
                   }
                 }
               }
@@ -3563,6 +3595,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 {
                   tab,
                   question: state.question || "",
+                  streamId: restoringStreamId,
                 },
               );
             } catch (error) {
@@ -3571,7 +3604,11 @@ document.addEventListener("DOMContentLoaded", async () => {
               } else {
                 console.error(error);
                 if (!stale()) renderError(answerBox, toUserMessage(error));
-                await saveViewState(tab.id, { streamId: null });
+                // Only clear the answer view. A summary may have started in the
+                // same tab while this restore was failing.
+                await clearFailedStreamState(tab.id, null, "answer", {
+                  streamId: restoringStreamId,
+                });
               }
             } finally {
               if (!stale()) askCancel.hide(restoringStreamId);
@@ -3623,7 +3660,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                 state.summaryLanguage ?? settings.summaryLanguage;
               currentTranslationEngine =
                 state.translationEngine ?? settings.translationEngine;
-              if (!cleanModelOutput(state.summaryText).trim()) {
+              const cleanedSummary = cleanModelOutput(state.summaryText);
+              if (!cleanedSummary.trim()) {
                 showOnlyView("summaryView");
                 showEmptySummaryFault();
                 showTimeSavedFromInputs(
@@ -3632,20 +3670,20 @@ document.addEventListener("DOMContentLoaded", async () => {
                 );
                 return;
               }
-              currentSummaryText = cleanModelOutput(state.summaryText);
+              currentSummaryText = cleanedSummary;
               if (isCustomRunState(state)) {
                 currentSummarySource = {
                   text: currentSummaryText,
                   pageData: customRunData(currentSummaryText),
                 };
               }
-              setMarkdownHtml(summaryText, cleanModelOutput(state.summaryText));
+              setMarkdownHtml(summaryText, cleanedSummary);
               makeSummaryPassagesFocusable();
-              setSummaryCopyButtonsVisible(!!state.summaryText.trim());
+              setSummaryCopyButtonsVisible(!!cleanedSummary.trim());
               updateResummarizeHint(settings);
               showTimeSavedFromInputs(
                 await getTimeSavedInputsForTab(tab, state),
-                state.summaryText,
+                cleanedSummary,
               );
               showOnlyView("summaryView");
               // Multi-tab saves promptsCacheKey: null so a stale single-tab
@@ -3669,7 +3707,7 @@ document.addEventListener("DOMContentLoaded", async () => {
               await restoreSuggestedPrompts({
                 ...restorePlan,
                 tab,
-                summary: state.summaryText,
+                summary: cleanedSummary,
                 settings,
                 providerType: state.providerType,
                 pageType: state.pageType || "",
@@ -3704,23 +3742,26 @@ document.addEventListener("DOMContentLoaded", async () => {
         const cachedSummary = await getCachedSummary(cacheKey);
         if (stale()) return;
 
-        if (cachedSummary) {
-          currentSummaryText = cleanModelOutput(cachedSummary);
+        const cleanedCachedSummary = cachedSummary
+          ? cleanModelOutput(cachedSummary)
+          : "";
+        if (cleanedCachedSummary.trim()) {
+          currentSummaryText = cleanedCachedSummary;
           currentSummaryLanguage = settings.summaryLanguage;
           currentTranslationEngine = settings.translationEngine;
-          setMarkdownHtml(summaryText, cleanModelOutput(cachedSummary));
+          setMarkdownHtml(summaryText, cleanedCachedSummary);
           makeSummaryPassagesFocusable();
-          setSummaryCopyButtonsVisible(!!cachedSummary.trim());
+          setSummaryCopyButtonsVisible(true);
           updateResummarizeHint(settings);
           const badgeInputs = urlState
             ? await getTimeSavedInputsForTab(tab, urlState)
             : null;
-          showTimeSavedFromInputs(badgeInputs, cachedSummary);
+          showTimeSavedFromInputs(badgeInputs, cleanedCachedSummary);
           showOnlyView("summaryView");
           await restoreSuggestedPrompts({
             promptsCacheKey,
             tab,
-            summary: cachedSummary,
+            summary: cleanedCachedSummary,
             settings,
             persist: await shouldPersist(tab.url),
             focusKeyword,
@@ -4709,6 +4750,12 @@ keylessFallbackRadios.forEach((radio) => {
 identifySpeakersRadios.forEach((radio) => {
   radio.addEventListener("change", async () => {
     await saveSettings({ identifySpeakers: radio.value === "on" });
+  });
+});
+
+localJsRenderingRadios.forEach((radio) => {
+  radio.addEventListener("change", async () => {
+    await saveSettings({ allowLocalJsRendering: radio.value === "on" });
   });
 });
 
