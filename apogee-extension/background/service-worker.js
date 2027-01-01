@@ -2788,7 +2788,7 @@ setupContextMenus();
 // and the highlighted tabs cannot be queried without awaiting. The grant
 // stays optional and covers every selected tab at once. Already-granted
 // access resolves without a prompt on both browsers.
-export function requestSelectedTabAccess() {
+function requestSelectedTabAccess() {
   return requestHostPermissions(["*://*/*"]);
 }
 

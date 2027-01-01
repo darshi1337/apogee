@@ -20,7 +20,7 @@ import {
   isDirectMediaUrl,
 } from "./fileLimits.js";
 
-export const MAX_MEDIA_TRANSCRIPT_CHARS = 500 * 1024;
+const MAX_MEDIA_TRANSCRIPT_CHARS = 500 * 1024;
 const ASR_MODEL_ID = DEFAULT_TRANSCRIPTION_MODEL;
 const DIARIZATION_MODEL_ID = "onnx-community/pyannote-segmentation-3.0";
 const DIARIZATION_WINDOW_SECONDS = 10;
@@ -130,7 +130,7 @@ export async function configureMediaWasm({
   return mediaWasmPromise;
 }
 
-export function clearTranscriptionIdleTimer() {
+function clearTranscriptionIdleTimer() {
   if (idleEvictionTimer !== null) {
     clearTimeout(idleEvictionTimer);
     idleEvictionTimer = null;
@@ -410,7 +410,7 @@ export function hasSpeechActivity(pcm16k) {
   return false;
 }
 
-export const ASR_WINDOW_SECONDS = 30;
+const ASR_WINDOW_SECONDS = 30;
 const ASR_OVERLAP_SECONDS = 5;
 
 function parseAsrResultSegments(result, offsetSeconds, durationSeconds) {
@@ -807,12 +807,7 @@ export async function decodeAudio(rawBytes, { fallbackDecodeFn = null } = {}) {
   );
 }
 
-export async function fetchMediaRange(
-  url,
-  start,
-  end,
-  { fetchFn = null } = {},
-) {
+async function fetchMediaRange(url, start, end, { fetchFn = null } = {}) {
   if (!isDirectMediaUrl(url)) {
     throw new UserFacingError(
       "Only direct HTTP(S) media file URLs are supported.",
