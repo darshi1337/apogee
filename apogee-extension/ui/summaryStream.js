@@ -7,6 +7,7 @@ const MS_PER_KIB_CHARS = 8;
 export async function renderSummaryStream(stream, render) {
   let fullText = "";
   let hasText = false;
+  let hasPreview = false;
   let previewTimer = null;
 
   try {
@@ -23,7 +24,12 @@ export async function renderSummaryStream(stream, render) {
       );
       previewTimer = setTimeout(() => {
         previewTimer = null;
-        render(cleanModelOutput(fullText));
+        const cleaned = cleanModelOutput(fullText);
+        // Keep the loading indicator intact while only reasoning or partial
+        // tags have arrived.
+        if (!hasPreview && !cleaned.trim()) return;
+        hasPreview = true;
+        render(cleaned);
       }, delay);
     }
   } finally {

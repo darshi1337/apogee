@@ -685,3 +685,156 @@ test("summarizeMultiTab returns null without persisting when already aborted", a
   const stored = await chrome.storage.local.get("popupViewState:49");
   assert.strictEqual(stored["popupViewState:49"], undefined);
 });
+
+test("summarizeMultiTab treats reasoning-only output as empty and surfaces empty-summary state with notifications on or off", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const { readSource } = await import("../helpers/readSource.js");
+  const { cleanModelOutput } = await import("../../lib/util/markdown.js");
+  const { hashUrl } = await import("../../lib/storage/pageCache.js");
+  const app = readSource("../../ui/app.js", import.meta.url);
+  const restoreStart = app.indexOf("    async function restoreTabView(");
+  const restoreEnd = app.indexOf("    restoreTabViewFn = ", restoreStart);
+  const faultStart = app.indexOf("function showEmptySummaryFault(");
+  const faultEnd = app.indexOf(
+    "function buildSummaryCompletedState(",
+    faultStart,
+  );
+  assert.ok(restoreStart >= 0 && restoreEnd > restoreStart);
+  assert.ok(faultStart >= 0 && faultEnd > faultStart);
+
+  async function runRestore(tab, state) {
+    let shownView = null;
+    let renderedError = null;
+    let copyVisible = null;
+    const context = {
+      activeTabId: null,
+      activePageUrl: null,
+      activeTabUrl: null,
+      tabViewEpoch: 0,
+      activeSummaryJob: null,
+      activeTranscriptionController: null,
+      currentSummaryLanguage: "en",
+      currentTranslationEngine: "off",
+      currentSummaryText: "",
+      currentPageData: null,
+      EMPTY_SUMMARY_MESSAGE: "No summary came back - try summarizing again.",
+      summaryText: {},
+      document: { getElementById: () => null },
+      ensureTabUrl: async () => {},
+      clearKeywordOnPageChange() {},
+      setLinkifyOriginFromUrl() {},
+      loadViewState: async () => state,
+      hashUrl,
+      cleanModelOutput,
+      showOnlyView: (view) => {
+        shownView = view;
+      },
+      clearAskHistory() {},
+      renderError: (_el, msg) => {
+        renderedError = msg;
+      },
+      setSummaryCopyButtonsVisible: (visible) => {
+        copyVisible = visible;
+      },
+      getTimeSavedInputsForTab: async () => null,
+      showTimeSavedFromInputs() {},
+    };
+    const restore = runInNewContext(
+      `${app.slice(faultStart, faultEnd)}\n${app.slice(restoreStart, restoreEnd)}\nrestoreTabView`,
+      context,
+    );
+    await restore(tab, { summaryLanguage: "en", translationEngine: "off" });
+    return { shownView, renderedError, copyVisible };
+  }
+
+  for (const notificationsEnabled of [true, false]) {
+    const createdNotifications = [];
+    if (notificationsEnabled) {
+      chrome.notifications = {
+        create: (id, opts) => {
+          createdNotifications.push({ id, opts });
+          return id;
+        },
+        onClicked: { addListener: () => {} },
+      };
+    } else {
+      delete chrome.notifications;
+    }
+
+    const tabId = notificationsEnabled ? 88 : 89;
+    const tabUrl = `https://example.com/only-think-${tabId}`;
+    await chrome.storage.local.set({
+      settings: {
+        provider: PROVIDERS.LOCAL,
+        localModel: "qwen3:8b",
+        ollamaHost: "http://127.0.0.1:11434",
+        responseFormat: "bullets",
+        summaryLanguage: "auto",
+        saveHistory: true,
+        privateHosts: "",
+      },
+    });
+    stubTabContentByUrl({
+      [tabId]: {
+        content: "Readable tab content.",
+        title: "Tab Title",
+        type: "article",
+      },
+    });
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("/api/chat")) {
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                JSON.stringify({
+                  message: { content: "<think>Only thinking</think>" },
+                }) + "\n",
+              ),
+            );
+            controller.close();
+          },
+        });
+        return new Response(stream, { status: 200 });
+      }
+      return origFetch(url);
+    };
+    try {
+      const result = await summarizeMultiTab([
+        { id: tabId, url: tabUrl, title: "Only Think" },
+      ]);
+      assert.strictEqual(result, null);
+      const key = `popupViewState:${tabId}`;
+      const stored = (await chrome.storage.local.get(key))[key];
+      assert.strictEqual(stored?.view, "summaryView");
+      assert.strictEqual(stored?.subview, "summary");
+      assert.strictEqual(stored?.streamId, null);
+      assert.strictEqual(stored?.summaryText, "");
+      if (notificationsEnabled) {
+        assert.strictEqual(
+          createdNotifications.some((n) => String(n.id).endsWith("-ready")),
+          false,
+        );
+        assert.ok(
+          createdNotifications.some(
+            (n) =>
+              n.opts?.title === "Summarize failed" &&
+              String(n.opts?.message).includes("No summary came back"),
+          ),
+        );
+      }
+
+      const restored = await runRestore({ id: tabId, url: tabUrl }, stored);
+      assert.deepStrictEqual(restored, {
+        shownView: "summaryView",
+        renderedError: "No summary came back - try summarizing again.",
+        copyVisible: false,
+      });
+    } finally {
+      globalThis.fetch = origFetch;
+      delete chrome.notifications;
+    }
+  }
+});
