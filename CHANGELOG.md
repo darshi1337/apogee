@@ -4,6 +4,55 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.2](https://github.com/darshi1337/apogee/compare/v0.3.1...v0.3.2) (2027-01-01)
+
+
+### Added
+
+* Add consent-gated cloud transcription fallback ([#922](https://github.com/darshi1337/apogee/issues/922)) ([091e157](https://github.com/darshi1337/apogee/commit/091e157305b8b88183be249585c6a46239b875ca))
+* Add DOM snapshot extraction ([969ef64](https://github.com/darshi1337/apogee/commit/969ef6442be40abeb0b328c77378aff72d22eb09))
+* Add DOM snapshot extraction ([#929](https://github.com/darshi1337/apogee/issues/929)) ([969ef64](https://github.com/darshi1337/apogee/commit/969ef6442be40abeb0b328c77378aff72d22eb09))
+* Add EPUB, PPTX, and XLSX extraction support ([#921](https://github.com/darshi1337/apogee/issues/921)) ([ac78741](https://github.com/darshi1337/apogee/commit/ac7874177cd2a5ed8a16bead6c2eb4932e280a59))
+* Add filters to past summaries ([#927](https://github.com/darshi1337/apogee/issues/927)) ([6916883](https://github.com/darshi1337/apogee/commit/6916883b8b2546eed19d175dfd00da2383773a4a))
+* Add local OCR for scanned PDFs and images ([#858](https://github.com/darshi1337/apogee/issues/858)) ([#878](https://github.com/darshi1337/apogee/issues/878)) ([9aa4ced](https://github.com/darshi1337/apogee/commit/9aa4cedd0eaba7782095560a8bb92e4fa8247bd4))
+* Add OS-synced theme preference ([#928](https://github.com/darshi1337/apogee/issues/928)) ([ab3f1b5](https://github.com/darshi1337/apogee/commit/ab3f1b5d7c9a24e71b9a5984818bd8725347ba2b))
+* Add RTF, ODT, MDX, LaTeX, CSV, TSV, and Opus uploads ([#916](https://github.com/darshi1337/apogee/issues/916)) ([#937](https://github.com/darshi1337/apogee/issues/937)) ([12d13b9](https://github.com/darshi1337/apogee/commit/12d13b91570999f0b8e607ba8735529075b32870))
+* **ask:** Preserve video, summary, and multi-turn context in follow-ups ([#943](https://github.com/darshi1337/apogee/issues/943)) ([1ac701e](https://github.com/darshi1337/apogee/commit/1ac701e5c8f4a8fa38862e85b493d671e033ac72))
+* **bilibili:** Support AI-generated Chinese captions and ai_subtitles ([#944](https://github.com/darshi1337/apogee/issues/944)) ([ceb61c7](https://github.com/darshi1337/apogee/commit/ceb61c71b3cb1f2e89ee0d7509dbda83cd9fd9c3))
+* **context-menu:** Add Summarize link or media with Apogee menu item ([#979](https://github.com/darshi1337/apogee/issues/979)) ([b5c26c5](https://github.com/darshi1337/apogee/commit/b5c26c50690d9812e2ef0ddda763c59939a2cc14))
+* Export summaries as text, HTML, PDF, CSV and Markdown with transcript and batch options ([#918](https://github.com/darshi1337/apogee/issues/918)) ([#930](https://github.com/darshi1337/apogee/issues/930)) ([5fd6be7](https://github.com/darshi1337/apogee/commit/5fd6be70af2dffe46ee2c133cc38c07fb2f3307f))
+* **extract:** Add opt-in keyless fallback for blocked pages ([#945](https://github.com/darshi1337/apogee/issues/945)) ([980dfab](https://github.com/darshi1337/apogee/commit/980dfabb1e443b32ac6375e4320000d9f308056f))
+* **extract:** Add opt-in local JS rendering wait for SPA article pages ([#981](https://github.com/darshi1337/apogee/issues/981)) ([cd2cf0a](https://github.com/darshi1337/apogee/commit/cd2cf0a58b0b5e1ebc6228eef1512db873aab098))
+* Identify speaker names in diarized transcripts ([#854](https://github.com/darshi1337/apogee/issues/854)) ([#948](https://github.com/darshi1337/apogee/issues/948)) ([cdd7243](https://github.com/darshi1337/apogee/commit/cdd7243403239286a7990760a77c6f4b10621d93))
+* **media:** Add chunked ranged decode for long audio and video ([#903](https://github.com/darshi1337/apogee/issues/903)) ([b6b0eff](https://github.com/darshi1337/apogee/commit/b6b0eff9737ea5f01acc426c4245520cb6564991))
+* **media:** Add transcription runtime selection, weight cache, and idle eviction ([#902](https://github.com/darshi1337/apogee/issues/902)) ([a289af8](https://github.com/darshi1337/apogee/commit/a289af8f1d129d5ae81e4d756f54ad593b940248))
+
+
+### Fixed
+
+* Bump js-yaml from 4.3.2 to 4.3.3 in /apogee-extension ([#1031](https://github.com/darshi1337/apogee/issues/1031)) ([419465e](https://github.com/darshi1337/apogee/commit/419465eed8834e4e8f89f2e82d6a402a573a0277))
+* Bump minimatch from 11.0.10 to 11.0.31 in /apogee-extension ([#1009](https://github.com/darshi1337/apogee/issues/1009)) ([d1f7cff](https://github.com/darshi1337/apogee/commit/d1f7cff3a769445babccd54b2ac235438101c555))
+* Bump node-forge from 1.4.5 to 1.5.0 in /apogee-extension ([#987](https://github.com/darshi1337/apogee/issues/987)) ([80d0a2b](https://github.com/darshi1337/apogee/commit/80d0a2b2759583daf0bb3e00e3dda726ccf95850))
+* Bump reviewdog/action-actionlint ([#901](https://github.com/darshi1337/apogee/issues/901)) ([3228189](https://github.com/darshi1337/apogee/commit/32281898836bd7a52d0a37508ffdbb2cbcb0d4cd))
+* Bump the github-actions group with 2 updates ([#983](https://github.com/darshi1337/apogee/issues/983)) ([cc041f2](https://github.com/darshi1337/apogee/commit/cc041f22e1056805294c7247b40949f92ae45280))
+* Bump the npm-minor-patch group in /apogee-extension with 2 updates ([#900](https://github.com/darshi1337/apogee/issues/900)) ([a73258f](https://github.com/darshi1337/apogee/commit/a73258ffef2d70adb9bb5cde50d1ea5a995f2b30))
+* Bump vite in /apogee-extension in the npm-minor-patch group ([#982](https://github.com/darshi1337/apogee/issues/982)) ([d7106f6](https://github.com/darshi1337/apogee/commit/d7106f6feefe9249f52f00715e10139c49853e96))
+* **ci:** Retry and cache WebLLM model lib downloads ([#970](https://github.com/darshi1337/apogee/issues/970)) ([626f364](https://github.com/darshi1337/apogee/commit/626f36458a0f11bda86e6f5a3614157566266a12))
+* Comma in CSV title row causes incorrect delimiter ([#984](https://github.com/darshi1337/apogee/issues/984)) ([#985](https://github.com/darshi1337/apogee/issues/985)) ([24d003c](https://github.com/darshi1337/apogee/commit/24d003c64fb54dc8d08ba65de39a7afdd7c19f2d))
+* **extract:** Bound aggregate ZIP inflation and extracted text across entries ([#1019](https://github.com/darshi1337/apogee/issues/1019)) ([5d59ad3](https://github.com/darshi1337/apogee/commit/5d59ad33a29b53d52c99d8ba5b5d4c6b294909a4))
+* **extract:** Serialize ASR pipeline load/reconfigure to prevent model/runtime race ([#1018](https://github.com/darshi1337/apogee/issues/1018)) ([a6ec979](https://github.com/darshi1337/apogee/commit/a6ec979cae6d456989485f2ba965308c837e129a))
+* **media:** Chunk long audio with overlap and disable Whisper previous-text conditioning ([#942](https://github.com/darshi1337/apogee/issues/942)) ([fab569a](https://github.com/darshi1337/apogee/commit/fab569aacea23c93b64a508676c74e7f256b436a))
+* **media:** Handle unknown codec metadata and fallback audio decoding ([#941](https://github.com/darshi1337/apogee/issues/941)) ([4c28705](https://github.com/darshi1337/apogee/commit/4c28705de00080ded2f94f9faed803a45226540c))
+* **media:** Reject non-speech audio before Whisper transcription ([#953](https://github.com/darshi1337/apogee/issues/953)) ([1bc5e20](https://github.com/darshi1337/apogee/commit/1bc5e20a83f2817a2cc2efa5b833565cebb9243b))
+* **media:** Show plain WebGPU fallback reason and log raw error to console ([#952](https://github.com/darshi1337/apogee/issues/952)) ([0141cf2](https://github.com/darshi1337/apogee/commit/0141cf263db5127e53c291eec6c80051d4b2369d))
+* Prevent ReDoS in feedExtract.js regexes ([#931](https://github.com/darshi1337/apogee/issues/931)) ([e3f9d8c](https://github.com/darshi1337/apogee/commit/e3f9d8cd1888355b214189d29c945b9a11208f85))
+* Prevent stack overflow and quadratic traversal in DOCX extraction ([#963](https://github.com/darshi1337/apogee/issues/963)) ([dcb71ea](https://github.com/darshi1337/apogee/commit/dcb71ead830cc5282a45b4a8123e829653878eb1))
+* Reasoning tags no longer appear in summaries ([#910](https://github.com/darshi1337/apogee/issues/910)) ([#986](https://github.com/darshi1337/apogee/issues/986)) ([9686b39](https://github.com/darshi1337/apogee/commit/9686b396cfdb52567d49b1003efd53bd8d5bb4d9))
+* Side panel refreshes on SPA route changes ([#861](https://github.com/darshi1337/apogee/issues/861)) ([#899](https://github.com/darshi1337/apogee/issues/899)) ([f815fd4](https://github.com/darshi1337/apogee/commit/f815fd4a7fb19f1087183d03a23e1137357ae2c1))
+* **summarize:** Preserve empty cells in tab-separated tables ([#939](https://github.com/darshi1337/apogee/issues/939)) ([0402e5d](https://github.com/darshi1337/apogee/commit/0402e5d46bc95eaf9130959799cf8078ba0c544f))
+* **ui:** Guard answer stream state writes against newer subviews ([#839](https://github.com/darshi1337/apogee/issues/839)) ([#851](https://github.com/darshi1337/apogee/issues/851)) ([3be1493](https://github.com/darshi1337/apogee/commit/3be1493524dcccd25f36692133ba244c89a0bb4c))
+* WebCodecs decoder receives only the bytes of each streamed chunk… ([#1006](https://github.com/darshi1337/apogee/issues/1006)) ([1174d97](https://github.com/darshi1337/apogee/commit/1174d97c531e2dd3e3403aafc082f844fadd6a47))
+
 ## [Unreleased]
 
 ### Added
