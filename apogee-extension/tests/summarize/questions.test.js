@@ -44,3 +44,9 @@ test("parseQuestions handles compound markers and numbering past 2", () => {
     "How does it work?",
   ]);
 });
+
+test("parseQuestions ignores unclosed, mixed-case, and mid-output reasoning blocks", () => {
+  const output =
+    "<Think>\nDraft?\n</tHiNk>\n- What is the main idea?\n<think>\nUnclosed question?";
+  assert.deepEqual(parseQuestions(output), ["What is the main idea?"]);
+});
