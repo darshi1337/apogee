@@ -2724,6 +2724,21 @@ html[data-surface="side-panel"] #summarizeSelectionBtn {
   text-align: center;
 }
 
+.clear-data-status.error {
+  color: var(--danger, #c62828);
+}
+
+.settings-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.settings-actions .clear-data-btn {
+  margin-top: 0;
+  flex: 1;
+}
+
 .provider-badge {
   display: inline-block;
   padding: 1px 6px;

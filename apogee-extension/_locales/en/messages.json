@@ -543,6 +543,26 @@
     "message": "e.g. Keep it concise and highlight any action items.",
     "description": "Custom instructions placeholder"
   },
+  "customExtractorsTitle": {
+    "message": "Custom Extractors",
+    "description": "Custom extractors settings card title"
+  },
+  "customExtractorsHint": {
+    "message": "Declarative JSON rules only (no script execution). Fields: name, hosts, contentSelector, optional pathPrefix, titleSelector, authorSelector, dateSelector, excludeSelectors, type, enabled.",
+    "description": "Custom extractors settings hint"
+  },
+  "customExtractorsPlaceholder": {
+    "message": "[{\"name\":\"Docs\",\"hosts\":[\"docs.example.com\"],\"contentSelector\":\"main article\",\"excludeSelectors\":[\"nav\",\".sidebar\"]}]",
+    "description": "Custom extractors JSON placeholder"
+  },
+  "saveCustomExtractors": {
+    "message": "Save extractors",
+    "description": "Save custom extractors button"
+  },
+  "clearCustomExtractors": {
+    "message": "Clear",
+    "description": "Clear custom extractors button"
+  },
   "sponsorBlock": {
     "message": "SponsorBlock",
     "description": "SponsorBlock title"

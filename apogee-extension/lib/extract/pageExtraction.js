@@ -126,6 +126,7 @@ async function injectExtractors(tabId, expectedVersion) {
       "/content/extractors/bluesky.js",
       "/content/extractors/feed.js",
       "/content/extractors/embeddedMedia.js",
+      "/content/extractors/custom.js",
       "/content/content.js",
     ],
   });
@@ -233,9 +234,15 @@ export async function extractFromActiveTab(tab) {
   // so blocked or media tabs never wait (#909 review). Settings storage can
   // be unavailable in minimal contexts; default to no wait in that case.
   let allowLocalJsRendering = false;
+  let customExtractors = [];
   try {
     const extractionSettings = await getSettings();
     allowLocalJsRendering = extractionSettings.allowLocalJsRendering;
+    if (Array.isArray(extractionSettings.customExtractors)) {
+      customExtractors = extractionSettings.customExtractors.filter(
+        (rule) => rule && rule.enabled !== false,
+      );
+    }
   } catch {
     // Keep the default: standard extraction only.
   }
@@ -282,6 +289,7 @@ export async function extractFromActiveTab(tab) {
 
   const pageData = await chrome.tabs.sendMessage(tabId, {
     action: "extract-page-content",
+    ...(customExtractors.length > 0 ? { customExtractors } : {}),
   });
   if (pageData?.error) throw new Error(pageData.error);
   return pageData || null;

@@ -66,6 +66,8 @@ Custom instructions (Settings) let you add your own standing guidance. Examples:
 
 A 2000-character cap applies. Leave the box blank to use the defaults unchanged.
 
+Custom extractors (Settings) let you load site-specific extraction rules with no main-code changes. To comply with Manifest V3 CSP (`script-src 'self'`) and prevent code injection, rules are strictly declarative JSON (`hosts`, `contentSelector`, optional `pathPrefix`, `titleSelector`, `authorSelector`, `dateSelector`, `excludeSelectors`, `type`, `enabled`) validated on save and executed by a built-in DOM interpreter (`content/extractors/custom.js`) with no `eval`, `new Function`, or network access. Rules are capped at 25 entries and 32 KB total.
+
 ## System Components and Trust Boundaries
 
 The diagram below shows how parts interact on your local device and marks the only outside links Apogee ever makes.

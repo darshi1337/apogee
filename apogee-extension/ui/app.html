@@ -1596,6 +1596,47 @@
 
           <div class="settings-card">
             <div class="card-title">
+              <span class="ico" data-ico="sliders" aria-hidden="true"></span>
+              <span id="customExtractorsTitle" data-i18n="customExtractorsTitle"
+                >Custom Extractors</span
+              >
+            </div>
+            <p
+              id="customExtractorsHint"
+              class="setting-hint"
+              data-i18n="customExtractorsHint"
+            >
+              Declarative JSON rules only (no script execution). Fields: name,
+              hosts, contentSelector, optional pathPrefix, titleSelector,
+              authorSelector, dateSelector, excludeSelectors, type, enabled.
+            </p>
+            <textarea
+              id="customExtractorsInput"
+              aria-labelledby="customExtractorsTitle customExtractorsHint"
+              class="settings-textarea"
+              rows="5"
+              maxlength="32768"
+              placeholder='[{"name":"Docs","hosts":["docs.example.com"],"contentSelector":"main article","excludeSelectors":["nav",".sidebar"]}]'
+              data-i18n-placeholder="customExtractorsPlaceholder"
+            ></textarea>
+            <div class="settings-textarea-meta">
+              <span id="customExtractorsCount" class="char-count"
+                >0 / 32768</span
+              >
+            </div>
+            <div class="settings-actions">
+              <button id="saveCustomExtractorsBtn" class="clear-data-btn">
+                <span data-i18n="saveCustomExtractors">Save extractors</span>
+              </button>
+              <button id="clearCustomExtractorsBtn" class="clear-data-btn">
+                <span data-i18n="clearCustomExtractors">Clear</span>
+              </button>
+            </div>
+            <div id="customExtractorsStatus" class="clear-data-status"></div>
+          </div>
+
+          <div class="settings-card">
+            <div class="card-title">
               <span class="ico" data-ico="skip" aria-hidden="true"></span>
               <span data-i18n="sponsorBlock">SponsorBlock</span>
             </div>

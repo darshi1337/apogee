@@ -27,6 +27,7 @@ const INJECTED_FILES = [
   "extractors/bluesky.js",
   "extractors/feed.js",
   "extractors/embeddedMedia.js",
+  "extractors/custom.js",
   "content.js",
 ];
 

@@ -65,6 +65,10 @@ import {
   wireCappedSettingsInput,
 } from "./cappedInputs.js";
 import {
+  renderCustomExtractorsSettings,
+  wireCustomExtractorsSettings,
+} from "./customExtractors.js";
+import {
   PROVIDERS,
   WEBLLM_MODELS,
   TRANSFORMERS_MODELS,
@@ -378,6 +382,17 @@ const customInstructionsInput = document.getElementById(
 );
 const customInstructionsCount = document.getElementById(
   "customInstructionsCount",
+);
+const customExtractorsInput = document.getElementById("customExtractorsInput");
+const customExtractorsCount = document.getElementById("customExtractorsCount");
+const saveCustomExtractorsBtn = document.getElementById(
+  "saveCustomExtractorsBtn",
+);
+const clearCustomExtractorsBtn = document.getElementById(
+  "clearCustomExtractorsBtn",
+);
+const customExtractorsStatus = document.getElementById(
+  "customExtractorsStatus",
 );
 const privateHostsInput = document.getElementById("privateHostsInput");
 const privateHostsCount = document.getElementById("privateHostsCount");
@@ -971,6 +986,12 @@ async function applySettingsToUI(settings) {
     customInstructionsInput.value = settings.customInstructions || "";
     updateCustomInstructionsCount();
   }
+
+  renderCustomExtractorsSettings(settings.customExtractors, {
+    input: customExtractorsInput,
+    countEl: customExtractorsCount,
+    statusEl: customExtractorsStatus,
+  });
 
   if (privateHostsInput) {
     privateHostsInput.value = settings.privateHosts || "";
@@ -4592,6 +4613,15 @@ wireCappedSettingsInput(
   "customInstructions",
   saveSettings,
 );
+
+wireCustomExtractorsSettings({
+  input: customExtractorsInput,
+  saveBtn: saveCustomExtractorsBtn,
+  clearBtn: clearCustomExtractorsBtn,
+  statusEl: customExtractorsStatus,
+  countEl: customExtractorsCount,
+  saveSettings,
+});
 
 function updatePrivateHostsCount() {
   updateCappedInputCount(
