@@ -1112,12 +1112,3 @@ export async function resolveMediaTranscript({
     scheduleTranscriptionIdleEviction(idleTimeoutMs);
   }
 }
-
-export function isMediaUpload(file) {
-  try {
-    assertMediaUploadOk(file);
-    return true;
-  } catch {
-    return false;
-  }
-}

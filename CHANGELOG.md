@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Reasoning tags no longer appear in summaries (#910) (#986) ([9686b39](https://github.com/darshi1337/apogee/commit/9686b396cfdb52567d49b1003efd53bd8d5bb4d9))
 - Serialize ASR pipeline load/reconfigure to prevent model/runtime race (#1018) ([a6ec979](https://github.com/darshi1337/apogee/commit/a6ec979cae6d456989485f2ba965308c837e129a))
 - Bound aggregate ZIP inflation and extracted text across entries (#1019) ([5d59ad3](https://github.com/darshi1337/apogee/commit/5d59ad33a29b53d52c99d8ba5b5d4c6b294909a4))
+- Bump js-yaml from 4.3.2 to 4.3.3 in /apogee-extension (#1031) ([419465e](https://github.com/darshi1337/apogee/commit/419465eed8834e4e8f89f2e82d6a402a573a0277))
 
 ## [0.3.1](https://github.com/darshi1337/apogee/compare/v0.2.5...v0.3.1) (2026-12-24)
 
