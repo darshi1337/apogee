@@ -1,3 +1,5 @@
+import { stripAllReasoning } from "../util/markdown.js";
+
 const LIST_MARKER = /^(?:[-*•]|\d+[.)])\s*/;
 
 function stripListMarkers(line) {
@@ -11,9 +13,7 @@ function stripListMarkers(line) {
 }
 
 export function parseSuggestedQuestions(text) {
-  const withoutThinking = text
-    .replace(/<think>[\s\S]*?<\/think>/gi, "")
-    .replace(/<think>[\s\S]*/gi, "");
+  const withoutThinking = stripAllReasoning(text);
 
   return withoutThinking
     .split("\n")

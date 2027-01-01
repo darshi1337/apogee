@@ -217,6 +217,44 @@ export function renderMarkdown(source, { stored = false } = {}) {
   return sanitizeMarkdownHtml(html);
 }
 
+// Reasoning delimiter emitted by models/providers (e.g., MiniMax, DeepSeek-R1,
+// Qwen3).
+const REASONING_TAG = "think";
+const LEADING_CLOSED_REASONING_RE = /^<think>[\s\S]*?<\/think>/i;
+const LEADING_UNCLOSED_REASONING_RE = /^<think>[\s\S]*/i;
+const ANY_CLOSED_REASONING_RE = /<think>[\s\S]*?<\/think>/gi;
+const ANY_UNCLOSED_REASONING_RE = /<think>[\s\S]*/gi;
+
+function isPartialReasoningOpenTag(text) {
+  if (!text.startsWith("<")) return false;
+  return `<${REASONING_TAG}>`.startsWith(text.toLowerCase());
+}
+
+// Strip leading reasoning blocks (including unclosed blocks and partial opening
+// tags while streaming) so internal thoughts never flash or persist. Tags that
+// appear later in the answer stay intact.
+export function stripLeadingReasoning(text) {
+  let rest = String(text ?? "").trimStart();
+  while (true) {
+    const closed = rest.match(LEADING_CLOSED_REASONING_RE);
+    if (!closed) break;
+    rest = rest.slice(closed[0].length).trimStart();
+  }
+  if (
+    LEADING_UNCLOSED_REASONING_RE.test(rest) ||
+    isPartialReasoningOpenTag(rest)
+  ) {
+    return "";
+  }
+  return rest;
+}
+
+export function stripAllReasoning(text) {
+  return String(text ?? "")
+    .replace(ANY_CLOSED_REASONING_RE, "")
+    .replace(ANY_UNCLOSED_REASONING_RE, "");
+}
+
 // Small models often open with a redundant "Summary" heading. The card
 // already carries that title, so drop one leading heading line only.
 export function stripLeadingSummaryHeading(text) {
@@ -234,10 +272,11 @@ export function stripEchoedFences(text) {
     .replaceAll("APOGEE_CONTENT>>>", "");
 }
 
-// Combined cleanup: fences first since they may precede the heading.
+// Combined cleanup: fences and leading reasoning first since they may precede
+// the heading.
 export function cleanModelOutput(text) {
   const noFence = stripEchoedFences(String(text ?? "").trimStart()).trimStart();
-  return stripLeadingSummaryHeading(noFence);
+  return stripLeadingSummaryHeading(stripLeadingReasoning(noFence));
 }
 
 export function renderStoredSummaryMarkdown(text) {

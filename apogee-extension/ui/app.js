@@ -168,7 +168,6 @@ import {
   setMarkdownHtml,
   resolveNavigableHttpUrl,
   cleanModelOutput,
-  stripEchoedFences,
 } from "../lib/util/markdown.js";
 import {
   linkifyTimestamps,
@@ -1558,7 +1557,7 @@ function setSuggestedQuestionsLoading() {
 const PAST_SUMMARIES_SHOWN = 8;
 
 function firstLineOf(text) {
-  const lines = stripEchoedFences(text || "")
+  const lines = cleanModelOutput(text || "")
     .split(/\r?\n/)
     .filter((l) => l.trim() !== "");
   const line =
@@ -1714,7 +1713,7 @@ function renderPastSummaryCards(entries, stored) {
   let renderedCount = 0;
 
   for (const entry of entries) {
-    const text = stored[entry.s];
+    const text = cleanModelOutput(stored[entry.s] || "");
     if (!text) continue;
 
     pastSummariesList.appendChild(buildPastSummaryCard(entry, text));
@@ -2178,7 +2177,7 @@ async function loadSavedExport() {
 
   const items = [];
   for (const entry of cacheOrder) {
-    const text = entry?.s ? stored[entry.s] : "";
+    const text = entry?.s ? cleanModelOutput(stored[entry.s] || "") : "";
     if (!text) continue;
     items.push({
       ...pastSummaryToExportItem(entry, text, stored),
@@ -3049,29 +3048,29 @@ async function consumeAnswerStream(stream, { tab, question, streamId }) {
   let started = false;
   for await (const chunk of stream) {
     fullText += chunk;
-    if (!started && fullText.trim() === "") continue;
+    const cleaned = cleanModelOutput(fullText);
+    if (!started && cleaned.trim() === "") continue;
     if (!started) {
       answerBox.textContent = "";
       started = true;
     }
-    answerBox.textContent = fullText.trimStart();
+    answerBox.textContent = cleaned;
   }
-  if (started)
-    setMarkdownHtml(
-      answerBox,
-      linkifyTimestamps(cleanModelOutput(fullText), tab.url),
-    );
+  const finalText = cleanModelOutput(fullText);
+  const hasAnswer = !!finalText.trim();
+  if (hasAnswer)
+    setMarkdownHtml(answerBox, linkifyTimestamps(finalText, tab.url));
   else renderError(answerBox, EMPTY_ANSWER_MESSAGE);
 
-  currentAnswerText = cleanModelOutput(fullText);
-  if (started && currentAnswerText) {
+  currentAnswerText = finalText;
+  if (hasAnswer) {
     askHistory.push({ question, answer: currentAnswerText });
     if (askHistory.length > MAX_HISTORY_TURNS) {
       askHistory = askHistory.slice(-MAX_HISTORY_TURNS);
     }
   }
-  copyAnswerBtn.classList.toggle("hidden", !started);
-  announce(started ? t("answerReady") : EMPTY_ANSWER_MESSAGE);
+  copyAnswerBtn.classList.toggle("hidden", !hasAnswer);
+  announce(hasAnswer ? t("answerReady") : EMPTY_ANSWER_MESSAGE);
 
   await saveViewStateIfSubviewMatches(
     tab.id,
@@ -3081,11 +3080,11 @@ async function consumeAnswerStream(stream, { tab, question, streamId }) {
       url: tab.url,
       streamId: null,
       question,
-      answerText: fullText,
+      answerText: finalText,
     },
     { streamId },
   );
-  return fullText;
+  return finalText;
 }
 
 async function submitQuestion(question) {
@@ -3661,7 +3660,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                 state.summaryLanguage ?? settings.summaryLanguage;
               currentTranslationEngine =
                 state.translationEngine ?? settings.translationEngine;
-              if (!cleanModelOutput(state.summaryText).trim()) {
+              const cleanedSummary = cleanModelOutput(state.summaryText);
+              if (!cleanedSummary.trim()) {
                 showOnlyView("summaryView");
                 showEmptySummaryFault();
                 showTimeSavedFromInputs(
@@ -3670,20 +3670,20 @@ document.addEventListener("DOMContentLoaded", async () => {
                 );
                 return;
               }
-              currentSummaryText = cleanModelOutput(state.summaryText);
+              currentSummaryText = cleanedSummary;
               if (isCustomRunState(state)) {
                 currentSummarySource = {
                   text: currentSummaryText,
                   pageData: customRunData(currentSummaryText),
                 };
               }
-              setMarkdownHtml(summaryText, cleanModelOutput(state.summaryText));
+              setMarkdownHtml(summaryText, cleanedSummary);
               makeSummaryPassagesFocusable();
-              setSummaryCopyButtonsVisible(!!state.summaryText.trim());
+              setSummaryCopyButtonsVisible(!!cleanedSummary.trim());
               updateResummarizeHint(settings);
               showTimeSavedFromInputs(
                 await getTimeSavedInputsForTab(tab, state),
-                state.summaryText,
+                cleanedSummary,
               );
               showOnlyView("summaryView");
               // Multi-tab saves promptsCacheKey: null so a stale single-tab
@@ -3707,7 +3707,7 @@ document.addEventListener("DOMContentLoaded", async () => {
               await restoreSuggestedPrompts({
                 ...restorePlan,
                 tab,
-                summary: state.summaryText,
+                summary: cleanedSummary,
                 settings,
                 providerType: state.providerType,
                 pageType: state.pageType || "",
@@ -3742,23 +3742,26 @@ document.addEventListener("DOMContentLoaded", async () => {
         const cachedSummary = await getCachedSummary(cacheKey);
         if (stale()) return;
 
-        if (cachedSummary) {
-          currentSummaryText = cleanModelOutput(cachedSummary);
+        const cleanedCachedSummary = cachedSummary
+          ? cleanModelOutput(cachedSummary)
+          : "";
+        if (cleanedCachedSummary.trim()) {
+          currentSummaryText = cleanedCachedSummary;
           currentSummaryLanguage = settings.summaryLanguage;
           currentTranslationEngine = settings.translationEngine;
-          setMarkdownHtml(summaryText, cleanModelOutput(cachedSummary));
+          setMarkdownHtml(summaryText, cleanedCachedSummary);
           makeSummaryPassagesFocusable();
-          setSummaryCopyButtonsVisible(!!cachedSummary.trim());
+          setSummaryCopyButtonsVisible(true);
           updateResummarizeHint(settings);
           const badgeInputs = urlState
             ? await getTimeSavedInputsForTab(tab, urlState)
             : null;
-          showTimeSavedFromInputs(badgeInputs, cachedSummary);
+          showTimeSavedFromInputs(badgeInputs, cleanedCachedSummary);
           showOnlyView("summaryView");
           await restoreSuggestedPrompts({
             promptsCacheKey,
             tab,
-            summary: cachedSummary,
+            summary: cleanedCachedSummary,
             settings,
             persist: await shouldPersist(tab.url),
             focusKeyword,
