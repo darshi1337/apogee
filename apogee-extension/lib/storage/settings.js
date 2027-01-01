@@ -11,6 +11,7 @@ import {
   hasRemoteControlCharacters,
   validRemoteModelId,
 } from "../engines/remoteModels.js";
+import { sanitizeCustomExtractors } from "../extract/customExtractors.js";
 
 const PROVIDER_VALUES = new Set(Object.values(PROVIDERS));
 const THEME_VALUES = new Set(["system", "light", "dark"]);
@@ -52,6 +53,7 @@ function sanitizeSettings(settings) {
     typeof clean.speakerAnchors === "string"
       ? clean.speakerAnchors.slice(0, 1000)
       : "";
+  clean.customExtractors = sanitizeCustomExtractors(clean.customExtractors);
   if (!PROVIDER_VALUES.has(clean.provider)) {
     clean.provider = DEFAULT_SETTINGS.provider;
   }

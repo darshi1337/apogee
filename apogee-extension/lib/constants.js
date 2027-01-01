@@ -252,6 +252,7 @@ export const DEFAULT_SETTINGS = {
   opencodeModel: "",
   responseFormat: "bullets",
   customInstructions: "",
+  customExtractors: [],
   summaryLanguage: DEFAULT_SUMMARY_LANGUAGE,
   translationEngine: DEFAULT_TRANSLATION_ENGINE,
   theme: "system",

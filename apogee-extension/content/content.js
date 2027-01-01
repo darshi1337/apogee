@@ -1,4 +1,4 @@
-async function extractPageContent() {
+async function extractPageContent(customExtractors = []) {
   const host = window.location.hostname.toLowerCase();
   const pathname = window.location.pathname.toLowerCase();
 
@@ -43,10 +43,16 @@ async function extractPageContent() {
 
   let data = null;
 
-  for (const [domains, extractor] of hostedExtractors) {
-    if (domains.some(isHost)) {
-      data = await tryExtractor(extractor);
-      if (data) break;
+  if (typeof extractCustom === "function" && Array.isArray(customExtractors)) {
+    data = await tryExtractor(() => extractCustom(customExtractors));
+  }
+
+  if (!data) {
+    for (const [domains, extractor] of hostedExtractors) {
+      if (domains.some(isHost)) {
+        data = await tryExtractor(extractor);
+        if (data) break;
+      }
     }
   }
 
@@ -116,7 +122,7 @@ if (
     // (no sender tab); tab-hosted contexts must not pull page text this way.
     if (sender.tab) return;
     if (message && message.action === "extract-page-content") {
-      extractPageContent()
+      extractPageContent(message.customExtractors)
         .then((data) => sendResponse(data))
         .catch((err) => sendResponse({ error: err?.message || String(err) }));
       return true;

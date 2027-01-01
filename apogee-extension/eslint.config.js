@@ -68,6 +68,7 @@ export default [
         extractBluesky: "readonly",
         extractFeed: "readonly",
         extractSocialVideo: "readonly",
+        extractCustom: "readonly",
         detectEmbeddedMediaOnPage: "readonly",
       },
     },

@@ -16,6 +16,10 @@ function redact(key, value) {
     const entries = parsePrivateHosts(value);
     return entries.length ? `${entries.length} host(s)` : "unset";
   }
+  if (key === "customExtractors") {
+    const entries = Array.isArray(value) ? value : [];
+    return entries.length ? `${entries.length} extractor(s)` : "unset";
+  }
   if (key === "llamaApiKey") {
     return value ? "set" : "unset";
   }
