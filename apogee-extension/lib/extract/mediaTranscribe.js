@@ -807,12 +807,7 @@ export async function decodeAudio(rawBytes, { fallbackDecodeFn = null } = {}) {
   );
 }
 
-async function fetchMediaRange(
-  url,
-  start,
-  end,
-  { fetchFn = null } = {},
-) {
+async function fetchMediaRange(url, start, end, { fetchFn = null } = {}) {
   if (!isDirectMediaUrl(url)) {
     throw new UserFacingError(
       "Only direct HTTP(S) media file URLs are supported.",
