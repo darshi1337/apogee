@@ -73,6 +73,54 @@ test("splitIntoSections detects ALL-CAPS banner headings and markdown headings",
   );
 });
 
+test("splitIntoSections accepts title-cased keyword headings with stopwords and punctuation-only tokens", () => {
+  const text = [
+    "Related Work on Data and Models",
+    "Prior research was limited.",
+    "Introduction &",
+    "This section introduces the topic.",
+  ].join("\n");
+
+  const sections = splitIntoSections(text);
+  assert.deepStrictEqual(
+    sections.map((section) => section.heading),
+    ["Related Work on Data and Models", "Introduction &"],
+  );
+});
+
+test("splitIntoSections rejects keyword headings with incorrectly lowercase title words", () => {
+  const text = "Related Work on machine Learning";
+
+  assert.strictEqual(splitIntoSections(text), null);
+});
+
+test("splitIntoSections accepts numbered headings without section keywords", () => {
+  const text = [
+    "4. Dataset Construction",
+    "The dataset was collected from several sources.",
+  ].join("\n");
+
+  const sections = splitIntoSections(text);
+  assert.deepStrictEqual(
+    sections.map((section) => section.heading),
+    ["4. Dataset Construction"],
+  );
+});
+
+test("splitIntoSections rejects numbered headings that look like sentences", () => {
+  const text = ["4. Dataset Construction.", "5. dataset construction"].join(
+    "\n",
+  );
+
+  assert.strictEqual(splitIntoSections(text), null);
+});
+
+test("splitIntoSections rejects ALL-CAPS lines with unsupported punctuation", () => {
+  const text = ["OVERVIEW!", "DATA @ HOME"].join("\n");
+
+  assert.strictEqual(splitIntoSections(text), null);
+});
+
 test("chunkBySections falls back to plain chunking for unstructured text", () => {
   const text = "hello world";
   assert.deepStrictEqual(chunkBySections(text, 5), ["hello", "world"]);
@@ -106,4 +154,15 @@ test("chunkBySections splits an oversized single section, keeping the heading on
   assert.ok(chunks.length > 1);
   for (const c of chunks) assert.ok(c.length <= 300);
   assert.match(chunks[0], /Methods/);
+});
+
+test("splitIntoSections accepts valid ALL-CAPS headings without keywords", () => {
+  const sections = splitIntoSections(
+    ["DATA PIPELINE", "The pipeline processes input data."].join("\n"),
+  );
+
+  assert.deepStrictEqual(
+    sections.map((section) => section.heading),
+    ["DATA PIPELINE"],
+  );
 });
